@@ -200,6 +200,8 @@ A story keeps the semantics of the Harlowe major it declares. `format-version` s
 | `(rgb:)`, `(rgba:)`, `(hsl:)`, `(hsla:)` (`lch`/`oklch`/`mix`/`complement` pending) | ⚠ |
 | `(round:)`, `(min:)`, `(max:)`, `(floor:)`, `(ceil:)`, `(trunc:)`, `(abs:)`, `(sign:)` (`sqrt`/`pow`/`log`/trig pending) | ⚠ |
 | `(uppercase:)`, `(lowercase:)`, `(upperfirst:)`, `(lowerfirst:)`, `(substring:)`, `(words:)`, `(str-reversed:)`, `(str-repeated:)`, `(str-nth:)` | ✓ |
+| `(joined:)`, `(plural:)` | ✓ |
+| `(split:)`, `(trimmed:)`, `(str-replaced:)` with string patterns (datatype and `(p:)` patterns pending) | ⚠ |
 | `(find:)`, `(all-pass:)`, `(some-pass:)`, `(none-pass:)`, `(altered:)` | ✓ |
 | `(for:)`, `(folded:)`, `(rotated-to:)`, `(sorted:)` | ✓ |
 | `(subarray:)`, `(reversed:)`, `(shuffled:)`, `(rotated:)`, `(repeated:)`, `(interlaced:)`, `(permutations:)`, `(unique:)`, `(count:)`, `(nth:)` | ✓ |

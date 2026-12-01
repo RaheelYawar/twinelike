@@ -96,6 +96,8 @@ namespace Harlowe.Runtime
       var node = lambda.Node;
       if (node.MakingName == null) return HarloweValue.OfError("(folded:) lambda must have a 'making' clause");
       if (node.ViaClause == null) return HarloweValue.OfError("(folded:) lambda must have a 'via' clause");
+      var tooDeep = TooDeep(ctx);
+      if (tooDeep != null) return tooDeep;
 
       var evaluator = new ExpressionEvaluator(ctx.Store, ctx.EvaluationContext, ctx.Invoker, ctx.Rng, ctx.Profile);
 
@@ -119,6 +121,19 @@ namespace Harlowe.Runtime
     }
 
     /// <summary>
+    /// A lambda whose clause calls a macro that runs the same lambda again, as
+    /// <c>(set: $f to _x via (altered: $f, _x))(altered: $f, 1)</c> does, would
+    /// recurse until the host's stack ran out, a crash no host can catch. So a
+    /// clause starts only within the limits a custom macro call has: an
+    /// expression depth, and stack room where the runtime can tell.
+    /// </summary>
+    private static HarloweValue TooDeep(MacroContext ctx)
+    {
+      bool deep = ctx.Invoker is MacroRegistry registry && registry.EvaluationDepth > CustomMacroRunner.MaxEvaluationDepth;
+      return deep || !CustomMacroRunner.HasStackRoom() ? HarloweValue.OfError(CustomMacroRunner.TooDeepMessage) : null;
+    }
+
+    /// <summary>
     /// Shared binding-and-evaluation core for predicate and transform
     /// clauses. Always push-binds <c>it</c> to the item and <c>pos</c> to the
     /// iteration position per Harlowe spec (both are interchangeable with
@@ -128,6 +143,8 @@ namespace Harlowe.Runtime
     /// </summary>
     private static HarloweValue EvaluateClause(LambdaValue lambda, HarloweValue item, int pos, MacroContext ctx, IExpressionNode clause)
     {
+      var tooDeep = TooDeep(ctx);
+      if (tooDeep != null) return tooDeep;
       var node = lambda.Node;
       var evaluator = new ExpressionEvaluator(ctx.Store, ctx.EvaluationContext, ctx.Invoker, ctx.Rng, ctx.Profile);
 

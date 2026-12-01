@@ -14,7 +14,7 @@ namespace Harlowe.Runtime
   /// </summary>
   internal static class CustomMacroRunner
   {
-    private const string TooDeepMessage = "Printing this expression may have trapped me in an infinite loop.";
+    internal const string TooDeepMessage = "Printing this expression may have trapped me in an infinite loop.";
 
     private const string FirstErrorLabel = " The first was: ";
 
@@ -25,7 +25,7 @@ namespace Harlowe.Runtime
     /// on .NET 8 with the stack check removed, 600 fits a 512 KB stack and 800
     /// doesn't, so this leaves margin for runtimes with larger frames.
     /// </summary>
-    private const int MaxEvaluationDepth = 400;
+    internal const int MaxEvaluationDepth = 400;
 
     /// <summary>
     /// False when the thread is nearly out of stack, which a recursive macro

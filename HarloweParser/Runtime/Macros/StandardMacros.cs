@@ -48,6 +48,14 @@ namespace Harlowe.Runtime.Macros
       registry.Register(new UniqueMacro());
       registry.Register(new CountMacro());
       registry.Register(new NthMacro());
+      registry.Register(new JoinedMacro());
+      registry.Register(new PluralMacro());
+      registry.Register(new SplitMacro("split"));
+      registry.Register(new SplitMacro("splitted"));
+      registry.Register(new TrimmedMacro());
+      registry.Register(new StrReplacedMacro("str-replaced"));
+      registry.Register(new StrReplacedMacro("string-replaced"));
+      registry.Register(new StrReplacedMacro("replaced"));
       // "data-names" also covers reference's "datanames", which normalizes the same.
       registry.Register(new DatamapListMacro("dm-names", DatamapListMacro.Part.Names));
       registry.Register(new DatamapListMacro("datamap-names", DatamapListMacro.Part.Names));

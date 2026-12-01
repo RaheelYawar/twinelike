@@ -46,6 +46,10 @@ namespace Twinelike.Probe
         + Nest("1 + (", ")", 60, "($r: _n - 1)") + ")]))($r: 100000)");
       Add("hook-nest", "(set: $r to (macro: num-type _n, [(if: _n <= 0)[(output-data: 0)]"
         + Nest("(if: true)[", "]", 40, "(output-data: 1 + ($r: _n - 1))") + "]))($r: 100000)");
+      Add("lambda-self", "(set: $f to _x via (altered: $f, _x))(print: (altered: $f, 1))");
+      Add("lambda-replace", "(set: $f to _x via (str-replaced: \"a\", $f, _x))(print: (str-replaced: \"a\", $f, \"a\"))");
+      Add("lambda-where", "(set: $p to _x where (find: $p, _x)'s length > 0)(print: (find: $p, 1))");
+      Add("lambda-fold", "(set: $f to _x making _t via (folded: $f, _x, _t))(print: (folded: $f, 1, 2))");
       Add("show-self", "(set: $x to \"|a)[$x(show: ?a)]\")$x(show: ?a)");
       Add("show-self2", "(set: $x to \"|a)[$x$x(show: ?a)]\")$x(show: ?a)");
       Add("show-macro", "(set: $r to (macro: num-type _n, [|a)[(if: _n > 0)[(output-data: 1 + ($r: _n - 1))]](show: ?a)(output-data: 1)]))($r: 100000)");
