@@ -88,8 +88,8 @@ namespace Harlowe.Runtime
 
     /// <summary>
     /// Keeps the first of each value, in order: reference's <c>filter(unique)</c>.
-    /// NaN is dropped entirely, since it isn't equal even to itself and so never
-    /// finds its own position there.
+    /// A value that isn't equal to itself is dropped entirely, as it never finds
+    /// its own position there: NaN, and any collection holding one.
     /// </summary>
     internal static List<HarloweValue> Unique(List<HarloweValue> items)
     {
@@ -98,7 +98,7 @@ namespace Harlowe.Runtime
       for (int i = 0; i < items.Count; i++)
       {
         var item = items[i];
-        if (item.Kind == HarloweValueKind.Number && double.IsNaN(item.AsNumber)) continue;
+        if (!item.Equals(item)) continue;
         if (seen.Contains(item)) continue;
         seen.Add(item);
         kept.Add(item);

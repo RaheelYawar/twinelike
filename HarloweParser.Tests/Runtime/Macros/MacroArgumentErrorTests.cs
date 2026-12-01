@@ -62,7 +62,7 @@ namespace Harlowe.Tests.Runtime.Macros
 
     [Fact]
     public void Substring_NonNumberPositions_Errors()
-      => Assert.Contains("Number positions", ErrorOf("substring", Word, Word, Five));
+      => Assert.Contains("2nd value should be a whole number", ErrorOf("substring", Word, Word, Five));
 
     [Fact]
     public void StrNth_NonFinite_Errors()

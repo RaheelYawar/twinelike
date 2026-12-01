@@ -30,7 +30,7 @@ const blank = () => pageHtml(format, handWritten(format, { Start: 'ready' }), SE
 // ----- snippets -----
 
 // Runs in the page.
-function renderBatch({ sources, style }) {
+function renderBatch({ sources, style, seed }) {
   const { $, State, Engine, Passages } = window.__H;
   const marked = node => {
     let out = '';
@@ -79,6 +79,8 @@ function renderBatch({ sources, style }) {
     try {
       $('tw-story').empty();
       State.reset();
+      // reset() reseeds from the clock; the probe plays each case on a fresh session seeded the same.
+      State.setSeed(seed);
       Passages.clear();
       localStorage.clear();
       put('b', 'B');
@@ -104,14 +106,14 @@ async function snippets(style) {
   for (let i = 0; i < cases.length; i += size) {
     const batch = cases.slice(i, i + size);
     try {
-      out.push(...await within(session.page.evaluate(renderBatch, { sources: batch, style }), 20000));
+      out.push(...await within(session.page.evaluate(renderBatch, { sources: batch, style, seed: SEED }), 20000));
     } catch {
       // One case can hang the page: start again and run the batch one case at a time.
       await session.context.close().catch(() => {});
       session = await open();
       for (const one of batch) {
         try {
-          out.push(...await within(session.page.evaluate(renderBatch, { sources: [one], style }), 3000));
+          out.push(...await within(session.page.evaluate(renderBatch, { sources: [one], style, seed: SEED }), 3000));
         } catch {
           out.push('⟦hung⟧');
           await session.context.close().catch(() => {});

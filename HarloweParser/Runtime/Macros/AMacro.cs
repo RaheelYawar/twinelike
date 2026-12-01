@@ -4,12 +4,18 @@ namespace Harlowe.Runtime.Macros
 {
   /// <summary>
   /// <c>(a: 1, 2, 3)</c>. Constructs an array from its arguments. Empty
-  /// argument list produces an empty array. Stock Harlowe also exposes this
-  /// as <c>(array:)</c>; only the short name is registered here.
+  /// argument list produces an empty array. Registered as <c>(a:)</c> and
+  /// <c>(array:)</c>, reference's two names for it.
   /// </summary>
   public class AMacro : IMacro
   {
-    public string Name => "a";
+    private readonly string _name;
+
+    public AMacro() : this("a") { }
+
+    public AMacro(string name) { _name = name; }
+
+    public string Name => _name;
     public int MinArgs => 0;
     public int MaxArgs => -1;
 

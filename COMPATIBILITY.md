@@ -46,6 +46,7 @@ Reference bugfixes between majors, fixed under **all** profiles per the rules ab
 - `(print: < 4)` inferring a `0` on the left of a comparison (4.0 errors).
 - `2 + ` not erroring with a missing right operand (4.0 errors).
 - Dataset `is` being order-dependent, so `(ds: 2, 3)` ≠ `(ds: 3) + (ds: 2)` (4.0 compares order-independently). Implemented with `(ds:)`: order is ignored under every profile, as the 3.3.9 manual also says.
+- `(nth:)` picking no value for a position like `1e-7`, which passes 3.3.9's `parseInt` type because its JavaScript string has no `.` (4.0 types the position `positiveInteger` and errors). Every position below 1 errors here.
 
 ## Watch items
 

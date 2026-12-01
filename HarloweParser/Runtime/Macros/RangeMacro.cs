@@ -28,7 +28,7 @@ namespace Harlowe.Runtime.Macros
     {
       for (int i = 0; i < 2; i++)
       {
-        if (!IsWhole(args[i]))
+        if (!WholeNumbers.IsWhole(args[i]))
           return HarloweValue.OfError($"The (range:) macro's values should be whole numbers, not {args[i].ObjectName}.");
       }
 
@@ -56,10 +56,5 @@ namespace Harlowe.Runtime.Macros
       }
       return HarloweValue.OfArray(items);
     }
-
-    private static bool IsWhole(HarloweValue value)
-      => value.Kind == HarloweValueKind.Number
-        && !double.IsNaN(value.AsNumber)
-        && HarloweValue.FormatNumber(value.AsNumber).IndexOf('.') < 0;
   }
 }

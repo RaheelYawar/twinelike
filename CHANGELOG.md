@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **`(box:)`.** A sizing line such as `"=XX="` sets a hook's width and left margin as shares of its container, and an optional number makes it that many lines tall, scrolling when its text is longer. **For hosts:** a box arrives as `StyleSpec.Box`, a `BoxSpec` with the width and margin as percentages of the container's width and the height in lines, and `HtmlRenderOutput` writes Harlowe's CSS for it.
 - **`(float-box:)`.** Two sizing lines place a hook as a panel fixed to the window, one across and one down. **For hosts:** it arrives as `StyleSpec.FloatBox`, a `FloatBoxSpec` with the left, top, width and height as percentages of the window. Give it an opaque background: Harlowe uses the first background colour around it that isn't transparent, else black, as `HtmlRenderOutput` does.
 - **`(button:)`.** The links in its hook are drawn as buttons, full width or as a sizing line says. **For hosts:** it arrives as `StyleSpec.Button`, a `ButtonSpec` with the width and left margin as percentages. Inside that layer, draw each link and click region as a button. `HtmlRenderOutput` gives the span Harlowe's `enchantment-button` class, and its docs give the CSS a page needs for the links inside.
+- **Array macros.** `(subarray:)`, `(reversed:)`, `(shuffled:)`, `(rotated:)`, `(repeated:)`, `(interlaced:)`, `(permutations:)`, `(unique:)`, `(count:)` and `(nth:)`, plus the long names `(array:)` and `(datamap:)`. `(shuffled:)` draws from the session's random numbers as Harlowe does, so a seeded story shuffles the same way, and undo and saves reproduce it. `(repeated:)`, `(interlaced:)` and `(permutations:)` stop at 200,000 items, as `(range:)` does.
+
+### Changed
+
+- **`(substring:)` takes whole-number positions, as Harlowe's do.** A fractional position is an error rather than being truncated, Infinity reaches the end, and a negative end that falls before a later start errors as 0, as in real 3.3.9.
+- **A dataset drops an array or datamap holding NaN**, as it drops NaN itself, since neither is equal to itself, as in real 3.3.9.
 
 ### Fixed
 

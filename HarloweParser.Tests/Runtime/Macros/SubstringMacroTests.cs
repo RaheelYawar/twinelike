@@ -11,7 +11,7 @@ namespace Harlowe.Tests.Runtime.Macros
   /// Tests for <c>(substring: String, Number, Number)</c> — a code-point
   /// substring between two inclusive 1-based positions (reference
   /// <c>subset()</c> in <c>ts/utils/operationutils.ts</c>). Negatives count from
-  /// the end, descending ranges swap, fractional positions truncate toward zero,
+  /// the end, descending ranges swap, a fractional position is an error,
   /// and a 0/NaN position errors. An out-of-range start yields <c>""</c>, not a
   /// clamped character.
   /// </summary>
@@ -41,7 +41,8 @@ namespace Harlowe.Tests.Runtime.Macros
     [InlineData("abcde", 2, -2, "bcd")]  // -2 = 2ndlast
     [InlineData("abc", 5, 6, "")]        // out-of-range start -> "" (not clamped char)
     [InlineData("abc", -9, 2, "ab")]     // big-negative start clamps to position 1
-    [InlineData("abcde", 1.9, 3.9, "abc")] // fractional positions truncate toward zero
+    [InlineData("abcde", 2, double.PositiveInfinity, "bcde")] // Infinity is whole, and reaches the end
+    [InlineData("abcde", 1e-7, 2, "ab")] // so is 1e-7, by reference's string test
     public void Substring(string s, double a, double b, string expected)
     {
       var (reg, ctx) = Setup();
@@ -65,6 +66,27 @@ namespace Harlowe.Tests.Runtime.Macros
       var v = Sub(reg, ctx, "abc", 0, 2);
       Assert.True(v.IsError);
       Assert.Contains("must not be", v.ErrorMessage);
+    }
+
+    [Theory]
+    [InlineData(1.9, 3)]
+    [InlineData(1, 3.5)]
+    public void Substring_FractionalPosition_Errors(double a, double b)
+    {
+      var (reg, ctx) = Setup();
+      var v = Sub(reg, ctx, "abcde", a, b);
+      Assert.True(v.IsError);
+      Assert.Contains("whole number", v.ErrorMessage);
+    }
+
+    [Fact]
+    public void Substring_ANegativeEndClampedBelowTheStart_ErrorsAsZero()
+    {
+      // Reference swaps by calling itself again, which checks the clamped 0.
+      var (reg, ctx) = Setup();
+      var v = Sub(reg, ctx, "abc", 2, -10);
+      Assert.True(v.IsError);
+      Assert.Contains("must not be 0", v.ErrorMessage);
     }
 
     [Fact]

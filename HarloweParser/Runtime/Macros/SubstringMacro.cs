@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using System.Text;
 
@@ -10,11 +9,13 @@ namespace Harlowe.Runtime.Macros
   /// Harlowe's <c>subset()</c> (<c>ts/utils/operationutils.ts</c>; the macro is
   /// registered in <c>ts/macrolib/values.ts</c> as <c>[String, parseInt, parseInt]</c>).
   ///
-  /// <para>Negative positions count from the end (<c>-1</c> = last); a descending
-  /// range (<c>b &lt; a</c>) is swapped; fractional positions truncate toward
-  /// zero; a <c>0</c> or NaN position is an error. The slice is reference's
-  /// <c>slice(a &gt; 0 ? a-1 : a, b)</c> over the code-point list, so an
-  /// out-of-range start yields <c>""</c> rather than a clamped character.</para>
+  /// <para>The positions must be whole numbers, reference's <c>parseInt</c>
+  /// type (see <see cref="WholeNumbers"/>), so a fraction is an error and
+  /// Infinity reaches the end. The rest is <see cref="Subset"/>: negative
+  /// positions count from the end (<c>-1</c> = last), a descending range is
+  /// swapped, and a <c>0</c> position is an error. The slice is over the
+  /// code-point list, so an out-of-range start yields <c>""</c> rather than a
+  /// clamped character.</para>
   /// </summary>
   public class SubstringMacro : IMacro
   {
@@ -28,46 +29,17 @@ namespace Harlowe.Runtime.Macros
       if (sv.IsError) return sv;
       if (sv.Kind != HarloweValueKind.String)
         return HarloweValue.OfError($"(substring:) requires a String first argument, got {sv.Kind}");
-      if (args[1].Kind != HarloweValueKind.Number || args[2].Kind != HarloweValueKind.Number)
-        return HarloweValue.OfError("(substring:) requires two Number positions.");
-
-      // parseInt: truncate toward zero; NaN/Infinity coerce to NaN.
-      double a = TruncTowardZero(args[1].AsNumber);
-      double b = TruncTowardZero(args[2].AsNumber);
-
-      // reference subset(): `!a || !b` rejects 0 or NaN. Report the offending one
-      // (`${a && b}`: a when a is the falsy one, otherwise b).
-      bool aBad = double.IsNaN(a) || a == 0;
-      bool bBad = double.IsNaN(b) || b == 0;
-      if (aBad || bBad)
-      {
-        double bad = aBad ? a : b;
-        string badStr = double.IsNaN(bad) ? "NaN" : HarloweValue.FormatNumber(bad);
-        return HarloweValue.OfError($"The substring index value must not be {badStr}.");
-      }
+      for (int i = 1; i < 3; i++)
+        if (!WholeNumbers.IsWhole(args[i])) return ArrayMacroSupport.WrongValue(Name, i, "a whole number", args[i]);
 
       var cps = CodePoints.Split(sv.AsString);
-      int count = cps.Count;
-
-      // Negative → from the end, clamped toward the start (reference's max(0, len+i+1)).
-      if (a < 0) a = Math.Max(0, count + a + 1);
-      if (b < 0) b = Math.Max(0, count + b + 1);
-      if (a > b) { double t = a; a = b; b = t; }
-
-      // reference slice(a > 0 ? a-1 : a, b), clamped to [0, count]; empty when
-      // start >= end. Stay in double until clamped so huge positions can't
-      // overflow the int cast.
-      double startD = a > 0 ? a - 1 : a;
-      int start = (int)Math.Max(0, Math.Min(count, startD));
-      int end = (int)Math.Max(0, Math.Min(count, b));
+      string error = Subset.TrySlice(args[1].AsNumber, args[2].AsNumber, cps.Count, "substring", out int start, out int end);
+      if (error != null) return HarloweValue.OfError(error);
       if (start >= end) return HarloweValue.OfString(string.Empty);
 
       var sb = new StringBuilder();
       for (int i = start; i < end; i++) sb.Append(cps[i]);
       return HarloweValue.OfString(sb.ToString());
     }
-
-    private static double TruncTowardZero(double x) =>
-      (double.IsNaN(x) || double.IsInfinity(x)) ? double.NaN : Math.Truncate(x);
   }
 }

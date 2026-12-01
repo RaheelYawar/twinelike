@@ -43,7 +43,7 @@ namespace Harlowe.Runtime.Macros
       if (args.Count > 1)
       {
         var height = args[1];
-        if (!IsPositiveInteger(height))
+        if (!WholeNumbers.IsPositive(height))
           return HarloweValue.OfError($"The (box:) macro's 2nd value should be a positive whole number of lines, not {height.ObjectName}.");
         double lines = height.AsNumber;
         if (!double.IsPositiveInfinity(lines))
@@ -54,14 +54,6 @@ namespace Harlowe.Runtime.Macros
         return HarloweValue.OfError($"The (box:) macro requires {SizingLine.Requirement}, not \"{line.AsString}\".");
 
       return HarloweValue.OfChanger(Changer.FromStyle(new StyleSpec { Box = new BoxSpec(size, marginLeft, heightLines) }));
-    }
-
-    /// <summary>Reference's <c>positiveInteger</c> type: a number, not NaN, at least 1, whose JavaScript string has no <c>.</c>.</summary>
-    private static bool IsPositiveInteger(HarloweValue value)
-    {
-      if (value.Kind != HarloweValueKind.Number) return false;
-      double n = value.AsNumber;
-      return !double.IsNaN(n) && n >= 1 && HarloweValue.FormatNumber(n).IndexOf('.') < 0;
     }
   }
 }

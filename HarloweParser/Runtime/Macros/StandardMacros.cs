@@ -34,8 +34,20 @@ namespace Harlowe.Runtime.Macros
       registry.Register(new RandomMacro());
       registry.Register(new EitherMacro());
       registry.Register(new AMacro());
+      registry.Register(new AMacro("array"));
       registry.Register(new RangeMacro());
       registry.Register(new DmMacro());
+      registry.Register(new DmMacro("datamap"));
+      registry.Register(new SubarrayMacro());
+      registry.Register(new ReversedMacro());
+      registry.Register(new ShuffledMacro());
+      registry.Register(new RotatedMacro());
+      registry.Register(new RepeatedMacro());
+      registry.Register(new InterlacedMacro());
+      registry.Register(new PermutationsMacro());
+      registry.Register(new UniqueMacro());
+      registry.Register(new CountMacro());
+      registry.Register(new NthMacro());
       // "data-names" also covers reference's "datanames", which normalizes the same.
       registry.Register(new DatamapListMacro("dm-names", DatamapListMacro.Part.Names));
       registry.Register(new DatamapListMacro("datamap-names", DatamapListMacro.Part.Names));
