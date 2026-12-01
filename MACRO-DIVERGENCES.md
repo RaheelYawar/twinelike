@@ -10,9 +10,9 @@ in `COMPATIBILITY.md`.
 
 - **High severity (0 active, 6 fixed)**: silent wrong result or breaks documented Harlowe idioms.
 - **Medium severity (0 active, 10 fixed, 1 reclassified)**: error-message divergence, missing feature an author would expect, or rare-case wrong result.
-- **Low severity (24 active, 4 fixed)**: documented as deliberate or marginal.
+- **Low severity (25 active, 4 fixed)**: documented as deliberate or marginal.
 
-**24 active, all low-severity** — #26 (deliberate: a printed array renders each
+**25 active, all low-severity** — #26 (deliberate: a printed array renders each
 item separately, so markup can't span items), #17 (load-guard vs intra-turn `(goto:)`), #18
 (stacked-interaction nesting order), #21 (deliberate: out-of-range array sets
 error rather than growing sparse holes), #23 (deliberate: a `via`-lambda's RNG
@@ -35,7 +35,8 @@ hook hiding itself, or copied while hidden, can come back different), #39
 (`(for:)` with a click or hover changer is an error), #44 (a list inside `{…}`
 or formatting inside a list item keeps the rest of the item), #45 (an unpaired
 `<name|` shows as text, where the browser drops it as a tag), #46 (deliberate:
-style changers that give the same styling compare equal).
+style changers that give the same styling compare equal), #47
+(`(text-style: "none")` after `(button:)` clears the button).
 
 Each section lists its entries in number order; #27 was never used. "Reclassified" means the
 finding was real but misattributed — #7 recorded a Harlowe 4.0 behaviour as a
@@ -875,6 +876,10 @@ An unpaired `<name|` prints as written here, as an unpaired `|name>` does in bot
 ### 46. Style changers that give the same styling compare equal (deliberate; found in the `(box:)` slice, 2026-12-01)
 
 Reference compares two changers by macro name and arguments (`is` in `ts/datatypes/changer.ts`), so `(box: "=XX=") is (box: "==XXXX==")` is false there, though both make the same centred half-width box. Here changers compare by the styling they apply, as `StyleSpec` equality promises hosts, so it's true, and so is `(align: "<==") is (align: "<===")`. A story only sees the difference when it compares two changers written differently.
+
+### 47. `(text-style: "none")` after `(button:)` clears the button (found in the `(button:)` slice, 2026-12-01)
+
+In 3.3.9 `(button:)` puts its `enchantment-button` class among the changer's attributes and only its width among its styles, and `(text-style: "none")` clears styles alone, so `(button: "=XXX=")+(text-style: "none")[[b]]` is still a button there, at full width. Here a changer's only channel to a host is its `StyleSpec` layers, which `(text-style: "none")` clears, button and all. Matching it would take an attribute channel beside the styles for this one combination.
 
 ---
 

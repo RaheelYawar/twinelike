@@ -207,6 +207,8 @@ namespace Harlowe.Tests.Runtime
         else if (type == typeof(int?)) field.SetValue(spec, 7);
         else if (type == typeof(TextAlignment?)) field.SetValue(spec, TextAlignment.Center);
         else if (type == typeof(BoxSpec)) field.SetValue(spec, new BoxSpec(50, 25, 3));
+        else if (type == typeof(FloatBoxSpec)) field.SetValue(spec, new FloatBoxSpec(10, 20, 30, 40));
+        else if (type == typeof(ButtonSpec)) field.SetValue(spec, new ButtonSpec(60, 20));
         else Assert.Fail($"StyleSpec.{field.Name} has a type ({type.Name}) this test doesn't set yet.");
 
         Assert.False(spec.IsEmpty, field.Name + " is left out of IsEmpty");

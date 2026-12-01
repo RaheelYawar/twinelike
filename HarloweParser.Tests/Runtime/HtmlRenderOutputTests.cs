@@ -661,5 +661,164 @@ namespace Harlowe.Tests.Runtime
         Thread.CurrentThread.CurrentCulture = prior;
       }
     }
+
+    // ----- (float-box:) -----
+
+    private static string Rendered(params StyleSpec[] layers)
+    {
+      var (buf, sink) = NewSink();
+      foreach (var layer in layers) sink.PushStyle(layer);
+      sink.Text("x");
+      for (int i = 0; i < layers.Length; i++) sink.PopStyle();
+      return buf.Text;
+    }
+
+    private static StyleSpec FloatBox() => new StyleSpec { FloatBox = new FloatBoxSpec(20, 85.71428571428571, 60, 14.285714285714285) };
+
+    [Fact]
+    public void FloatBox_WritesTheDeclarationsHarloweGivesTheHook_BlackWithNothingAround()
+    {
+      Assert.Equal(
+        "<span style=\"display: block; width: 60vw; max-width: 60vw; left: 20vw; overflow-y: auto; height: 14.285714285714285vh; position: fixed; top: 85.71428571428571vh; padding: 1em; background-color: #000;\">x</span>",
+        Rendered(FloatBox()));
+    }
+
+    [Fact]
+    public void FloatBox_TakesTheNearestBackgroundAroundIt()
+    {
+      string html = Rendered(new StyleSpec { BackgroundColor = "blue" }, new StyleSpec { Color = "red" }, FloatBox());
+      Assert.EndsWith("padding: 1em; background-color: blue;\">x</span></span></span>", html);
+    }
+
+    [Theory]
+    [InlineData("rgba(0, 0, 0, 0)")]
+    [InlineData("transparent")]
+    [InlineData("TRANSPARENT")]
+    [InlineData("hsla(120, 50%, 50%, 0)")]
+    public void FloatBox_SkipsATransparentBackgroundAroundIt(string transparent)
+    {
+      string html = Rendered(new StyleSpec { BackgroundColor = "blue" }, new StyleSpec { BackgroundColor = transparent }, FloatBox());
+      Assert.Contains("padding: 1em; background-color: blue;\">x", html);
+    }
+
+    [Fact]
+    public void FloatBox_ANearlyTransparentBackgroundStillCounts()
+    {
+      string html = Rendered(new StyleSpec { BackgroundColor = "rgba(0, 0, 0, 0.5)" }, FloatBox());
+      Assert.Contains("background-color: rgba(0, 0, 0, 0.5);\">x", html);
+    }
+
+    [Fact]
+    public void FloatBox_APoppedBackgroundDoesntReachALaterSibling()
+    {
+      var (buf, sink) = NewSink();
+      sink.PushStyle(new StyleSpec { BackgroundColor = "red" });
+      sink.Text("a");
+      sink.PopStyle();
+      sink.PushStyle(new StyleSpec());
+      sink.PopStyle();
+      sink.PushStyle(FloatBox());
+      sink.Text("b");
+      sink.PopStyle();
+      Assert.Contains("background-color: #000;\">b", buf.Text);
+    }
+
+    [Fact]
+    public void FloatBox_ItsOwnBackgroundWins()
+    {
+      var spec = FloatBox();
+      spec.BackgroundColor = "red";
+      string html = Rendered(new StyleSpec { BackgroundColor = "blue" }, spec);
+      int first = html.IndexOf("background-color", System.StringComparison.Ordinal);
+      Assert.Equal(-1, html.IndexOf("background-color: blue", first + 1, System.StringComparison.Ordinal));
+      Assert.Contains("background-color: red;", html);
+    }
+
+    [Fact]
+    public void FloatBox_ItsOwnTransparentBackgroundGivesWayToTheOneAround()
+    {
+      var spec = FloatBox();
+      spec.BackgroundColor = "transparent";
+      string html = Rendered(new StyleSpec { BackgroundColor = "blue" }, spec);
+      Assert.EndsWith("padding: 1em; background-color: blue;\">x</span></span>", html);
+      Assert.DoesNotContain("background-color: transparent", html);
+    }
+
+    [Fact]
+    public void FloatBox_EmptyAndUnbalancedLayersKeepTheBackgroundsInStep()
+    {
+      var (buf, sink) = NewSink();
+      sink.PushStyle(new StyleSpec { BackgroundColor = "blue" });
+      sink.PushStyle(null);
+      sink.PopStyle();
+      sink.PushStyle(new StyleSpec());
+      sink.PopStyle();
+      sink.PushStyle(FloatBox());
+      sink.Text("inside");
+      sink.PopStyle();
+      sink.PopStyle();
+      sink.PopStyle();
+      sink.PushStyle(FloatBox());
+      sink.Text("outside");
+      sink.PopStyle();
+      Assert.Contains("background-color: blue;\">inside", buf.Text);
+      Assert.Contains("background-color: #000;\">outside", buf.Text);
+    }
+
+    [Fact]
+    public void FloatBox_AnAuthorBackgroundIsAttributeEscaped()
+    {
+      string html = Rendered(new StyleSpec { BackgroundColor = "a\"b" }, FloatBox());
+      Assert.Contains("background-color: a&quot;b;\">x", html);
+    }
+
+    // ----- (button:) -----
+
+    [Theory]
+    [InlineData(100, null, "display: block; width: 100%;")]
+    [InlineData(100, 0.0, "display: block; margin-left: 0%; width: 100%;")]
+    [InlineData(60, 20.0, "display: block; margin-left: 20%; width: 60%;")]
+    public void Button_GetsHarlowesClassAndItsWidth(double width, double? marginLeft, string css)
+    {
+      Assert.Equal(
+        "<span class=\"enchantment-button\" style=\"" + css + "\">x</span>",
+        Rendered(new StyleSpec { Button = new ButtonSpec(width, marginLeft) }));
+    }
+
+    [Fact]
+    public void FloatBoxAndButton_FoldIntoOneSpanWithFlags()
+    {
+      Assert.Contains("font-weight: bold;", Rendered(new StyleSpec { Bold = true, FloatBox = new FloatBoxSpec(0, 0, 100, 100) }));
+      string button = Rendered(new StyleSpec { Bold = true, Button = new ButtonSpec(100, null) });
+      Assert.StartsWith("<span class=\"enchantment-button\" style=\"display: block; width: 100%; font-weight: bold;\">", button);
+    }
+
+    [Fact]
+    public void FloatBoxAndButton_NumbersStayInvariantUnderACommaDecimalCulture()
+    {
+      var prior = Thread.CurrentThread.CurrentCulture;
+      try
+      {
+        Thread.CurrentThread.CurrentCulture = new CultureInfo("fr-FR");
+        Assert.Contains("width: 12.5vw;", Rendered(new StyleSpec { FloatBox = new FloatBoxSpec(0.5, 0, 12.5, 7.5) }));
+        Assert.Contains("margin-left: 12.5%; width: 75.5%;", Rendered(new StyleSpec { Button = new ButtonSpec(75.5, 12.5) }));
+      }
+      finally
+      {
+        Thread.CurrentThread.CurrentCulture = prior;
+      }
+    }
+
+    [Fact]
+    public void LinkButton_EndToEnd_WrapsTheClickRegion()
+    {
+      var story = new HarloweStory { FormatVersion = "3.3.9" };
+      story.AddPassage(new HarlowePassage { Name = "test", RawBody = "(link: \"go\", (button:))[x]" });
+      story.StartNode = story.GetPassage("test").Pid;
+      var (buf, sink) = NewSink();
+      new StorySession(story).Render().ReplayTo(sink);
+      Assert.StartsWith("<span class=\"enchantment-button\" style=\"display: block; width: 100%;\"><a ", buf.Text);
+      Assert.EndsWith(">go</a></span>", buf.Text);
+    }
   }
 }

@@ -105,6 +105,12 @@ namespace Harlowe.Runtime
     /// <summary>From <c>(box:)</c>: the hook is a block of the given width, margin and height, or <c>null</c> when it isn't a box.</summary>
     public BoxSpec Box;
 
+    /// <summary>From <c>(float-box:)</c>: the hook is a panel fixed to the window, or <c>null</c> when it isn't one.</summary>
+    public FloatBoxSpec FloatBox;
+
+    /// <summary>From <c>(button:)</c>: the links in the hook are drawn as buttons, or <c>null</c> when they aren't.</summary>
+    public ButtonSpec Button;
+
     /// <summary>Effect names from variadic <c>(text-style:)</c> that don't have a primitive flag — order preserved for diagnostic clarity; engines may ignore unsupported entries. <c>readonly</c> so the non-null invariant is enforced at the type system: callers mutate via <c>Add</c>/<c>Clear</c>/index, never by reassigning the field.</summary>
     public readonly List<TextEffect> Effects = new List<TextEffect>();
 
@@ -116,7 +122,7 @@ namespace Harlowe.Runtime
       Opacity == null && Alignment == null && AlignCenterOffsetPercent == null &&
       Transition == null && TransitionTime == null && TransitionDelay == null && TransitionSkip == null &&
       TransitionDepart == null && TransitionArrive == null &&
-      Box == null &&
+      Box == null && FloatBox == null && Button == null &&
       (Effects == null || Effects.Count == 0);
 
     public override bool Equals(object obj)
@@ -141,7 +147,9 @@ namespace Harlowe.Runtime
           || TransitionSkip != other.TransitionSkip
           || TransitionDepart != other.TransitionDepart
           || TransitionArrive != other.TransitionArrive
-          || !Equals(Box, other.Box))
+          || !Equals(Box, other.Box)
+          || !Equals(FloatBox, other.FloatBox)
+          || !Equals(Button, other.Button))
         return false;
       return EffectsEqual(Effects, other.Effects);
     }
@@ -169,6 +177,8 @@ namespace Harlowe.Runtime
       h = (h * 397) ^ (TransitionDepart?.GetHashCode() ?? 0);
       h = (h * 397) ^ (TransitionArrive?.GetHashCode() ?? 0);
       h = (h * 397) ^ (Box?.GetHashCode() ?? 0);
+      h = (h * 397) ^ (FloatBox?.GetHashCode() ?? 0);
+      h = (h * 397) ^ (Button?.GetHashCode() ?? 0);
       if (Effects != null)
       {
         h = (h * 397) ^ Effects.Count;
@@ -192,7 +202,8 @@ namespace Harlowe.Runtime
     /// Field-by-field copy. The copy's <see cref="Effects"/> is the fresh
     /// empty list the field initializer produced; items are appended one at a
     /// time so the copy and the original have independent lists.
-    /// <see cref="Box"/> is immutable, so the two share it. Used by the
+    /// <see cref="Box"/>, <see cref="FloatBox"/> and <see cref="Button"/> are
+    /// immutable, so the two share them. Used by the
     /// render tree when it stamps a styling layer onto a node.
     /// </summary>
     public StyleSpec Clone()
@@ -219,6 +230,8 @@ namespace Harlowe.Runtime
         TransitionDepart = TransitionDepart,
         TransitionArrive = TransitionArrive,
         Box = Box,
+        FloatBox = FloatBox,
+        Button = Button,
       };
       for (int i = 0; i < Effects.Count; i++) copy.Effects.Add(Effects[i]);
       return copy;

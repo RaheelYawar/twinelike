@@ -97,6 +97,8 @@ namespace Harlowe.Runtime.Macros
       registry.Register(new OpacityMacro());
       registry.Register(new AlignMacro());
       registry.Register(new BoxMacro());
+      registry.Register(new FloatBoxMacro());
+      registry.Register(new ButtonMacro());
       foreach (var prefix in new[] { "transition", "t8n" })
       {
         registry.Register(new TransitionMacro(prefix, TransitionField.Transition));

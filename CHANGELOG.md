@@ -9,6 +9,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - **`(box:)`.** A sizing line such as `"=XX="` sets a hook's width and left margin as shares of its container, and an optional number makes it that many lines tall, scrolling when its text is longer. **For hosts:** a box arrives as `StyleSpec.Box`, a `BoxSpec` with the width and margin as percentages of the container's width and the height in lines, and `HtmlRenderOutput` writes Harlowe's CSS for it.
+- **`(float-box:)`.** Two sizing lines place a hook as a panel fixed to the window, one across and one down. **For hosts:** it arrives as `StyleSpec.FloatBox`, a `FloatBoxSpec` with the left, top, width and height as percentages of the window. Give it an opaque background: Harlowe uses the first background colour around it that isn't transparent, else black, as `HtmlRenderOutput` does.
+- **`(button:)`.** The links in its hook are drawn as buttons, full width or as a sizing line says. **For hosts:** it arrives as `StyleSpec.Button`, a `ButtonSpec` with the width and left margin as percentages. Inside that layer, draw each link and click region as a button. `HtmlRenderOutput` gives the span Harlowe's `enchantment-button` class, and its docs give the CSS a page needs for the links inside.
 
 ### Fixed
 

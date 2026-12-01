@@ -205,7 +205,7 @@ A story keeps the semantics of the Harlowe major it declares. `format-version` s
 | `(text-style:)` — full name set incl. mark, outline, shadow, blur, mirror, shudder, blink, fade-in-out, … (variadic, with `"none"` reset) | ✓ |
 | `(text-color:)` / `(text-colour:)` / `(color:)` / `(colour:)` | ✓ |
 | `(background:)` / `(bg:)` — colour value, hex string, or image url | ✓ |
-| `(font:)`, `(text-size:)` / `(size:)`, `(opacity:)`, `(align:)`, `(box:)` | ✓ |
+| `(font:)`, `(text-size:)` / `(size:)`, `(opacity:)`, `(align:)`, `(box:)`, `(float-box:)`, `(button:)` | ✓ |
 | `(border:)`, `(border-colour:)`, `(border-size:)`, `(corner-radius:)`, `(rotate:)` | ✗ |
 | `(hover-style:)`, `(line-style:)`, `(char-style:)`, `(link-style:)` | ✗ |
 | `(replace:)`, `(append:)`, `(prepend:)` | ✓ |

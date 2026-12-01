@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace Harlowe.Runtime
 {
@@ -25,9 +26,11 @@ namespace Harlowe.Runtime
   /// (<c>&lt;b&gt;</c>/<c>&lt;i&gt;</c>/<c>&lt;u&gt;</c>/<c>&lt;s&gt;</c>) when
   /// they are the only fields set on the spec — concise output for the
   /// common case.</item>
-  /// <item>Any value field, opacity, alignment, or effect present collapses to
-  /// a single <c>&lt;span style="..."&gt;</c> with all CSS properties packed
-  /// in; primitive flags fold into the same span when this happens.</item>
+  /// <item>Any value field, opacity, alignment, layout (box, float box, button)
+  /// or effect present collapses to a single <c>&lt;span style="..."&gt;</c>
+  /// with all CSS properties packed in; primitive flags fold into the same span
+  /// when this happens. A button's span also carries Harlowe's
+  /// <c>enchantment-button</c> class.</item>
   /// <item><see cref="PopStyle"/> closes the tags emitted by the matching
   /// <see cref="PushStyle"/>, in reverse order — so a stack of pushes nests
   /// correctly.</item>
@@ -59,6 +62,20 @@ namespace Harlowe.Runtime
   /// consumer is expected to define matching <c>@keyframes</c> rules
   /// (<c>harlowe-blink</c>, <c>harlowe-shudder</c>, etc.) in their own
   /// stylesheet; this adapter does not inject them.</para>
+  ///
+  /// <para><b>Buttons</b> from <c>(button:)</c> are spans with Harlowe's
+  /// <c>enchantment-button</c> class and the button's width. Their look, in
+  /// Harlowe's stylesheet <c>display: block; text-align: center; padding: 0 8px; border: 2px solid; border-radius: 16px;</c>,
+  /// belongs to the links inside, which this adapter doesn't draw: passage
+  /// links reach the inner output as <see cref="Link"/> or a
+  /// <see cref="BeginLink"/>/<see cref="EndLink"/> bracket, and click regions
+  /// are <c>&lt;a data-interaction="Click"&gt;</c> (hover regions are anchors
+  /// too, and aren't buttons). So the page gives that look to
+  /// <c>.enchantment-button a[data-interaction="Click"]</c> and to its own
+  /// passage links inside <c>.enchantment-button</c>. It also gives it to
+  /// <c>a[data-interaction="Click"] .enchantment-button</c>, for a one-shot
+  /// <c>(change: ?link, (button:))</c> on a <c>(link:)</c>, which puts the
+  /// button span inside the anchor.</para>
   /// </summary>
   public class HtmlRenderOutput : ILinkLabelOutput
   {
@@ -80,6 +97,17 @@ namespace Harlowe.Runtime
     private readonly OutputFeatureAdapter _inner;
     private readonly string _interactiveHref;
     private readonly Stack<string[]> _openTags = new Stack<string[]>();
+
+    // In step with _openTags: the nearest background colour that isn't
+    // transparent, from each open layer outward, which a float box takes.
+    private readonly Stack<string> _backgrounds = new Stack<string>();
+
+    // Reference's test in parentColours (ts/utils.ts) for a
+    // background that doesn't count: "transparent", or a colour function whose
+    // last argument, its alpha, is 0. JavaScript's \w is ASCII, so it's spelled out.
+    private static readonly Regex TransparentColour = new Regex(
+      @"^[A-Za-z0-9_]+a\(.+?,\s*0\s*\)\z|^transparent\z",
+      RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     public HtmlRenderOutput(IRenderOutput inner) : this(inner, DefaultInteractiveHref) { }
 
@@ -185,8 +213,11 @@ namespace Harlowe.Runtime
 
     public void PushStyle(StyleSpec style)
     {
-      var tags = TagsFor(style);
+      string around = _backgrounds.Count > 0 ? _backgrounds.Peek() : null;
+      var tags = TagsFor(style, around);
       _openTags.Push(tags);
+      string own = style?.BackgroundColor;
+      _backgrounds.Push(own != null && !IsTransparent(own) ? own : around);
       for (int i = 0; i < tags.Length; i++)
         _inner.Html(OpenTag(tags[i]));
     }
@@ -195,9 +226,12 @@ namespace Harlowe.Runtime
     {
       if (_openTags.Count == 0) return;
       var tags = _openTags.Pop();
+      _backgrounds.Pop();
       for (int i = tags.Length - 1; i >= 0; i--)
         _inner.Html(CloseTag(tags[i]));
     }
+
+    private static bool IsTransparent(string colour) => TransparentColour.IsMatch(colour);
 
     /// <summary>
     /// Decide which HTML elements to emit for a spec. A flag-only spec uses
@@ -205,7 +239,7 @@ namespace Harlowe.Runtime
     /// alignment, effect) collapses to a single <c>span</c> carrying inline
     /// CSS — primitive flags fold into the same span in that case.
     /// </summary>
-    private static string[] TagsFor(StyleSpec style)
+    private static string[] TagsFor(StyleSpec style, string around)
     {
       if (style == null || style.IsEmpty) return new string[0];
 
@@ -214,7 +248,7 @@ namespace Harlowe.Runtime
         || style.BackgroundImage != null || style.FontFamily != null
         || style.FontSize != null || style.Opacity != null
         || style.Alignment != null || HasTransition(style)
-        || style.Box != null
+        || style.Box != null || style.FloatBox != null || style.Button != null
         || (style.Effects != null && style.Effects.Count > 0);
 
       if (!hasNonFlag)
@@ -228,7 +262,7 @@ namespace Harlowe.Runtime
         return list.ToArray();
       }
 
-      return new[] { BuildSpanTag(style) };
+      return new[] { BuildSpanTag(style, around) };
     }
 
     /// <summary>
@@ -238,13 +272,15 @@ namespace Harlowe.Runtime
     /// Effect CSS recipes are inlined here — keep them in sync with the
     /// <see cref="TextEffect"/> set.
     /// </summary>
-    private static string BuildSpanTag(StyleSpec style)
+    private static string BuildSpanTag(StyleSpec style, string around)
     {
       var sb = new StringBuilder();
       bool first = true;
 
       if (style.Color != null) AppendCss(sb, ref first, "color", style.Color, preEscaped: false);
-      if (style.BackgroundColor != null) AppendCss(sb, ref first, "background-color", style.BackgroundColor, preEscaped: false);
+      // A float box replaces a transparent background of its own with the one around it.
+      if (style.BackgroundColor != null && !(style.FloatBox != null && IsTransparent(style.BackgroundColor)))
+        AppendCss(sb, ref first, "background-color", style.BackgroundColor, preEscaped: false);
       if (style.BackgroundImage != null)
       {
         AppendCss(sb, ref first, "background-image", "url(" + EscapeAttribute(style.BackgroundImage) + ")", preEscaped: true);
@@ -263,6 +299,8 @@ namespace Harlowe.Runtime
         AppendCss(sb, ref first, "display", "block", preEscaped: true);
       }
       if (style.Box != null) AppendBox(sb, ref first, style.Box);
+      if (style.FloatBox != null) AppendFloatBox(sb, ref first, style.FloatBox, style.BackgroundColor, around);
+      if (style.Button != null) AppendButton(sb, ref first, style.Button);
       if (style.Bold) AppendCss(sb, ref first, "font-weight", "bold", preEscaped: true);
       if (style.Italic) AppendCss(sb, ref first, "font-style", "italic", preEscaped: true);
       if (style.Underline || style.Strikethrough)
@@ -286,7 +324,10 @@ namespace Harlowe.Runtime
         for (int i = 0; i < style.Effects.Count; i++)
           AppendEffect(sb, ref first, style.Effects[i]);
       }
-      sb.Insert(0, first ? "span" : "span style=\"");
+      // A button's look belongs to the links in it, which a page styles through
+      // Harlowe's class: see AppendButton.
+      string head = style.Button != null ? "span class=\"enchantment-button\"" : "span";
+      sb.Insert(0, first ? head : head + " style=\"");
       if (!first) sb.Append("\"");
       // Transitions need a script or stylesheet to play, so they're only named
       // here, as reference's <tw-transition-container data-t8n> names them.
@@ -315,6 +356,45 @@ namespace Harlowe.Runtime
       if (box.HeightLines != null)
         AppendCss(sb, ref first, "height", HarloweValue.FormatNumber(1.5 * box.HeightLines.Value + 2) + "em", preEscaped: true);
       AppendCss(sb, ref first, "padding", "1em", preEscaped: true);
+    }
+
+    /// <summary>
+    /// A <c>(float-box:)</c>'s CSS, the declarations the Harlowe 3.3.9 build
+    /// gives the hook, in its order, positioned against the window. Its
+    /// background is its own if that isn't transparent, which the span already
+    /// carries. Otherwise it's the nearest one around it that isn't, as
+    /// reference's <c>parentColours</c> finds, else that function's black,
+    /// since the page's own background is out of the adapter's sight.
+    /// </summary>
+    private static void AppendFloatBox(StringBuilder sb, ref bool first, FloatBoxSpec box, string own, string around)
+    {
+      string width = HarloweValue.FormatNumber(box.WidthPercent) + "vw";
+      AppendCss(sb, ref first, "display", "block", preEscaped: true);
+      AppendCss(sb, ref first, "width", width, preEscaped: true);
+      AppendCss(sb, ref first, "max-width", width, preEscaped: true);
+      AppendCss(sb, ref first, "left", HarloweValue.FormatNumber(box.LeftPercent) + "vw", preEscaped: true);
+      AppendCss(sb, ref first, "overflow-y", "auto", preEscaped: true);
+      AppendCss(sb, ref first, "height", HarloweValue.FormatNumber(box.HeightPercent) + "vh", preEscaped: true);
+      AppendCss(sb, ref first, "position", "fixed", preEscaped: true);
+      AppendCss(sb, ref first, "top", HarloweValue.FormatNumber(box.TopPercent) + "vh", preEscaped: true);
+      AppendCss(sb, ref first, "padding", "1em", preEscaped: true);
+      if (own == null || IsTransparent(own))
+        AppendCss(sb, ref first, "background-color", around ?? "#000", preEscaped: false);
+    }
+
+    /// <summary>
+    /// A <c>(button:)</c>'s CSS: the 3.3.9 build's <c>margin-left</c>, only
+    /// with a sizing line, then <c>width</c>, after a <c>display: block</c> its
+    /// stylesheet supplies, written here so the width applies on any page. The
+    /// span also gets Harlowe's <c>enchantment-button</c> class, which the
+    /// class summary's "Buttons" note says how to style.
+    /// </summary>
+    private static void AppendButton(StringBuilder sb, ref bool first, ButtonSpec button)
+    {
+      AppendCss(sb, ref first, "display", "block", preEscaped: true);
+      if (button.MarginLeftPercent != null)
+        AppendCss(sb, ref first, "margin-left", HarloweValue.FormatNumber(button.MarginLeftPercent.Value) + "%", preEscaped: true);
+      AppendCss(sb, ref first, "width", HarloweValue.FormatNumber(button.WidthPercent) + "%", preEscaped: true);
     }
 
     private static bool HasTransition(StyleSpec style)
