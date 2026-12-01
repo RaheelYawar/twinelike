@@ -56,6 +56,14 @@ namespace Harlowe.Runtime.Macros
       registry.Register(new StrReplacedMacro("str-replaced"));
       registry.Register(new StrReplacedMacro("string-replaced"));
       registry.Register(new StrReplacedMacro("replaced"));
+      registry.Register(new SourceMacro());
+      registry.Register(new VerbatimMacro("verbatim"));
+      registry.Register(new VerbatimMacro("v6m"));
+      registry.Register(new VerbatimPrintMacro("verbatim-print"));
+      registry.Register(new VerbatimPrintMacro("v6m-print"));
+      registry.Register(new VerbatimSourceMacro("verbatim-source"));
+      registry.Register(new VerbatimSourceMacro("v6m-source"));
+      registry.Register(new CollapseMacro());
       // "data-names" also covers reference's "datanames", which normalizes the same.
       registry.Register(new DatamapListMacro("dm-names", DatamapListMacro.Part.Names));
       registry.Register(new DatamapListMacro("datamap-names", DatamapListMacro.Part.Names));

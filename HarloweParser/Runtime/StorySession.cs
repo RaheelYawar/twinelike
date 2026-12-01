@@ -1344,14 +1344,23 @@ namespace Harlowe.Runtime
       // a fresh (else:) pairing and a child temp-variable scope.
       var priorConditional = ctx.LastConditional;
       ctx.LastConditional = null;
+      // Shown by a collapsing command into its own output, the passage starts in
+      // its span; anything it runs makes renderers of its own.
+      bool insideCollapse = ctx.RendersInsideCollapse && ReferenceEquals(output, ctx.Output);
+      bool inPrintedOutput = insideCollapse && ctx.RendersInPrintedOutput;
+      bool priorInside = ctx.RendersInsideCollapse, priorPrinted = ctx.RendersInPrintedOutput;
+      ctx.RendersInsideCollapse = false;
+      ctx.RendersInPrintedOutput = false;
       try
       {
         using (ctx.Store.PushTempScope())
-          new BodyRenderer(output, _registry, ctx).Render(passage.Ast);
+          new BodyRenderer(output, _registry, ctx, insideCollapse, inPrintedOutput).Render(passage.Ast);
       }
       finally
       {
         ctx.LastConditional = priorConditional;
+        ctx.RendersInsideCollapse = priorInside;
+        ctx.RendersInPrintedOutput = priorPrinted;
         ctx.ExitNestedRender();
       }
       return HarloweValue.OfString(string.Empty);

@@ -26,7 +26,7 @@ namespace Harlowe.Runtime.Macros
   /// the value of the original (if:)").</para>
   ///
   /// <para>Returns a baked <c>(if:)</c> changer — see <see cref="ElseMacro"/>
-  /// and <see cref="Changer.FromBakedConditional"/>.</para>
+  /// and <see cref="Changer.FromBakedConditional(bool)"/>.</para>
   /// </summary>
   public class ElseIfMacro : IMacro
   {
@@ -50,7 +50,7 @@ namespace Harlowe.Runtime.Macros
         return HarloweValue.OfError($"(else-if:) requires a Boolean, got {v.Kind}");
 
       bool show = context.LastConditional == false && v.AsBool;
-      return HarloweValue.OfChanger(Changer.FromBakedConditional(show));
+      return HarloweValue.OfChanger(Changer.FromBakedConditional(show, "elseif"));
     }
   }
 }

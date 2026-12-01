@@ -1,0 +1,32 @@
+[
+ {
+  "source": "(collapse:) + (after: 100ms)[a   b]",
+  "steps": [
+   300
+  ]
+ },
+ {
+  "source": "(after: 100ms)[(collapse:)[a   b]]",
+  "steps": [
+   300
+  ]
+ },
+ {
+  "source": "(collapse:) + (live: 100ms)[a   b(stop:)]",
+  "steps": [
+   300
+  ]
+ },
+ {
+  "source": "(verbatim:) + (after: 100ms)[''x'']",
+  "steps": [
+   300
+  ]
+ },
+ {
+  "source": "(collapse:) + (after: 100ms)|a>[a   b](show: ?a)",
+  "steps": [
+   300
+  ]
+ }
+]

@@ -17,8 +17,10 @@ namespace Harlowe.Runtime
   /// <para>Equality matches reference's <c>is()</c>: each RGB component within
   /// 1e-3, alpha exact. Mixing via <c>+</c> matches reference's <c>"+"</c>
   /// method: <c>min(round((l + r) * 0.6), 255)</c> per channel, alpha averaged.
-  /// The HSL conversions are the CSSWG algorithms reference quotes
-  /// ("https://drafts.csswg.org/css-color/#hsl-to-rgb").</para>
+  /// HSL to RGB is the CSSWG algorithm reference quotes
+  /// ("https://drafts.csswg.org/css-color/#hsl-to-rgb"), rounding each
+  /// component as 4.0 does, where 3.3.9 truncated. RGB to HSL takes 3.3.9's
+  /// saturation formula, whose float tails a story can see.</para>
   /// </summary>
   public class ColourValue
   {
@@ -170,9 +172,9 @@ namespace Harlowe.Runtime
     }
 
     /// <summary>
-    /// This colour's HSL form (reference's <c>RGBtoHSL</c>, the CSSWG
-    /// rgb-to-hsl algorithm): hue a whole number of degrees 0–359,
-    /// saturation/lightness 0–1 fractions.
+    /// This colour's HSL form, as 3.3.9's <c>RGBtoHSL</c> computes it: hue a
+    /// whole number of degrees 0–359, saturation/lightness 0–1 fractions, and a
+    /// gray's hue 0, where 4.0 starts it at NaN.
     /// </summary>
     public (double h, double s, double l) ToHsl()
     {
@@ -182,7 +184,9 @@ namespace Harlowe.Runtime
       double d = maxVal - minVal;
       if (d != 0)
       {
-        s = (l == 0 || l == 1) ? 0 : (maxVal - l) / Math.Min(l, 1 - l);
+        // 3.3.9's formula. 4.0's RGBtoHSL has the CSSWG form, (maxVal - l) / min(l, 1 - l),
+        // which agrees but for float tails: #abc's saturation is 0.25 there, 0.25000000000000017 here.
+        s = l > 0.5 ? d / (2 - maxVal - minVal) : d / (maxVal + minVal);
         if (maxVal == r) h = (g - b) / d + (g < b ? 6 : 0);
         else if (maxVal == g) h = (b - r) / d + 2;
         else h = (r - g) / d + 4;

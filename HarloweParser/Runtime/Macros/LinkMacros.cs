@@ -100,7 +100,9 @@ namespace Harlowe.Runtime.Macros
           return HarloweValue.OfError($"(link-goto:) requires a passage name String as its second argument, got {v.Kind}");
         passage = v.AsString;
       }
-      return HarloweValue.OfCommand(CommandValue.ForLink(text, passage));
+      var command = CommandValue.ForLink(text, passage);
+      command.LinkHasOneArgument = args.Count == 1;
+      return HarloweValue.OfCommand(command);
     }
   }
 

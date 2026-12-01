@@ -73,6 +73,18 @@ namespace Harlowe.Runtime
     /// <see cref="StorySession.DispatchEvent"/>. Null for ordinary changers.
     /// </summary>
     public InteractionSpec Interaction;
+
+    /// <summary>
+    /// Set by <c>(verbatim:)</c>: the hook shows its source as plain text
+    /// instead of rendering it, and a command shows what it would print.
+    /// </summary>
+    public bool Verbatim;
+
+    /// <summary>
+    /// Set by <c>(collapse:)</c>: the hook's whitespace collapses as inside
+    /// <c>{…}</c>, and a command's printed text collapses with it.
+    /// </summary>
+    public bool Collapses;
   }
 
   /// <summary>

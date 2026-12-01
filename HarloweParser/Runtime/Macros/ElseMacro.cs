@@ -13,7 +13,7 @@ namespace Harlowe.Runtime.Macros
   /// applied to a hook.
   ///
   /// <para>The result is a baked <c>(if:)</c> changer
-  /// (<see cref="Changer.FromBakedConditional"/>): a stored <c>(else:)</c> is
+  /// (<see cref="Changer.FromBakedConditional(bool)"/>): a stored <c>(else:)</c> is
   /// just its baked boolean, and both the natural <c>(else:)</c> source stamp
   /// and an Else-kind patch would make the reloaded value differ from the
   /// stored one.</para>

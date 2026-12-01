@@ -51,6 +51,9 @@ namespace Harlowe
         case "t8nskip": case "transitionskip": return "transition-skip";
         case "t8ndepart": case "transitiondepart": return "transition-depart";
         case "t8narrive": case "transitionarrive": return "transition-arrive";
+        case "link": case "linkreplace": return "link";
+        case "linkreveal": case "linkappend": return "link-reveal";
+        case "v6m": case "verbatim": return "verbatim";
         default: return name;
       }
     }

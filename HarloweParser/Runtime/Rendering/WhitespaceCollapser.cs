@@ -283,11 +283,17 @@ namespace Harlowe.Runtime.Rendering
     private static PageWalk Walk(IRenderContainer root, RenderNode focus, RenderNode sentinel, RenderNode rendering, IRenderContainer pendingRoot)
     {
       var walk = new PageWalk { Focus = focus, Sentinel = sentinel, Rendering = rendering, PendingRoot = pendingRoot as RenderNode };
-      WalkPage(root, false, walk);
+      WalkPage(root, false, false, walk);
       return walk;
     }
 
-    private static void WalkPage(IRenderContainer container, bool inSpan, PageWalk walk)
+    /// <summary>
+    /// <paramref name="inSpan"/> is whether a text is in a span, as reference's
+    /// <c>parents(collapsing)</c> sees it. <paramref name="inCollapse"/> is whether
+    /// the focus collapses, which printed output inside a span stops, as
+    /// <c>collapse()</c> skips text inside a <c>&lt;tw-expression&gt;</c>.
+    /// </summary>
+    private static void WalkPage(IRenderContainer container, bool inSpan, bool inCollapse, PageWalk walk)
     {
       if (ReferenceEquals(container, walk.PendingRoot)) walk.PendingRootInSpan = inSpan;
       var children = container.Children;
@@ -298,7 +304,7 @@ namespace Harlowe.Runtime.Rendering
         if (ReferenceEquals(child, walk.Focus))
         {
           walk.FocusStart = walk.Texts.Count;
-          walk.FocusInSpan = inSpan;
+          walk.FocusInSpan = inCollapse;
         }
         switch (child)
         {
@@ -309,8 +315,18 @@ namespace Harlowe.Runtime.Rendering
             walk.Texts.Add(new PageText { InSpan = inSpan });
             break;
           case IRenderContainer nested:
-            WalkPage(nested, inSpan || (child is RenderHookNode hook && hook.IsSpan), walk);
+          {
+            // Only a span turns it on, as for inSpan: a render's own Collapse layer
+            // has no element in reference. Printed output turns it off.
+            bool collapses = inCollapse;
+            if (child is RenderHookNode marked)
+            {
+              if (marked.IsSpan) collapses = true;
+              else if (marked.Whitespace == WhitespaceMode.Preserve) collapses = false;
+            }
+            WalkPage(nested, inSpan || (child is RenderHookNode hook && hook.IsSpan), collapses, walk);
             break;
+          }
         }
         if (ReferenceEquals(child, walk.Focus)) walk.FocusEnd = walk.Texts.Count;
         if (ReferenceEquals(child, walk.Rendering)) walk.RenderingEnd = walk.Texts.Count;

@@ -202,6 +202,7 @@ A story keeps the semantics of the Harlowe major it declares. `format-version` s
 | `(uppercase:)`, `(lowercase:)`, `(upperfirst:)`, `(lowerfirst:)`, `(substring:)`, `(words:)`, `(str-reversed:)`, `(str-repeated:)`, `(str-nth:)` | ✓ |
 | `(joined:)`, `(plural:)` | ✓ |
 | `(split:)`, `(trimmed:)`, `(str-replaced:)` with string patterns (datatype and `(p:)` patterns pending) | ⚠ |
+| `(source:)`, `(verbatim:)`, `(verbatim-print:)`, `(verbatim-source:)` (with `v6m` aliases) | ✓ |
 | `(find:)`, `(all-pass:)`, `(some-pass:)`, `(none-pass:)`, `(altered:)` | ✓ |
 | `(for:)`, `(folded:)`, `(rotated-to:)`, `(sorted:)` | ✓ |
 | `(subarray:)`, `(reversed:)`, `(shuffled:)`, `(rotated:)`, `(repeated:)`, `(interlaced:)`, `(permutations:)`, `(unique:)`, `(count:)`, `(nth:)` | ✓ |
@@ -221,6 +222,7 @@ A story keeps the semantics of the Harlowe major it declares. `format-version` s
 | `(live:)`, `(stop:)`, `(after:)` — on the host's clock, through `StorySession.Tick` | ✓ |
 | `(event:)`, `(more:)`, `(trigger:)` | ✗ |
 | `(hidden:)`, `(show:)`, `(hide:)` | ✓ |
+| `(collapse:)` (not yet through `(enchant:)` or `(change:)`) | ⚠ |
 | `(transition:)` / `(t8n:)`, `(transition-time:)`, `-delay`, `-skip`, `-depart`, `-arrive` (`(animate:)` pending) | ⚠ |
 | Custom macros: `(macro:)`, `(output:)`, `(output-data:)`, `(error:)`, `(partial:)`, `($name:)` calls, typed variables, code hooks, `startup` passages | ✓ |
 | Storylets | ✗ |

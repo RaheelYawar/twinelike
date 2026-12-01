@@ -1,0 +1,168 @@
+[
+ {
+  "source": "(link: \"go\")[{(print: \"(if: true)[a   b]\")}]",
+  "clicks": [
+   0
+  ]
+ },
+ {
+  "source": "(link: \"go\")[{(print: \"[a   b]\")}]",
+  "clicks": [
+   0
+  ]
+ },
+ {
+  "source": "{(print: \"(link: 'go')[a   b]\")}",
+  "clicks": [
+   0
+  ]
+ },
+ {
+  "source": "{(print: \"|a)[a   b]\")}(link: \"s\")[(show: ?a)]",
+  "clicks": [
+   0
+  ]
+ },
+ {
+  "source": "(link: \"go\")[{(print: \"(text-style: 'bold')[a   b]\")}]",
+  "clicks": [
+   0
+  ]
+ },
+ {
+  "source": "|a>[x](link: \"go\")[(replace: ?a) + (collapse:)(print: \"\")]",
+  "clicks": [
+   0
+  ]
+ },
+ {
+  "source": "(collapse:) + (link: \"go\")(print: \"a   b\")",
+  "clicks": [
+   0
+  ]
+ },
+ {
+  "source": "|t>[t](collapse:) + (click: ?t)[a   b]",
+  "clicks": [
+   0
+  ]
+ },
+ {
+  "source": "(verbatim:) + (link: \"go\")[''x'']",
+  "clicks": [
+   0
+  ]
+ },
+ {
+  "source": "(link: \"go\")[(verbatim:)(show: ?a)]|a)[=''x''",
+  "clicks": [
+   0
+  ]
+ },
+ {
+  "source": "|t>[t](verbatim:) + (click: ?t)[''x'']",
+  "clicks": [
+   0
+  ]
+ },
+ {
+  "source": "(collapse:) + (link: \"go\")[a   b]",
+  "clicks": [
+   0
+  ]
+ },
+ {
+  "source": "(link: \"go\")[(collapse:)[a   b]]",
+  "clicks": [
+   0
+  ]
+ },
+ {
+  "source": "(link: \"go\")[(collapse:)(print: \"a   b\")]",
+  "clicks": [
+   0
+  ]
+ },
+ {
+  "source": "(collapse:) + (link: \"go\")[(print: \"a   b\")]",
+  "clicks": [
+   0
+  ]
+ },
+ {
+  "source": "|a)[a   b](link: \"go\")[(collapse:)(show: ?a)]",
+  "clicks": [
+   0
+  ]
+ },
+ {
+  "source": "(verbatim:) + (link: \"go\")[x  ''y'']",
+  "clicks": [
+   0
+  ]
+ },
+ {
+  "source": "(collapse:) + (link: \"go\")[a   b](link: \"g2\")[c   d]",
+  "clicks": [
+   0
+  ]
+ },
+ {
+  "source": "{(print: \"{(link: 'go')[a   b]}\")}",
+  "clicks": [
+   0
+  ]
+ },
+ {
+  "source": "{(print: \"(collapse:)[(link: 'go')[a   b]]\")}",
+  "clicks": [
+   0
+  ]
+ },
+ {
+  "source": "|t>[old](link: \"go\")[(replace: ?t) + (collapse:)[a   b]]",
+  "clicks": [
+   0
+  ]
+ },
+ {
+  "source": "|t>[old](link: \"go\")[(replace: ?t) + (collapse:)(print: \"a   b\")]",
+  "clicks": [
+   0
+  ]
+ },
+ {
+  "source": "(set: $m to (macro: [(output:)[a   b]]))(link: \"go\")[{($m:)}]",
+  "clicks": [
+   0
+  ]
+ },
+ {
+  "source": "(link: \"go\")|a)[a   b](collapse:)(show: ?a)",
+  "clicks": [
+   0
+  ]
+ },
+ {
+  "source": "|t>[old]{(click-replace: ?t)[a[  b  ]d]}",
+  "clicks": [
+   0
+  ]
+ },
+ {
+  "source": "|t>[old]{(link: \"go\")[(replace: ?t)[a[  b  ]d]]}",
+  "clicks": [
+   0
+  ]
+ },
+ {
+  "source": "|t>[old](link: \"go\")[{(replace: ?t)[a[  b  ]d]}]",
+  "clicks": [
+   0
+  ]
+ },
+ {
+  "source": "|t>[t](collapse:) + (click: ?t)|a)[a   b](show: ?a)",
+  "clicks": []
+ }
+]

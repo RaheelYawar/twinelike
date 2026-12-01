@@ -1762,6 +1762,8 @@ namespace Harlowe.Runtime
     {
       if (result == null || result.Kind != HarloweValueKind.Changer) return;
       var changer = result.AsChanger;
+      // The display form first: it doesn't depend on every argument having a save form.
+      if (changer.Calls == null) changer.Calls = new List<ChangerCall> { ChangerCall.Of(macroName, args) };
       if (changer.Source != null) return;
       var sb = new System.Text.StringBuilder();
       sb.Append('(').Append(macroName).Append(':');

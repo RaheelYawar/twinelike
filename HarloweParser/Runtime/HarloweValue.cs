@@ -545,8 +545,8 @@ namespace Harlowe.Runtime
         {
           // Reference prints changers as "[A (if:) changer]" (changer.ts's
           // print()); unstamped changers have no creation source to name.
-          string front = ((Changer)Raw).FrontMacroName;
-          return front != null ? "[A (" + MacroNames.CanonicalChangerName(front) + ":) changer]" : "[A changer]";
+          string front = ((Changer)Raw).DisplayName;
+          return front != null ? "[A (" + front + ":) changer]" : "[A changer]";
         }
         case HarloweValueKind.Lambda:
           return string.Empty;
@@ -594,8 +594,8 @@ namespace Harlowe.Runtime
           case HarloweValueKind.Datamap: return ((Dictionary<DataName, HarloweValue>)Raw).Count == 0 ? "an empty datamap" : "a datamap";
           case HarloweValueKind.Dataset: return ((List<HarloweValue>)Raw).Count == 0 ? "an empty dataset" : "a dataset";
           case HarloweValueKind.Changer:
-            string front = ((Changer)Raw).FrontMacroName;
-            return front != null ? "a (" + MacroNames.CanonicalChangerName(front) + ":) changer" : "a changer";
+            string front = ((Changer)Raw).DisplayName;
+            return front != null ? "a (" + front + ":) changer" : "a changer";
           case HarloweValueKind.Lambda: return "a lambda";
           case HarloweValueKind.HookName: return "the hook name ?" + ((HookNameValue)Raw).Name;
           case HarloweValueKind.Colour: return "a colour";

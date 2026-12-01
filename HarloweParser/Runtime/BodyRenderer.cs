@@ -55,12 +55,30 @@ namespace Harlowe.Runtime
     // elsewhere (a revision or click) remembers whether its source was inside.
     private int _collapseDepth;
 
+    // Set while a command with (collapse:) attached runs: its own printed text
+    // collapses rather than keeping its whitespace, as reference marks the
+    // expression element itself. Output printed further in goes through a
+    // renderer of its own.
+    private bool _collapsesOwnPrint;
+
+    // True for a renderer whose output sits in printed output inside a span,
+    // which keeps its whitespace: see CollapsesWhenRendered.
+    private bool _inPrintedOutput;
+
     public BodyRenderer(IRenderOutput output, MacroRegistry registry, MacroContext context)
     {
       _output = output;
       _registry = registry;
       _context = context;
       _evaluator = new ExpressionEvaluator(context.Store, context.EvaluationContext, registry, context.Rng, context.Profile);
+    }
+
+    /// <summary>A renderer whose content starts inside a collapsing span, as a displayed passage does when a collapsing command shows it.</summary>
+    internal BodyRenderer(IRenderOutput output, MacroRegistry registry, MacroContext context, bool insideCollapse, bool inPrintedOutput = false)
+      : this(output, registry, context)
+    {
+      _collapseDepth = insideCollapse ? 1 : 0;
+      _inPrintedOutput = insideCollapse && inPrintedOutput;
     }
 
     /// <summary>
@@ -350,7 +368,7 @@ namespace Harlowe.Runtime
     {
       // Errors name the changer as reference does, by the main name of the
       // macro that made it, so (either: (colour: red)) is a (text-colour:) one.
-      string name = MacroNames.CanonicalChangerName(changer.FrontMacroName ?? (macroName != null ? _registry.RegisteredName(macroName) : null));
+      string name = changer.DisplayName ?? MacroNames.CanonicalChangerName(macroName != null ? _registry.RegisteredName(macroName) : null);
       if (_siblings == null)
       {
         _output.Error(UnattachedChangerError(name));
@@ -521,7 +539,11 @@ namespace Harlowe.Runtime
         case CommandKind.Builtin:
           var role = BuiltinCommands.RoleOf(command.BuiltinName);
           if (role == CommandRole.Takes)
-            adjacent.Attach = changer => ApplyToCommand(changer, renderer => renderer.RunBuiltin(command.BuiltinName, command.Arguments));
+            adjacent.Attach = changer =>
+            {
+              if (changer.IsVerbatim) ApplyToCommand(changer, renderer => renderer.RunVerbatim(command.BuiltinName, command.Arguments));
+              else ApplyToCommand(changer, renderer => renderer.RunBuiltin(command.BuiltinName, command.Arguments));
+            };
           else if (role == CommandRole.Reveals)
             adjacent.Attach = changer => RevealWith(changer, command.Arguments);
           else if (role == CommandRole.Ignores)
@@ -581,9 +603,68 @@ namespace Harlowe.Runtime
         _output.Error("I currently can't attach (live:) or (event:) macros to commands - only hooks.");
         return;
       }
-      bool insideCollapse = _collapseDepth > 0;
-      var command = new CommandRun(run);
+      bool insideCollapse = CollapsesWhenRendered(changer);
+      IBodyNode command = new CommandRun(run);
+      if (changer.Collapses && !RendersLater(changer))
+      {
+        // In a span, as a hook with it is, with the command's own printed text
+        // collapsing too: reference marks the expression element itself. A
+        // command a click shows later doesn't collapse, as in 3.3.9.
+        command = new CollapsedNode { Children = new List<IBodyNode> { new CommandRun(renderer => renderer.RunCollapsing(run)) } };
+      }
       changer.Apply(_output, target => RenderHookInto(command, target, insideCollapse), _context, aroundLink);
+    }
+
+    /// <summary>
+    /// Whether what this renderer writes sits inside a collapsing span: a <c>{…}</c>
+    /// around it, or the output of a command with <c>(collapse:)</c> attached.
+    /// Markup it prints is written there too, as 3.3.9 measured:
+    /// <c>|t&gt;[old]{(print: "(replace: ?t)[a   b]")}</c> collapses <c>?t</c>.
+    /// </summary>
+    private bool InsideCollapse => _collapseDepth > 0 || _collapsesOwnPrint;
+
+    /// <summary>
+    /// Whether output printed here keeps its whitespace: inside a span, apart
+    /// from a collapsing command's own output, whose expression collapses itself.
+    /// </summary>
+    private bool PrintsKeepWhitespace => _collapseDepth > 0 && !_collapsesOwnPrint;
+
+    /// <summary>
+    /// Whether a hook <paramref name="changer"/> renders later, or into another
+    /// hook, collapses. Reference decides by where the hook is written
+    /// ("this uses the **original** target" in <c>section.ts</c>), through
+    /// printed output, so a revision written in markup printed inside a span
+    /// collapses where it lands. But <c>collapse()</c> skips text inside a
+    /// <c>&lt;tw-expression&gt;</c>, so a hook rendered in place, in printed
+    /// output, keeps its whitespace: <c>{(print: "(link: 'go')[a   b]")}</c>
+    /// shows <c>a   b</c> once clicked, as 3.3.9 measured.
+    /// </summary>
+    private bool CollapsesWhenRendered(Changer changer)
+      => _collapseDepth > 0 && (!_inPrintedOutput || changer.HasRevision);
+
+    /// <summary>
+    /// Whether <paramref name="changer"/> renders its hook somewhere its own
+    /// <c>(collapse:)</c> no longer reaches. Reference collapses a
+    /// <c>[collapsing=true]</c> element in the content a render makes, so a click
+    /// or a delay shows the hook too late, and a revision a later render runs
+    /// marks a target outside that content: 3.3.9 keeps <c>a   b</c> for
+    /// <c>|t&gt;[old](link: "go")[(replace: ?t) + (collapse:)[a   b]]</c>.
+    /// </summary>
+    private bool RendersLater(Changer changer)
+      => changer.HasInteraction || (changer.HasRevision && _context.CollapseEachRender);
+
+    private void RunCollapsing(System.Action<BodyRenderer> run)
+    {
+      bool prior = _collapsesOwnPrint;
+      _collapsesOwnPrint = true;
+      try
+      {
+        run(this);
+      }
+      finally
+      {
+        _collapsesOwnPrint = prior;
+      }
     }
 
     /// <summary>
@@ -611,6 +692,38 @@ namespace Harlowe.Runtime
       public void Accept(IBodyVisitor visitor) => _run((BodyRenderer)visitor);
     }
 
+    /// <summary>
+    /// A built-in command with <c>(verbatim:)</c> attached, which shows the
+    /// source reference gives it as text: <c>(print:)</c>'s printed text, as
+    /// <c>(verbatim-print:)</c> shows it, and <c>(display:)</c>'s passage as
+    /// written. Commands with no source of their own run as usual.
+    /// </summary>
+    private void RunVerbatim(string name, List<HarloweValue> args)
+    {
+      switch (BuiltinCommands.CanonicalName(name))
+      {
+        case "print":
+          RunBuiltin("verbatim-print", args);
+          return;
+        case "display":
+          var passage = args.Count == 1 && args[0].Kind == HarloweValueKind.String ? _context.FindPassage?.Invoke(args[0].AsString) : null;
+          if (passage == null) break;
+          string text = passage.RawBody ?? string.Empty;
+          var refused = Macros.ArrayMacroSupport.OverBudget("display", _context, text.Length);
+          if (refused != null)
+          {
+            _output.Error(refused.ErrorMessage);
+            return;
+          }
+          if (text.Length == 0) return;
+          var printed = BeginPrintedOutput();
+          _output.Text(text);
+          printed?.EndWhitespace();
+          return;
+      }
+      RunBuiltin(name, args);
+    }
+
     /// <summary>A built-in command, with its arguments already evaluated, printing what it returns.</summary>
     private void RunBuiltin(string name, List<HarloweValue> args)
     {
@@ -623,7 +736,10 @@ namespace Harlowe.Runtime
       }
       if (_context.RenderBlocked) return;
       var printed = BeginPrintedOutput();
+      bool priorPrinted = _inPrintedOutput;
+      if (printed != null) _inPrintedOutput = true;
       EmitMacroResult(result);
+      _inPrintedOutput = priorPrinted;
       printed?.EndWhitespace();
     }
 
@@ -674,7 +790,10 @@ namespace Harlowe.Runtime
         return;
       }
       var preserved = BeginPrintedOutput();
+      bool priorPrinted = _inPrintedOutput;
+      if (preserved != null) _inPrintedOutput = true;
       EmitPrinted(value);
+      _inPrintedOutput = priorPrinted;
       preserved?.EndWhitespace();
     }
 
@@ -769,6 +888,9 @@ namespace Harlowe.Runtime
     {
       bool? collapses = _pendingCollapses;
       _pendingCollapses = null;
+      // In printed output inside a span, a hook rendered later keeps its
+      // whitespace: reference's collapse() skips text inside <tw-expression>.
+      if (collapses == null && _inPrintedOutput) collapses = false;
       if (node.IsHidden)
       {
         PlantHiddenHook(node);
@@ -876,7 +998,12 @@ namespace Harlowe.Runtime
         builder.BeginSpan();
         _collapseDepth++;
         _nextLevelIsSpan = true;
+        // A span written in printed output collapses its own contents, as
+        // reference's collapse() stops at the nearer collapsing element.
+        bool priorPrinted = _inPrintedOutput;
+        _inPrintedOutput = false;
         RenderChildren(node.Children);
+        _inPrintedOutput = priorPrinted;
         _collapseDepth--;
         builder.EndWhitespace();
       }
@@ -1046,13 +1173,19 @@ namespace Harlowe.Runtime
     private HarloweValue InvokeBuiltin(string name, List<HarloweValue> args)
     {
       var priorOutput = _context.Output;
+      bool priorInside = _context.RendersInsideCollapse, priorPrinted = _context.RendersInPrintedOutput;
       _context.Output = _output;
+      // A passage (display:) shows here is written here, inside any span.
+      _context.RendersInsideCollapse = InsideCollapse;
+      _context.RendersInPrintedOutput = PrintsKeepWhitespace;
       var preserved = BeginPrintedOutput();
       try { return _registry.Invoke(name, args, _context); }
       finally
       {
         preserved?.EndWhitespace();
         _context.Output = priorOutput;
+        _context.RendersInsideCollapse = priorInside;
+        _context.RendersInPrintedOutput = priorPrinted;
       }
     }
 
@@ -1102,7 +1235,10 @@ namespace Harlowe.Runtime
       if (result != null)
       {
         var printed = BeginPrintedOutput();
+        bool priorPrinted = _inPrintedOutput;
+        if (printed != null) _inPrintedOutput = true;
         EmitMacroResult(result);
+        _inPrintedOutput = priorPrinted;
         printed?.EndWhitespace();
       }
       RenderGapAndHook(gap, hook);
@@ -1147,10 +1283,65 @@ namespace Harlowe.Runtime
 
       // Captured now: a click's deferred render runs after this renderer has
       // left the {…} span the macro was written in.
-      bool insideCollapse = _collapseDepth > 0;
-      bool shown = changer.Apply(_output, target => RenderHookInto(hook, target, insideCollapse), _context);
-      if (!shown) PlantHiddenHook(hook);
+      bool insideCollapse = CollapsesWhenRendered(changer);
+      var shownHook = ViewFor(changer, hook, later: RendersLater(changer));
+      bool shown = changer.Apply(_output, target => RenderHookInto(shownHook, target, insideCollapse), _context);
+      // Hidden, it keeps its own contents: reference stores the source without
+      // (verbatim:), so a later (show:) renders it as usual.
+      if (!shown) PlantHiddenHook(hook, collapses: changer.Collapses);
       UpdateConditionalPairing(macroName, shown);
+    }
+
+    /// <summary>
+    /// The hook as <paramref name="changer"/> renders it, which differs only
+    /// with <c>(verbatim:)</c> or <c>(collapse:)</c> in it. See <see cref="ViewChildren"/>.
+    /// </summary>
+    private static IBodyNode ViewFor(Changer changer, IBodyNode hook, bool later)
+    {
+      if (!(hook is HookNode written)) return hook;
+      var children = ViewChildren(changer, written.Children, written.Source, later);
+      if (ReferenceEquals(children, written.Children)) return hook;
+      return new HookNode
+      {
+        Name = written.Name,
+        Anchor = written.Anchor,
+        IsHidden = written.IsHidden,
+        UnclosedMarker = written.UnclosedMarker,
+        Source = written.Source,
+        Children = children,
+      };
+    }
+
+    /// <summary>
+    /// What a hook's contents become under <paramref name="changer"/>: with
+    /// <c>(verbatim:)</c>, its <paramref name="source"/> as plain text, as
+    /// reference's <c>verbatim()</c> makes text nodes of it; with
+    /// <c>(collapse:)</c>, the contents in a span that collapses as <c>{…}</c>
+    /// does; with both, the source collapsed. The same list otherwise. A null
+    /// <paramref name="source"/> (an unclosed <c>[=</c> hook) prints the children
+    /// back as markup. Every render path copies a hook's children, so live,
+    /// clicked and revealed renders all see the same contents.
+    ///
+    /// <para>A hook that renders <paramref name="later"/>, after a click or a
+    /// delay, doesn't collapse by its own <c>(collapse:)</c>: reference sets
+    /// <c>[collapsing=true]</c> on the hook and collapses only at the end of the
+    /// passage's render, and a later render looks at the hook's parents alone,
+    /// so 3.3.9 shows <c>(collapse:) + (link: "go")[a   b]</c> as <c>a   b</c>
+    /// once clicked.</para>
+    /// </summary>
+    private static List<IBodyNode> ViewChildren(Changer changer, List<IBodyNode> children, string source, bool later = false)
+    {
+      if (changer == null) return children;
+      bool verbatim = changer.IsVerbatim, collapses = changer.Collapses && !later;
+      if (!verbatim && !collapses) return children;
+      var view = children;
+      if (verbatim)
+      {
+        string text = source ?? new Twee.MarkupPrinter().Print(new PassageBody { Children = children ?? new List<IBodyNode>() });
+        view = text.Length == 0 ? new List<IBodyNode>() : new List<IBodyNode> { new TextNode { Content = text } };
+      }
+      if (collapses) view = new List<IBodyNode> { new CollapsedNode { Children = view } };
+      return view;
     }
 
     /// <summary>
@@ -1179,13 +1370,13 @@ namespace Harlowe.Runtime
       }
       if (!enabled || !changer.HasInteraction || !(_output is Rendering.RenderTreeBuilder builder))
       {
-        PlantHiddenHook(hook);
+        PlantHiddenHook(hook, collapses: changer.Collapses);
         return;
       }
 
-      bool insideCollapse = _collapseDepth > 0;
-      var body = new HookNode { Children = hook.Children };
-      builder.BeginHook(hook.Name, hook.Anchor, HiddenContentFor(hook, null));
+      bool insideCollapse = CollapsesWhenRendered(changer);
+      var body = new HookNode { Children = ViewChildren(changer, hook.Children, hook.Source, later: true) };
+      builder.BeginHook(hook.Name, hook.Anchor, HiddenContentFor(hook, null, changer.Collapses));
       changer.Apply(_output, target => RenderHookInto(body, target, insideCollapse), _context);
       builder.EndHook();
     }
@@ -1196,11 +1387,11 @@ namespace Harlowe.Runtime
     /// reference keeps the hidden <c>&lt;tw-hook&gt;</c> in the DOM.
     /// <paramref name="shownThrough"/> is a changer to apply when it's revealed.
     /// </summary>
-    private void PlantHiddenHook(IBodyNode hook, Changer shownThrough = null)
+    private void PlantHiddenHook(IBodyNode hook, Changer shownThrough = null, bool collapses = false)
     {
       if (!(hook is HookNode named) || named.Name == null) return;
       if (!(_output is Rendering.RenderTreeBuilder builder)) return;
-      builder.BeginHook(named.Name, named.Anchor, HiddenContentFor(named, shownThrough));
+      builder.BeginHook(named.Name, named.Anchor, HiddenContentFor(named, shownThrough, collapses));
       builder.EndHook();
     }
 
@@ -1215,7 +1406,7 @@ namespace Harlowe.Runtime
     private void PlantLiveHook(Changer changer, HookNode hook, LiveSpec live)
     {
       if (hook == null || !(_output is Rendering.RenderTreeBuilder builder)) return;
-      builder.BeginHook(hook.Name, hook.Anchor, HiddenContentFor(hook, null));
+      builder.BeginHook(hook.Name, hook.Anchor, HiddenContentFor(hook, null, changer.Collapses));
       var node = (Rendering.RenderHookNode)builder.CurrentContainer;
       builder.EndHook();
       if (_context.CurrentCustomMacro != null) return;
@@ -1226,7 +1417,7 @@ namespace Harlowe.Runtime
       }
 
       var scopes = _context.Store.CaptureScopeChain();
-      var body = new HookNode { Children = hook.Children };
+      var body = new HookNode { Children = ViewChildren(changer, hook.Children, hook.Source, later: true) };
       var registry = _registry;
       var context = _context;
       _context.LiveHooks.Add(new LiveHook
@@ -1264,26 +1455,43 @@ namespace Harlowe.Runtime
     /// element. The contents go in an anonymous hook, so the hook's name isn't
     /// on the page twice.
     /// </summary>
-    private Rendering.HiddenHookContent HiddenContentFor(HookNode hook, Changer shownThrough)
+    private Rendering.HiddenHookContent HiddenContentFor(HookNode hook, Changer shownThrough, bool collapses = false)
     {
       var scopes = _context.Store.CaptureScopeChain();
-      var body = new HookNode { Children = hook.Children };
       var registry = _registry;
       var context = _context;
+      var body = new HookNode { Children = ViewChildren(shownThrough, hook.Children, hook.Source, later: true) };
+      // Revealed while the passage renders, a hook a (collapse:) hid collapses,
+      // as reference's collapse() at the passage's end finds it; a (verbatim:) or
+      // (collapse:) on the (show:) asks for the same. A link shows it later.
+      void RenderView(IRenderOutput target, bool insideCollapse, bool verbatim, bool collapse)
+      {
+        var renderer = new BodyRenderer(target, registry, context) { _collapseDepth = insideCollapse ? 1 : 0 };
+        var children = hook.Children ?? new List<IBodyNode>();
+        if (verbatim)
+        {
+          // An unclosed [= hook has no source of its own, so its children are printed back.
+          string text = hook.Source ?? new Twee.MarkupPrinter().Print(new PassageBody { Children = children });
+          children = text.Length == 0 ? new List<IBodyNode>() : new List<IBodyNode> { new TextNode { Content = text } };
+        }
+        using (context.Store.EnterScopeChain(scopes))
+        {
+          if (shownThrough != null)
+          {
+            var later = verbatim ? new HookNode { Children = children } : body;
+            shownThrough.Apply(target, inner => renderer.RenderHookInto(later, inner, insideCollapse), context);
+            return;
+          }
+          if ((collapse || collapses) && !context.CollapseEachRender)
+            children = new List<IBodyNode> { new CollapsedNode { Children = children } };
+          renderer.RenderHookInto(new HookNode { Children = children }, target, insideCollapse);
+        }
+      }
       return new Rendering.HiddenHookContent
       {
         Cost = ContentCost(hook.Children),
-        Render = (target, insideCollapse) =>
-        {
-          var renderer = new BodyRenderer(target, registry, context) { _collapseDepth = insideCollapse ? 1 : 0 };
-          using (context.Store.EnterScopeChain(scopes))
-          {
-            if (shownThrough != null)
-              shownThrough.Apply(target, inner => renderer.RenderHookInto(body, inner, insideCollapse), context);
-            else
-              renderer.RenderHookInto(body, target, insideCollapse);
-          }
-        },
+        Render = (target, insideCollapse) => RenderView(target, insideCollapse, false, false),
+        RenderView = RenderView,
       };
     }
 
@@ -1326,8 +1534,10 @@ namespace Harlowe.Runtime
         return;
       }
       var children = hook is HookNode hookNode ? hookNode.Children : new List<IBodyNode> { hook };
+      // The hook as written, so a (verbatim:) on the command shows its own text.
+      string source = (hook as HookNode)?.Source;
       frame.Output = HarloweValue.OfCommand(CommandValue.ForHook(
-        changer, new CodeHookValue(null, children ?? new List<IBodyNode>()), _context.Store.CaptureTemps()));
+        changer, new CodeHookValue(source == null ? null : "[" + source + "]", children ?? new List<IBodyNode>()), _context.Store.CaptureTemps()));
       frame.Done = true;
     }
 
@@ -1372,7 +1582,7 @@ namespace Harlowe.Runtime
       // reads only the hook, so the temps come from where (output:) is running.
       if (attached != null && attached.HasOutputPatch)
       {
-        CaptureOutput(attached, new HookNode { Children = command.Hook.ChildrenFor(_context.Profile) });
+        CaptureOutput(attached, new HookNode { Children = command.Hook.ChildrenFor(_context.Profile), Source = command.Hook.InnerSource });
         return;
       }
 
@@ -1388,14 +1598,14 @@ namespace Harlowe.Runtime
       }
       try
       {
-        var hook = new HookNode { Children = command.Hook.ChildrenFor(_context.Profile) };
-        bool insideCollapse = _collapseDepth > 0;
         if (attached != null && !attached.CanCompose(command.Changer))
         {
           _output.Error(Changer.TooManyPatchesMessage);
           return;
         }
         var changer = attached != null ? attached.Compose(command.Changer) : command.Changer;
+        bool insideCollapse = CollapsesWhenRendered(changer);
+        var hook = new HookNode { Children = ViewChildren(changer, command.Hook.ChildrenFor(_context.Profile), command.Hook.Source, later: RendersLater(changer)) };
         using (_context.Store.PushCapturedTemps(command.Temps))
           changer.Apply(_output, target => RenderHookInto(hook, target, insideCollapse), _context);
       }
@@ -1422,7 +1632,9 @@ namespace Harlowe.Runtime
       try
       {
         using (_context.Store.PushTempScope())
-          new BodyRenderer(_output, _registry, _context).Render(new PassageBody { Children = hook.ChildrenFor(_context.Profile) });
+          // Printed markup is where the print is written, so inside a span, or a
+          // collapsing command's own output, a hook in it collapses where it lands.
+          new BodyRenderer(_output, _registry, _context, InsideCollapse, PrintsKeepWhitespace).Render(new PassageBody { Children = hook.ChildrenFor(_context.Profile) });
       }
       finally
       {
@@ -1528,7 +1740,7 @@ namespace Harlowe.Runtime
     /// </summary>
     private Rendering.RenderTreeBuilder BeginPrintedOutput()
     {
-      if (_collapseDepth == 0) return null;
+      if (_collapseDepth == 0 || _collapsesOwnPrint) return null;
       var builder = _output as Rendering.RenderTreeBuilder;
       builder?.BeginWhitespace(Rendering.WhitespaceMode.Preserve);
       return builder;
@@ -1627,7 +1839,9 @@ namespace Harlowe.Runtime
         var tokens = new Tokens.HarloweTokenizer(_context.Profile).Tokenize(source);
         var body = new Parsing.HarloweBodyParser().Parse(tokens, source);
         using (_context.Store.PushTempScope())
-          new BodyRenderer(_output, _registry, _context).Render(body);
+          // Printed markup is where the print is written, so inside a span, or a
+          // collapsing command's own output, a hook in it collapses where it lands.
+          new BodyRenderer(_output, _registry, _context, InsideCollapse, PrintsKeepWhitespace).Render(body);
       }
       catch (HarloweParseException ex)
       {

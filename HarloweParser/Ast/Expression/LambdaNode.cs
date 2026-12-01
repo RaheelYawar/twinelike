@@ -55,6 +55,13 @@ namespace Harlowe.Ast.Expression
     /// <summary>True for the <c>each _x</c> body-iteration form; no clause body is parsed.</summary>
     public bool IsEach;
 
+    /// <summary>
+    /// The lambda as written, trimmed, which <c>(source:)</c> shows, as
+    /// reference keeps <c>this.source = source.trim()</c>. Null when the parser
+    /// had no passage text to slice it from.
+    /// </summary>
+    public string Source;
+
     public void Accept(IExpressionVisitor visitor) => visitor.Visit(this);
   }
 }

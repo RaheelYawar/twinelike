@@ -1089,8 +1089,15 @@ namespace Harlowe.Parsing
       _depth++;
       try
       {
+        // The cursor has just passed the '[', so this is where the hook's text starts.
+        int start = cursor.Current.Position;
         var children = ParseNodes(cursor, terminator: TokenType.HookClose);
-        if (cursor.Current.Type == TokenType.HookClose) cursor.Advance();
+        string source = null;
+        if (cursor.Current.Type == TokenType.HookClose)
+        {
+          source = cursor.Current.Position == start ? string.Empty : cursor.SliceFrom(start);
+          cursor.Advance();
+        }
 
         bool hidden = false;
         if (anchor == HookAnchor.None && cursor.Current.Type == TokenType.HookNameLeft)
@@ -1101,7 +1108,7 @@ namespace Harlowe.Parsing
           cursor.Advance();
         }
 
-        return new HookNode { Name = name, Anchor = anchor, Children = children, IsHidden = hidden };
+        return new HookNode { Name = name, Anchor = anchor, Children = children, IsHidden = hidden, Source = source };
       }
       finally
       {

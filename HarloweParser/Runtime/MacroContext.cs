@@ -444,6 +444,20 @@ namespace Harlowe.Runtime
     internal bool UsesCollapsedWhitespace;
 
     /// <summary>
+    /// True while a built-in command written inside a collapsing span, a <c>{…}</c>
+    /// or a command with <c>(collapse:)</c> attached, runs its macro. A passage it
+    /// displays into its own output is written there, so it starts inside the
+    /// span: a hook in it collapses where it lands, and what it prints keeps its
+    /// whitespace, as reference's <c>collapse()</c> keeps an inner
+    /// <c>&lt;tw-expression&gt;</c>'s. The displayed passage clears it for anything
+    /// it runs itself.
+    /// </summary>
+    internal bool RendersInsideCollapse;
+
+    /// <summary>With <see cref="RendersInsideCollapse"/>: the displayed passage is printed output, which keeps its whitespace, rather than a collapsing command's own.</summary>
+    internal bool RendersInPrintedOutput;
+
+    /// <summary>
     /// Set once the passage has rendered and had its whole-page collapse, for
     /// the clicks and live ticks that render on the same context afterwards.
     /// Each of those renders collapses on its own as it finishes, as reference's

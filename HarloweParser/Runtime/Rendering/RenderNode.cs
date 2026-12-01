@@ -338,6 +338,14 @@ namespace Harlowe.Runtime.Rendering
     /// same <c>hidden</c> data. Null for a hook hidden before it rendered.
     /// </summary>
     public List<RenderNode> Detached;
+
+    /// <summary>
+    /// Renders the hook as a changer attached to the <c>(show:)</c> asks: as
+    /// written, as plain text, for a <c>(verbatim:)</c>, and collapsed for a
+    /// <c>(collapse:)</c> while the passage renders, as in 3.3.9. The first flag
+    /// is <see cref="Render"/>'s; then verbatim, then collapse.
+    /// </summary>
+    public Action<IRenderOutput, bool, bool, bool> RenderView;
   }
 
   /// <summary>

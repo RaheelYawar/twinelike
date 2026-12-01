@@ -4,8 +4,8 @@
     "compared": 103426
   },
   "macros": {
-    "matched": 1331,
-    "compared": 1387
+    "matched": 1658,
+    "compared": 1724
   },
   "custom": {
     "matched": 675,
@@ -24,16 +24,16 @@
     "compared": 138
   },
   "clicks": {
-    "matched": 86,
-    "compared": 88
+    "matched": 114,
+    "compared": 116
   },
   "nav": {
     "matched": 47,
     "compared": 50
   },
   "live": {
-    "matched": 62,
-    "compared": 63
+    "matched": 67,
+    "compared": 68
   },
   "after": {
     "matched": 76,
@@ -64,11 +64,11 @@
     "compared": 6
   },
   "specs:3.3.9": {
-    "matched": 4920,
+    "matched": 5081,
     "compared": 7001
   },
   "specs:4.0.0": {
-    "matched": 4928,
+    "matched": 5089,
     "compared": 7001
   }
 }

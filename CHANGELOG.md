@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **`(button:)`.** The links in its hook are drawn as buttons, full width or as a sizing line says. **For hosts:** it arrives as `StyleSpec.Button`, a `ButtonSpec` with the width and left margin as percentages. Inside that layer, draw each link and click region as a button. `HtmlRenderOutput` gives the span Harlowe's `enchantment-button` class, and its docs give the CSS a page needs for the links inside.
 - **Array macros.** `(subarray:)`, `(reversed:)`, `(shuffled:)`, `(rotated:)`, `(repeated:)`, `(interlaced:)`, `(permutations:)`, `(unique:)`, `(count:)` and `(nth:)`, plus the long names `(array:)` and `(datamap:)`. `(shuffled:)` draws from the session's random numbers as Harlowe does, so a seeded story shuffles the same way, and undo and saves reproduce it. `(repeated:)`, `(interlaced:)` and `(permutations:)` stop at 200,000 items, as `(range:)` does.
 - **String macros.** `(joined:)`, `(plural:)`, `(split:)` (also `(splitted:)`), `(trimmed:)` and `(str-replaced:)` (also `(string-replaced:)` and `(replaced:)`), with string patterns, which match exactly. Datatype and `(p:)` patterns are an in-prose error for now.
+- **`(source:)`, `(verbatim:)`, `(verbatim-print:)`, `(verbatim-source:)` and `(collapse:)`**, with the `v6m` aliases. `(source:)` writes a value's Harlowe source as 3.3.9 does, with no spaces, strings escaped as JSON, changers and commands under their main names, lambdas as written and colours by name where one fits. `(verbatim:)` shows a hook's source, or what a command would print, without rendering it as markup. `(collapse:)` is `{…}` as a changer. Given to `(enchant:)` or `(change:)`, it doesn't collapse the target yet.
 
 ### Changed
 
@@ -21,6 +22,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- **Printed markup inside `{…}` collapses as in 3.3.9.** A revision written there collapses where it lands, so `|t>[old]{(print: "(replace: ?t)[a   b]")}` shows `a b`, and a hook printed there that renders after a click keeps its whitespace, as printed output does.
 - **A lambda that runs itself through a macro stops with an in-prose error**, as a recursive custom macro does, instead of overflowing the stack and crashing the host: `(set: $f to _x via (altered: $f, _x))(altered: $f, 1)`.
 - **HtmlAgilityPack 1.13.1**, merged into `twinelike.dll`, no longer doubles the `#` when it decodes an invalid numeric entity in Twine HTML.
 

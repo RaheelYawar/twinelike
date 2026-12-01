@@ -50,6 +50,14 @@ namespace Harlowe.Ast.Body
     /// <summary>True for a hook named with a parenthesis, <c>|name)[…]</c> or <c>[…](name|</c>. It renders nothing until <c>(show:)</c> reveals it.</summary>
     public bool IsHidden;
 
+    /// <summary>
+    /// The text between the brackets, as written, which <c>(verbatim:)</c>
+    /// shows. Null when the parser had no passage text, and for an unclosed
+    /// <c>[=</c> hook; then <see cref="Twee.MarkupPrinter"/> prints the
+    /// children instead.
+    /// </summary>
+    public string Source;
+
     public void Accept(IBodyVisitor visitor) => visitor.Visit(this);
   }
 }

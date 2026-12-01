@@ -10,9 +10,9 @@ in `COMPATIBILITY.md`.
 
 - **High severity (0 active, 6 fixed)**: silent wrong result or breaks documented Harlowe idioms.
 - **Medium severity (0 active, 10 fixed, 1 reclassified)**: error-message divergence, missing feature an author would expect, or rare-case wrong result.
-- **Low severity (25 active, 4 fixed)**: documented as deliberate or marginal.
+- **Low severity (28 active, 4 fixed)**: documented as deliberate or marginal.
 
-**25 active, all low-severity** — #26 (deliberate: a printed array renders each
+**28 active, all low-severity** — #26 (deliberate: a printed array renders each
 item separately, so markup can't span items), #17 (load-guard vs intra-turn `(goto:)`), #18
 (stacked-interaction nesting order), #21 (deliberate: out-of-range array sets
 error rather than growing sparse holes), #23 (deliberate: a `via`-lambda's RNG
@@ -36,7 +36,9 @@ hook hiding itself, or copied while hidden, can come back different), #39
 or formatting inside a list item keeps the rest of the item), #45 (an unpaired
 `<name|` shows as text, where the browser drops it as a tag), #46 (deliberate:
 style changers that give the same styling compare equal), #47
-(`(text-style: "none")` after `(button:)` clears the button).
+(`(text-style: "none")` after `(button:)` clears the button), #48 (`(collapse:)` given to
+`(enchant:)` or `(change:)` doesn't collapse the target), #49 (`(source:)` of a command a
+custom macro made is an error), #50 (under the 4.0 profile, colours print and convert as in 3.3.9).
 
 Each section lists its entries in number order; #27 was never used. "Reclassified" means the
 finding was real but misattributed — #7 recorded a Harlowe 4.0 behaviour as a
@@ -821,7 +823,7 @@ Reference lexes a passage with one stack of open markers, so a closer inside a c
 
 ### 33. A revision, `(for:)` or link changer attached to `(show:)` has no effect (found in the `(show:)` slice, 2026-11-23)
 
-A changer written before `(show:)` styles the hook it reveals, and a false condition stops it, as in real 3.3.9. Reference also passes the rest of the changer into the reveal, so `|a)[_i](for: each _i, 1, 2)(show: ?a)` shows `2`, the last pass, and `(click-replace: ?c)(show: ?a)` arms a click. Here those show the hook once, with no loop variable and no click. `(link:)` before `(show:)` throws an internal error in real 3.3.9, so nothing can depend on it.
+A changer written before `(show:)` styles the hook it reveals, and a false condition stops it, as in real 3.3.9. Reference also passes the rest of the changer into the reveal, so `|a)[_i](for: each _i, 1, 2)(show: ?a)` shows `2`, the last pass, and `(click-replace: ?c)(show: ?a)` arms a click. Here those show the hook once, with no loop variable and no click. `(link:)` before `(show:)` throws an internal error in real 3.3.9, so nothing can depend on it. A `(verbatim:)` there shows the hook as written, and a `(collapse:)` collapses it while the passage renders, as in 3.3.9.
 
 ### 34. Natural order is approximate for accented text and hex strings (found in the dataset slice, 2026-11-23)
 
@@ -880,6 +882,18 @@ Reference compares two changers by macro name and arguments (`is` in `ts/datatyp
 ### 47. `(text-style: "none")` after `(button:)` clears the button (found in the `(button:)` slice, 2026-12-01)
 
 In 3.3.9 `(button:)` puts its `enchantment-button` class among the changer's attributes and only its width among its styles, and `(text-style: "none")` clears styles alone, so `(button: "=XXX=")+(text-style: "none")[[b]]` is still a button there, at full width. Here a changer's only channel to a host is its `StyleSpec` layers, which `(text-style: "none")` clears, button and all. Matching it would take an attribute channel beside the styles for this one combination.
+
+### 48. `(collapse:)` given to `(enchant:)` or `(change:)` doesn't collapse the target (found in the `(source:)` slice, 2026-12-01)
+
+In 3.3.9 `(enchant: ?a, (collapse:))|a>[a   b]` and `|a>[a   b](change: ?a, (collapse:))` both show `a b`, and the enchantment keeps collapsing what's appended later. Here the target keeps its whitespace, because whitespace collapses before the enchantment pass runs and `Changer.ApplyTo` applies only styles. Building it means collapsing a target after the pass, again on each later render, and deciding what `?page` does. `(collapse:)` on a hook or command works.
+
+### 49. `(source:)` of a command a custom macro made is an error (found in the `(source:)` slice, 2026-12-01)
+
+Reference shows the custom macro call that made the command. Here the call isn't kept on the command, so `(source:)` and `(verbatim-source:)` of one, or of a value holding one, report that they can't show it.
+
+### 50. Under the 4.0 profile, colours print and convert as in 3.3.9 (found in the `(source:)` slice, 2026-12-01)
+
+4.0's `toCSSString` writes `rgba(230, 25, 25, 1)` where 3.3.9 writes `rgba(230,25,25,1);`, which only a `(verbatim-print:)` of a colour shows, and 4.0's `RGBtoHSL` computes saturation as `(maxVal - l) / min(l, 1 - l)`, where 3.3.9's `l > 0.5 ? d / (2 - max - min) : d / (max + min)` gives a different float tail for some colours: `#abc's s` is 0.25000000000000017 in 3.3.9 and 0.25 in 4.0. Neither is a fix, so every profile takes 3.3.9's form, and a story declaring 4.0 sees 3.3.9's.
 
 ---
 

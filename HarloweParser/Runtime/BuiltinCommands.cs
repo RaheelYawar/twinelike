@@ -42,7 +42,9 @@ namespace Harlowe.Runtime
     private static Dictionary<string, Entry> BuildTable()
     {
       var table = new Dictionary<string, Entry>();
-      Add(table, CommandRole.Takes, "print", "display", "link-undo");
+      Add(table, CommandRole.Takes, "print", "display", "link-undo", "verbatim-print", "verbatim-source");
+      Alias(table, "v6m-print", "verbatim-print");
+      Alias(table, "v6m-source", "verbatim-source");
       Add(table, CommandRole.Reveals, "show");
       Add(table, CommandRole.Ignores, "go-to", "click-goto", "click-undo",
         "mouseover-goto", "mouseover-undo", "mouseout-goto", "mouseout-undo");
@@ -56,6 +58,10 @@ namespace Harlowe.Runtime
       for (int i = 0; i < names.Length; i++)
         table[MacroNames.Normalize(names[i])] = new Entry { Name = names[i], Role = role };
     }
+
+    /// <summary>Another name for a command, which reference prints under the main one: <c>addCommand</c>'s <c>firstName</c>.</summary>
+    private static void Alias(Dictionary<string, Entry> table, string alias, string name)
+      => table[MacroNames.Normalize(alias)] = table[MacroNames.Normalize(name)];
 
     internal static CommandRole RoleOf(string macroName)
       => Table.TryGetValue(MacroNames.Normalize(macroName), out var entry) ? entry.Role : CommandRole.None;

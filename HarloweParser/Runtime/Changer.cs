@@ -45,6 +45,16 @@ namespace Harlowe.Runtime
     /// </summary>
     public string Source;
 
+    /// <summary>
+    /// The calls this changer was made from, each a canonical macro name with its
+    /// arguments as reference stores them, which is what <c>(source:)</c> shows.
+    /// A composed changer holds its operands' calls in order. Kept apart from
+    /// <see cref="Source"/>, the save form, because the two print some values
+    /// differently, and recorded even when <see cref="Source"/> can't be, as for a
+    /// changer holding Infinity. Null when unknown.
+    /// </summary>
+    internal List<ChangerCall> Calls;
+
     private Changer(List<IChangerPatch> patches)
     {
       _patches = patches;
@@ -113,18 +123,49 @@ namespace Harlowe.Runtime
     /// in scope — reference's <c>toSource()</c> emits a bare <c>(else:)</c> and
     /// has that exact problem).
     /// </summary>
-    public static Changer FromBakedConditional(bool show)
+    public static Changer FromBakedConditional(bool show) => FromBakedConditional(show, "else");
+
+    /// <summary>
+    /// As <see cref="FromBakedConditional(bool)"/>, naming the macro that made it,
+    /// <c>else</c> or <c>elseif</c>, for <c>(source:)</c>. Reference keeps that
+    /// name with the outcome, <c>new Changer(`else`, [lastHookShown === false])</c>,
+    /// so it shows as <c>(else:true)</c>.
+    /// </summary>
+    internal static Changer FromBakedConditional(bool show, string macroName)
     {
       var changer = FromConditional(ConditionalKind.If, show);
       changer.Source = show ? "(if:true)" : "(if:false)";
+      changer.Calls = new List<ChangerCall> { new ChangerCall(macroName, new List<HarloweValue> { HarloweValue.OfBool(show) }) };
       return changer;
     }
 
     /// <summary>
-    /// The macro name at the front of <see cref="Source"/> — "if" for
-    /// <c>(if:true)+(text-style:"bold")</c> — or null when unstamped. The
-    /// analogue of reference's <c>macroName</c> (the head of a composed chain):
-    /// used by the unattached-changer error and the printed form.
+    /// The canonical name of the macro at this changer's front, as reference's
+    /// <c>print()</c> and <c>objectName</c> name it: <c>text-colour</c> for a
+    /// <c>(colour:)</c>, <c>else</c> for an <c>(else:)</c>. Null when unknown.
+    /// The unattached-changer error and the printed form use it.
+    /// </summary>
+    internal string DisplayName
+    {
+      get
+      {
+        if (Calls != null && Calls.Count > 0) return Calls[0].Name;
+        string front = FrontMacroName;
+        return front != null ? MacroNames.CanonicalChangerName(front) : null;
+      }
+    }
+
+    /// <summary>True when a <c>(verbatim:)</c> is part of this changer.</summary>
+    internal bool IsVerbatim => BuildDescriptor().Verbatim;
+
+    /// <summary>True when a <c>(collapse:)</c> is part of this changer.</summary>
+    internal bool Collapses => BuildDescriptor().Collapses;
+
+    /// <summary>
+    /// The macro name at the front of <see cref="Source"/>, "if" for
+    /// <c>(if:true)+(text-style:"bold")</c>, or null when unstamped: the head
+    /// of the save form, which for a baked <c>(else:)</c> is <c>if</c>. See
+    /// <see cref="DisplayName"/> for the name reference shows.
     /// </summary>
     public string FrontMacroName
     {
@@ -160,6 +201,9 @@ namespace Harlowe.Runtime
 
     /// <summary>True when this changer makes content appear on a click or hover.</summary>
     internal bool HasInteraction => BuildDescriptor().Interaction != null;
+
+    /// <summary>True when this changer renders its hook into other hooks: a <c>(replace:)</c>, <c>(append:)</c> or <c>(prepend:)</c>.</summary>
+    internal bool HasRevision => BuildDescriptor().Revisions.Count > 0;
 
     /// <summary>True for the <c>(link:)</c> family, whose label takes the attached hook's place.</summary>
     internal bool HasLinkInteraction => BuildDescriptor().Interaction?.LinkText != null;
@@ -217,7 +261,14 @@ namespace Harlowe.Runtime
       var combined = new List<IChangerPatch>(_patches.Count + other._patches.Count);
       combined.AddRange(_patches);
       combined.AddRange(other._patches);
-      return new Changer(combined);
+      var composed = new Changer(combined);
+      if (Calls != null && other.Calls != null)
+      {
+        composed.Calls = new List<ChangerCall>(Calls.Count + other.Calls.Count);
+        composed.Calls.AddRange(Calls);
+        composed.Calls.AddRange(other.Calls);
+      }
+      return composed;
     }
 
     /// <summary>

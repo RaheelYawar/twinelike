@@ -173,10 +173,21 @@ namespace Harlowe.Parsing
       // `each _x` is the body-iteration form for (for:). Parameter follows
       // the keyword rather than preceding it, so it's its own entry path.
       if (t.Type == TokenType.Operator && t.Value == "each")
-        return ParseEachLambda(cursor);
+        return WithSource(ParseEachLambda(cursor), cursor, t.Position);
       if (t.Type == TokenType.Operator && LambdaClauseKeywords.Contains(t.Value))
-        return ParseLambdaTail(cursor, leftAsParam: null);
+        return WithSource(ParseLambdaTail(cursor, leftAsParam: null), cursor, t.Position);
       return ParseBinary(cursor, 16, allowAssignmentAtTop);
+    }
+
+    /// <summary>
+    /// Keeps the lambda's text, from <paramref name="start"/> up to the token
+    /// after it, trimmed, as reference keeps <c>this.source = source.trim()</c>
+    /// for <c>(source:)</c>. Left null when the cursor has no passage text.
+    /// </summary>
+    private static LambdaNode WithSource(LambdaNode node, TokenCursor cursor, int start)
+    {
+      node.Source = cursor.SliceFrom(start)?.Trim();
+      return node;
     }
 
     /// <summary>
@@ -310,6 +321,10 @@ namespace Harlowe.Parsing
       }
       try
       {
+      // Where a lambda would start, since its parameter parses as this operand,
+      // past any comment before it (ParseUnary would skip it anyway).
+      SkipComments(cursor);
+      int start = cursor.Current.Position;
       var left = ParseUnary(cursor);
 
       while (true)
@@ -328,7 +343,7 @@ namespace Harlowe.Parsing
           // context is tighter (e.g. parsing the RHS of `is`), let the outer
           // level claim the keyword.
           if (maxOrder < 15) break;
-          return ParseLambdaTail(cursor, leftAsParam: left);
+          return WithSource(ParseLambdaTail(cursor, leftAsParam: left), cursor, start);
         }
         if (!BinaryOps.TryGetValue(t.Value, out int order)) break;
         if (order > maxOrder) break;

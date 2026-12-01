@@ -46,7 +46,7 @@ namespace Harlowe.Runtime
     public override int GetHashCode() => -1;
   }
 
-  /// <summary>Which conditional macro produced a <see cref="ConditionalPatch"/>. Only distinguishes structural equality — <c>(unless:false)</c> is not <c>(if:true)</c>, matching reference changer equality, which compares <c>macroName</c>. <c>(else:)</c>/<c>(else-if:)</c> bake to <see cref="If"/>-kind patches (<see cref="Changer.FromBakedConditional"/>) so a stored one is structurally identical to its reloaded form.</summary>
+  /// <summary>Which conditional macro produced a <see cref="ConditionalPatch"/>. Only distinguishes structural equality — <c>(unless:false)</c> is not <c>(if:true)</c>, matching reference changer equality, which compares <c>macroName</c>. <c>(else:)</c>/<c>(else-if:)</c> bake to <see cref="If"/>-kind patches (<see cref="Changer.FromBakedConditional(bool)"/>) so a stored one is structurally identical to its reloaded form.</summary>
   public enum ConditionalKind
   {
     If,
@@ -145,6 +145,26 @@ namespace Harlowe.Runtime
     public override bool Equals(object obj) => obj is HiddenPatch;
 
     public override int GetHashCode() => -2;
+  }
+
+  /// <summary>Patch produced by <c>(verbatim:)</c>: the hook shows its source as text, as reference's <c>d.verbatim = true</c> does.</summary>
+  public class VerbatimPatch : IChangerPatch
+  {
+    public void Apply(HookDescriptor descriptor) => descriptor.Verbatim = true;
+
+    public override bool Equals(object obj) => obj is VerbatimPatch;
+
+    public override int GetHashCode() => -3;
+  }
+
+  /// <summary>Patch produced by <c>(collapse:)</c>: the hook's whitespace collapses, as reference's <c>{ collapsing: true }</c> attribute makes it.</summary>
+  public class CollapsePatch : IChangerPatch
+  {
+    public void Apply(HookDescriptor descriptor) => descriptor.Collapses = true;
+
+    public override bool Equals(object obj) => obj is CollapsePatch;
+
+    public override int GetHashCode() => -4;
   }
 
   /// <summary>

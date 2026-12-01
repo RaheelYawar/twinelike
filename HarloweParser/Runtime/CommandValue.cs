@@ -47,6 +47,13 @@ namespace Harlowe.Runtime
     /// <summary>For <see cref="CommandKind.Link"/>, the link to render. A variable target resolves when it renders.</summary>
     internal readonly Ast.Body.LinkNode Link;
 
+    /// <summary>
+    /// For <see cref="CommandKind.Link"/>, true when <c>(link-goto:)</c> was given
+    /// only the text, so <c>(source:)</c> shows <c>(link-goto:"a")</c> as reference
+    /// does rather than naming the passage twice.
+    /// </summary>
+    internal bool LinkHasOneArgument;
+
     /// <summary>For <see cref="CommandKind.Builtin"/>, the macro as the author spelled it.</summary>
     internal readonly string BuiltinName;
 
@@ -144,7 +151,8 @@ namespace Harlowe.Runtime
             + Twee.MarkupPrinter.StringLiteral(Link.Target) + ")";
         case CommandKind.Builtin:
         {
-          var call = new StringBuilder("(" + BuiltinName + ":");
+          // Under its main name, so (v6m-print: "a") is (verbatim-print: "a").
+          var call = new StringBuilder("(" + BuiltinCommands.CanonicalName(BuiltinName) + ":");
           for (int i = 0; i < Arguments.Count; i++)
           {
             string argument = Arguments[i].ToSource(depth);

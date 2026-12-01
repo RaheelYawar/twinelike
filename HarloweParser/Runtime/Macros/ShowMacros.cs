@@ -60,6 +60,11 @@ namespace Harlowe.Runtime.Macros
       // condition stops a hook rendering but not (hide:)'s content coming back.
       bool enabled = attached == null || attached.IsEnabled;
       var styles = attached?.GetStyleLayers();
+      // A (verbatim:) shows the hook as written, as 3.3.9 does, and a (collapse:)
+      // collapses it, though only while the passage renders, when reference's
+      // collapse() at the passage's end still reaches it.
+      bool verbatim = attached != null && attached.IsVerbatim;
+      bool collapse = attached != null && attached.Collapses && !context.CollapseEachRender;
       var roots = HookArgs.Roots(context, output);
       if (roots.Count == 0) return;
 
@@ -84,13 +89,13 @@ namespace Harlowe.Runtime.Macros
             node.Children.AddRange(content.Detached);
             continue;
           }
-          if (enabled && node is RenderHookNode hook && !RevealHook(hook, roots, styles, context, output)) return;
+          if (enabled && node is RenderHookNode hook && !RevealHook(hook, roots, styles, verbatim, collapse, context, output)) return;
         }
       }
     }
 
     /// <summary>Renders one hidden hook into its node. False when the nested-render or page-search limits refused it.</summary>
-    private static bool RevealHook(RenderHookNode hook, List<RenderNode> roots, List<StyleSpec> styles, MacroContext context, IRenderOutput output)
+    private static bool RevealHook(RenderHookNode hook, List<RenderNode> roots, List<StyleSpec> styles, bool verbatim, bool collapse, MacroContext context, IRenderOutput output)
     {
       // Finding where the hook sits searches the page, once per hook revealed,
       // so it's charged like any other search. Uncharged, a (show:) of thousands
@@ -116,7 +121,8 @@ namespace Harlowe.Runtime.Macros
         // The hook is this builder's base, built until FinishBase.
         var builder = new RenderTreeBuilder(hook, owner);
         bool opened = builder.PushStyles(styles);
-        content.Render(builder, insideCollapse);
+        if ((verbatim || collapse) && content.RenderView != null) content.RenderView(builder, insideCollapse, verbatim, collapse);
+        else content.Render(builder, insideCollapse);
         if (opened) builder.PopStyle();
         builder.FinishBase();
       }
