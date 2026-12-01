@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- **`(box:)`.** A sizing line such as `"=XX="` sets a hook's width and left margin as shares of its container, and an optional number makes it that many lines tall, scrolling when its text is longer. **For hosts:** a box arrives as `StyleSpec.Box`, a `BoxSpec` with the width and margin as percentages of the container's width and the height in lines, and `HtmlRenderOutput` writes Harlowe's CSS for it.
+
 ### Fixed
 
 - **HtmlAgilityPack 1.13.1**, merged into `twinelike.dll`, no longer doubles the `#` when it decodes an invalid numeric entity in Twine HTML.

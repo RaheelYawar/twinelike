@@ -71,7 +71,8 @@ namespace Twinelike.Probe
       {
         string mutated = Mutate(bodies[rng.Next(bodies.Count)], rng);
         string source = Source(mutated);
-        if (ran % 25 == 0) File.WriteAllText(lastPath, mutated);
+        // Not File.WriteAllText's default UTF-8, which throws on the lone surrogate a mutation can leave.
+        if (ran % 25 == 0) File.WriteAllText(lastPath, mutated, new UTF8Encoding(false));
         Exception caught = null;
         var t = new Thread(() =>
         {

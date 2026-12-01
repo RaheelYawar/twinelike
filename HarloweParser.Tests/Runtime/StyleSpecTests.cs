@@ -182,5 +182,49 @@ namespace Harlowe.Tests.Runtime
       clone.Effects.Add(TextEffect.Blur);
       Assert.Equal(2, original.Effects.Count);
     }
+
+    /// <summary>
+    /// Every public field must take part in <see cref="StyleSpec.IsEmpty"/>,
+    /// <see cref="StyleSpec.Equals"/>, <see cref="StyleSpec.GetHashCode"/> and
+    /// <see cref="StyleSpec.Clone"/>. Setting one field at a time catches a new
+    /// field left out of any of them; a field of a type this test doesn't know
+    /// fails it until the test learns a value for that type.
+    /// </summary>
+    [Fact]
+    public void EveryField_TakesPartInIsEmptyEqualsHashAndClone()
+    {
+      var blank = new StyleSpec();
+      var fields = typeof(StyleSpec).GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
+      Assert.NotEmpty(fields);
+      foreach (var field in fields)
+      {
+        var spec = new StyleSpec();
+        var type = field.FieldType;
+        if (field.Name == nameof(StyleSpec.Effects)) spec.Effects.Add(TextEffect.Blur);
+        else if (type == typeof(bool)) field.SetValue(spec, true);
+        else if (type == typeof(string)) field.SetValue(spec, "x");
+        else if (type == typeof(double?)) field.SetValue(spec, 0.5);
+        else if (type == typeof(int?)) field.SetValue(spec, 7);
+        else if (type == typeof(TextAlignment?)) field.SetValue(spec, TextAlignment.Center);
+        else if (type == typeof(BoxSpec)) field.SetValue(spec, new BoxSpec(50, 25, 3));
+        else Assert.Fail($"StyleSpec.{field.Name} has a type ({type.Name}) this test doesn't set yet.");
+
+        Assert.False(spec.IsEmpty, field.Name + " is left out of IsEmpty");
+        Assert.False(spec.Equals(blank), field.Name + " is left out of Equals");
+        Assert.NotEqual(blank.GetHashCode(), spec.GetHashCode());
+        var clone = spec.Clone();
+        Assert.True(clone.Equals(spec), field.Name + " is left out of Clone");
+        Assert.Equal(spec.GetHashCode(), clone.GetHashCode());
+      }
+    }
+
+    [Fact]
+    public void Box_SetsAValueLayer()
+    {
+      var spec = new StyleSpec { Box = new BoxSpec(50, 25, null) };
+      Assert.False(spec.IsEmpty);
+      Assert.Equal(spec, new StyleSpec { Box = new BoxSpec(50, 25, null) });
+      Assert.NotEqual(spec, new StyleSpec { Box = new BoxSpec(50, 25, 1) });
+    }
   }
 }

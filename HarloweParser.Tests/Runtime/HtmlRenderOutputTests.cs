@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Threading;
 using Harlowe.Runtime;
 using Xunit;
 
@@ -589,6 +591,75 @@ namespace Harlowe.Tests.Runtime
       sink.PopStyle();
       Assert.Contains("vertical-align: super;", buf.Text);
       Assert.Contains("font-size: 0.83em;", buf.Text);
+    }
+
+    // ----- (box:) -----
+
+    [Fact]
+    public void Box_WritesTheDeclarationsHarloweGivesTheHook()
+    {
+      var (buf, sink) = NewSink();
+      sink.PushStyle(new StyleSpec { Box = new BoxSpec(50, 25, null) });
+      sink.Text("x");
+      sink.PopStyle();
+      Assert.Equal("<span style=\"display: block; width: 50%; max-width: 50%; margin-left: 25%; overflow-y: auto; padding: 1em;\">x</span>", buf.Text);
+    }
+
+    [Theory]
+    [InlineData(1, "3.5em")]
+    [InlineData(2, "5em")]
+    [InlineData(3, "6.5em")]
+    [InlineData(int.MaxValue, "3221225472.5em")]
+    public void BoxHeight_IsOneAndAHalfEmPerLinePlusTwo(int lines, string css)
+    {
+      var (buf, sink) = NewSink();
+      sink.PushStyle(new StyleSpec { Box = new BoxSpec(100, 0, lines) });
+      sink.Text("x");
+      sink.PopStyle();
+      Assert.Contains("overflow-y: auto; height: " + css + "; padding: 1em;", buf.Text);
+    }
+
+    [Fact]
+    public void Box_ThirdWidth_PrintsNumbersAsJavaScriptDoes()
+    {
+      var (buf, sink) = NewSink();
+      sink.PushStyle(new StyleSpec { Box = new BoxSpec(1 / 3.0 * 100, 2 / 3.0 * 100, null) });
+      sink.Text("x");
+      sink.PopStyle();
+      Assert.Contains("width: 33.33333333333333%; max-width: 33.33333333333333%; margin-left: 66.66666666666666%;", buf.Text);
+    }
+
+    [Fact]
+    public void Box_FoldsIntoOneSpanWithFlags()
+    {
+      var (buf, sink) = NewSink();
+      sink.PushStyle(new StyleSpec { Bold = true, Box = new BoxSpec(100, 0, null) });
+      sink.Text("x");
+      sink.PopStyle();
+      Assert.StartsWith("<span style=\"display: block;", buf.Text);
+      Assert.Contains("font-weight: bold;", buf.Text);
+      Assert.EndsWith("x</span>", buf.Text);
+    }
+
+    [Fact]
+    public void Box_NumbersStayInvariantUnderACommaDecimalCulture()
+    {
+      var prior = Thread.CurrentThread.CurrentCulture;
+      try
+      {
+        Thread.CurrentThread.CurrentCulture = new CultureInfo("fr-FR");
+        var (buf, sink) = NewSink();
+        sink.PushStyle(new StyleSpec { Box = new BoxSpec(12.5, 6.25, 1) });
+        sink.Text("x");
+        sink.PopStyle();
+        Assert.Contains("width: 12.5%;", buf.Text);
+        Assert.Contains("margin-left: 6.25%;", buf.Text);
+        Assert.Contains("height: 3.5em;", buf.Text);
+      }
+      finally
+      {
+        Thread.CurrentThread.CurrentCulture = prior;
+      }
     }
   }
 }

@@ -96,6 +96,7 @@ namespace Harlowe.Runtime.Macros
       registry.Register(new TextSizeMacro("size"));
       registry.Register(new OpacityMacro());
       registry.Register(new AlignMacro());
+      registry.Register(new BoxMacro());
       foreach (var prefix in new[] { "transition", "t8n" })
       {
         registry.Register(new TransitionMacro(prefix, TransitionField.Transition));

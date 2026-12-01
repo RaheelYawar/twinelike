@@ -214,6 +214,7 @@ namespace Harlowe.Runtime
         || style.BackgroundImage != null || style.FontFamily != null
         || style.FontSize != null || style.Opacity != null
         || style.Alignment != null || HasTransition(style)
+        || style.Box != null
         || (style.Effects != null && style.Effects.Count > 0);
 
       if (!hasNonFlag)
@@ -261,6 +262,7 @@ namespace Harlowe.Runtime
         AppendCss(sb, ref first, "margin-left", style.AlignCenterOffsetPercent.Value.ToString(CultureInfo.InvariantCulture) + "%", preEscaped: true);
         AppendCss(sb, ref first, "display", "block", preEscaped: true);
       }
+      if (style.Box != null) AppendBox(sb, ref first, style.Box);
       if (style.Bold) AppendCss(sb, ref first, "font-weight", "bold", preEscaped: true);
       if (style.Italic) AppendCss(sb, ref first, "font-style", "italic", preEscaped: true);
       if (style.Underline || style.Strikethrough)
@@ -295,6 +297,24 @@ namespace Harlowe.Runtime
       AppendData(sb, "data-t8n-depart", style.TransitionDepart);
       AppendData(sb, "data-t8n-arrive", style.TransitionArrive);
       return sb.ToString();
+    }
+
+    /// <summary>
+    /// A <c>(box:)</c>'s CSS, the declarations the Harlowe 3.3.9 build gives
+    /// the hook, in its order: the height is <c>1.5 × lines + 2</c> em, and the
+    /// <c>1em</c> padding is the value it applies a moment later.
+    /// </summary>
+    private static void AppendBox(StringBuilder sb, ref bool first, BoxSpec box)
+    {
+      string width = HarloweValue.FormatNumber(box.WidthPercent) + "%";
+      AppendCss(sb, ref first, "display", "block", preEscaped: true);
+      AppendCss(sb, ref first, "width", width, preEscaped: true);
+      AppendCss(sb, ref first, "max-width", width, preEscaped: true);
+      AppendCss(sb, ref first, "margin-left", HarloweValue.FormatNumber(box.MarginLeftPercent) + "%", preEscaped: true);
+      AppendCss(sb, ref first, "overflow-y", "auto", preEscaped: true);
+      if (box.HeightLines != null)
+        AppendCss(sb, ref first, "height", HarloweValue.FormatNumber(1.5 * box.HeightLines.Value + 2) + "em", preEscaped: true);
+      AppendCss(sb, ref first, "padding", "1em", preEscaped: true);
     }
 
     private static bool HasTransition(StyleSpec style)
