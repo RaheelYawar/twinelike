@@ -4,8 +4,8 @@
     "compared": 103426
   },
   "macros": {
-    "matched": 1658,
-    "compared": 1724
+    "matched": 1719,
+    "compared": 1786
   },
   "custom": {
     "matched": 675,
@@ -24,8 +24,8 @@
     "compared": 138
   },
   "clicks": {
-    "matched": 114,
-    "compared": 116
+    "matched": 136,
+    "compared": 138
   },
   "nav": {
     "matched": 47,
@@ -64,11 +64,11 @@
     "compared": 6
   },
   "specs:3.3.9": {
-    "matched": 5081,
+    "matched": 5107,
     "compared": 7001
   },
   "specs:4.0.0": {
-    "matched": 5089,
+    "matched": 5115,
     "compared": 7001
   }
 }

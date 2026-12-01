@@ -1,0 +1,143 @@
+[
+ {
+  "source": "|a)[x](link-show: \"go\", ?a)",
+  "clicks": [
+   0
+  ]
+ },
+ {
+  "source": "|a)[x]|b)[y](link-show: \"go\", ?a, ?b)",
+  "clicks": [
+   0
+  ]
+ },
+ {
+  "source": "|a>[x](link-show: \"go\", ?a)",
+  "clicks": [
+   0
+  ]
+ },
+ {
+  "source": "(text-colour: red)(link-show: \"go\", ?a)|a)[x]",
+  "clicks": [
+   0
+  ]
+ },
+ {
+  "source": "(set: $l to (link-show: \"go\", ?a))|a)[x]$l",
+  "clicks": [
+   0
+  ]
+ },
+ {
+  "source": "|a)[x](link-show: \"go\", ?a)(link-show: \"again\", ?a)",
+  "clicks": [
+   0,
+   0
+  ]
+ },
+ {
+  "source": "(set: $n to 0)|a>[(set: $n to it + 1)$n](link-rerun: \"r\")[(rerun: ?a)]",
+  "clicks": [
+   0,
+   0
+  ]
+ },
+ {
+  "source": "(set: $x to 1)|a>[$x](link-rerun: \"r\")[(set: $x to it + 1)(rerun: ?a)]",
+  "clicks": [
+   0
+  ]
+ },
+ {
+  "source": "|a>[(link: \"inner\")[(rerun: ?a)]]",
+  "clicks": [
+   0
+  ]
+ },
+ {
+  "source": "(link-show: \"go\", ?a)|a)[(set: $n to 1)$n]",
+  "clicks": [
+   0
+  ]
+ },
+ {
+  "source": "|a)[x](link: \"h\")[(hide: ?a)](link-show: \"go\", ?a)",
+  "clicks": [
+   1
+  ]
+ },
+ {
+  "source": "|a>[x](link: \"h\")[(hide: ?a)](link-show: \"go\", ?a)",
+  "clicks": [
+   0,
+   0
+  ]
+ },
+ {
+  "source": "|a>[x](link: \"r\")[(replace: ?a)[y]](link-rerun: \"back\")[(rerun: ?a)]",
+  "clicks": [
+   0,
+   0
+  ]
+ },
+ {
+  "source": "(set: _t to 1)|a>[_t](link-rerun: \"r\")[(set: _t to it + 1)(rerun: ?a)]",
+  "clicks": [
+   0,
+   0
+  ]
+ },
+ {
+  "source": "|a)[x](hook: \"b\")[(link-show: \"go\", ?a)]",
+  "clicks": [
+   0
+  ]
+ },
+ {
+  "source": "(link-show: \"go\", ?a)(hook: \"a\") + (hidden:)[x]",
+  "clicks": [
+   0
+  ]
+ },
+ {
+  "source": "|a>[(link-reveal: \"go\")[hello]](link: \"r\")[(rerun: ?a)]",
+  "clicks": [
+   0,
+   0
+  ]
+ },
+ {
+  "source": "|a)[(replace: ?link)[X]](link-show: \"go\", ?a)",
+  "clicks": [
+   0
+  ]
+ },
+ {
+  "source": "(set: $n to 0)|a>[(set: $n to it + 1)$n(link: \"go\")[(rerun: ?a)]]",
+  "clicks": [
+   0,
+   0
+  ]
+ },
+ {
+  "source": "|a)[x](link-show: \"go\", ?a)(link: \"r\")[(rerun: ?a)]",
+  "clicks": [
+   0,
+   0
+  ]
+ },
+ {
+  "source": "(set: $x to 1)(link: \"go\")|a)[$x](show: ?a)(link: \"r\")[(set: $x to 2)(rerun: ?a)]",
+  "clicks": [
+   0,
+   0
+  ]
+ },
+ {
+  "source": "{(text-colour: red)(link-show: \"a   b\", ?a)}|a)[x]",
+  "clicks": [
+   0
+  ]
+ }
+]

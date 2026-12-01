@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Array macros.** `(subarray:)`, `(reversed:)`, `(shuffled:)`, `(rotated:)`, `(repeated:)`, `(interlaced:)`, `(permutations:)`, `(unique:)`, `(count:)` and `(nth:)`, plus the long names `(array:)` and `(datamap:)`. `(shuffled:)` draws from the session's random numbers as Harlowe does, so a seeded story shuffles the same way, and undo and saves reproduce it. `(repeated:)`, `(interlaced:)` and `(permutations:)` stop at 200,000 items, as `(range:)` does.
 - **String macros.** `(joined:)`, `(plural:)`, `(split:)` (also `(splitted:)`), `(trimmed:)` and `(str-replaced:)` (also `(string-replaced:)` and `(replaced:)`), with string patterns, which match exactly. Datatype and `(p:)` patterns are an in-prose error for now.
 - **`(source:)`, `(verbatim:)`, `(verbatim-print:)`, `(verbatim-source:)` and `(collapse:)`**, with the `v6m` aliases. `(source:)` writes a value's Harlowe source as 3.3.9 does, with no spaces, strings escaped as JSON, changers and commands under their main names, lambdas as written and colours by name where one fits. `(verbatim:)` shows a hook's source, or what a command would print, without rendering it as markup. `(collapse:)` is `{…}` as a changer. Given to `(enchant:)` or `(change:)`, it doesn't collapse the target yet.
+- **`(hook:)`, `(link-show:)` and `(rerun:)`.** `(hook:)` names a hook from a computed string. `(link-show:)` is a link that reveals hidden hooks as `(show:)` does, and a changer attached to it styles both the link and what it reveals. `(rerun:)` renders visible hooks again from their source as written, undoing what a `(replace:)` did, in the temp variables where they were written. `(rerun: ?passage)`, which 3.3.9 throws on, is an in-prose error.
 
 ### Changed
 
@@ -22,6 +23,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- **A hook `(show:)` reveals that revises itself cuts off the rest of its content**, as in 3.3.9: `|a)[(replace: ?a)[A](append: ?a)[Z]x](show: ?a)` shows `A`, not `AZ`.
 - **Printed markup inside `{…}` collapses as in 3.3.9.** A revision written there collapses where it lands, so `|t>[old]{(print: "(replace: ?t)[a   b]")}` shows `a b`, and a hook printed there that renders after a click keeps its whitespace, as printed output does.
 - **A lambda that runs itself through a macro stops with an in-prose error**, as a recursive custom macro does, instead of overflowing the stack and crashing the host: `(set: $f to _x via (altered: $f, _x))(altered: $f, 1)`.
 - **HtmlAgilityPack 1.13.1**, merged into `twinelike.dll`, no longer doubles the `#` when it decodes an invalid numeric entity in Twine HTML.

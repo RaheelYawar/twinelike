@@ -313,6 +313,13 @@ namespace Harlowe.Runtime.Rendering
     /// </summary>
     internal HiddenHookContent Hidden;
 
+    /// <summary>
+    /// What a named hook renders again for <c>(rerun:)</c>: its contents as written,
+    /// in the temp variables where it was written. Null for an anonymous hook,
+    /// and for an <c>(after:)</c> or <c>(live:)</c> one, which 3.3.9 doesn't rerun.
+    /// </summary>
+    internal HiddenHookContent Original;
+
     private bool _pendingHide;
     private RenderTreeBuilder _writer;
 
@@ -331,6 +338,9 @@ namespace Harlowe.Runtime.Rendering
 
     /// <summary>The size of the hook's content, charged to the nested-render budget each time it's revealed.</summary>
     public int Cost;
+
+    /// <summary>The size measured when it's needed, in place of <see cref="Cost"/>, so a hook that's never rerun doesn't pay for it.</summary>
+    public Func<int> CostOf;
 
     /// <summary>
     /// For a hook <c>(hide:)</c> hid: its content as it was, put back as it is

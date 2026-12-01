@@ -58,6 +58,15 @@ namespace Harlowe.Ast.Body
     /// </summary>
     public string Source;
 
+    /// <summary>
+    /// For a hook the renderer made to show a <c>(verbatim:)</c> or <c>(collapse:)</c>
+    /// view, the hook as written, which <c>(rerun:)</c> renders again. Null otherwise.
+    /// </summary>
+    internal HookNode ViewOf;
+
+    /// <summary>With <see cref="ViewOf"/>: the view collapses, so a rerun while the passage renders does too.</summary>
+    internal bool ViewCollapses;
+
     public void Accept(IBodyVisitor visitor) => visitor.Visit(this);
   }
 }

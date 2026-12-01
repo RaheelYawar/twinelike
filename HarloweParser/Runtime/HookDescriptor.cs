@@ -85,6 +85,12 @@ namespace Harlowe.Runtime
     /// <c>{…}</c>, and a command's printed text collapses with it.
     /// </summary>
     public bool Collapses;
+
+    /// <summary>
+    /// Set by <c>(hook:)</c>: the name the hook takes, in place of any it was
+    /// written with, already insensitive. The last <c>(hook:)</c> composed wins.
+    /// </summary>
+    public string HookName;
   }
 
   /// <summary>

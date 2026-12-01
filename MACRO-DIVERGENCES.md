@@ -10,9 +10,9 @@ in `COMPATIBILITY.md`.
 
 - **High severity (0 active, 6 fixed)**: silent wrong result or breaks documented Harlowe idioms.
 - **Medium severity (0 active, 10 fixed, 1 reclassified)**: error-message divergence, missing feature an author would expect, or rare-case wrong result.
-- **Low severity (28 active, 4 fixed)**: documented as deliberate or marginal.
+- **Low severity (29 active, 4 fixed)**: documented as deliberate or marginal.
 
-**28 active, all low-severity** — #26 (deliberate: a printed array renders each
+**29 active, all low-severity** — #26 (deliberate: a printed array renders each
 item separately, so markup can't span items), #17 (load-guard vs intra-turn `(goto:)`), #18
 (stacked-interaction nesting order), #21 (deliberate: out-of-range array sets
 error rather than growing sparse holes), #23 (deliberate: a `via`-lambda's RNG
@@ -38,7 +38,7 @@ or formatting inside a list item keeps the rest of the item), #45 (an unpaired
 style changers that give the same styling compare equal), #47
 (`(text-style: "none")` after `(button:)` clears the button), #48 (`(collapse:)` given to
 `(enchant:)` or `(change:)` doesn't collapse the target), #49 (`(source:)` of a command a
-custom macro made is an error), #50 (under the 4.0 profile, colours print and convert as in 3.3.9).
+custom macro made is an error), #50 (under the 4.0 profile, colours print and convert as in 3.3.9), #51 (`(rerun: ?passage)` is an error).
 
 Each section lists its entries in number order; #27 was never used. "Reclassified" means the
 finding was real but misattributed — #7 recorded a Harlowe 4.0 behaviour as a
@@ -894,6 +894,10 @@ Reference shows the custom macro call that made the command. Here the call isn't
 ### 50. Under the 4.0 profile, colours print and convert as in 3.3.9 (found in the `(source:)` slice, 2026-12-01)
 
 4.0's `toCSSString` writes `rgba(230, 25, 25, 1)` where 3.3.9 writes `rgba(230,25,25,1);`, which only a `(verbatim-print:)` of a colour shows, and 4.0's `RGBtoHSL` computes saturation as `(maxVal - l) / min(l, 1 - l)`, where 3.3.9's `l > 0.5 ? d / (2 - max - min) : d / (max + min)` gives a different float tail for some colours: `#abc's s` is 0.25000000000000017 in 3.3.9 and 0.25 in 4.0. Neither is a fix, so every profile takes 3.3.9's form, and a story declaring 4.0 sees 3.3.9's.
+
+### 51. `(rerun: ?passage)` is an error (found in the `(show:)` family slice, 2026-12-01)
+
+4.0 renders the whole passage again for it, without counting a visit or a turn. 3.3.9 throws a JavaScript error, so no story written for it uses it. Here it's an in-prose error when the command runs, so a stored `(rerun: ?passage)` is still fine.
 
 ---
 

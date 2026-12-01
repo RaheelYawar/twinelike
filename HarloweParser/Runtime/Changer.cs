@@ -161,6 +161,9 @@ namespace Harlowe.Runtime
     /// <summary>True when a <c>(collapse:)</c> is part of this changer.</summary>
     internal bool Collapses => BuildDescriptor().Collapses;
 
+    /// <summary>The name a <c>(hook:)</c> in this changer gives its hook, whether or not the changer shows it, or null.</summary>
+    internal string HookName => BuildDescriptor().HookName;
+
     /// <summary>
     /// The macro name at the front of <see cref="Source"/>, "if" for
     /// <c>(if:true)+(text-style:"bold")</c>, or null when unstamped: the head
@@ -244,6 +247,19 @@ namespace Harlowe.Runtime
     /// <summary>True when composing this with <paramref name="other"/> stays within <see cref="MaxPatches"/>.</summary>
     internal bool CanCompose(Changer other)
       => other == null || _patches.Count + other._patches.Count <= MaxPatches;
+
+    /// <summary>
+    /// This changer without its transitions, for the link <c>(link-show:)</c>
+    /// draws, which reference styles with <c>transitionDeferred</c> so the
+    /// transition plays on what the link reveals.
+    /// </summary>
+    internal Changer WithoutTransitions()
+    {
+      var kept = new List<IChangerPatch>(_patches.Count);
+      for (int i = 0; i < _patches.Count; i++)
+        if (!(_patches[i] is TransitionPatch)) kept.Add(_patches[i]);
+      return new Changer(kept);
+    }
 
     /// <summary>
     /// Compose this changer with <paramref name="other"/>, producing a new

@@ -157,6 +157,18 @@ namespace Harlowe.Runtime
     public override int GetHashCode() => -3;
   }
 
+  /// <summary>Patch produced by <c>(hook:)</c>: the hook takes <see cref="Name"/>, as reference's <c>d.attr.push({name})</c> names the element.</summary>
+  public class HookNamePatch : IChangerPatch
+  {
+    public string Name;
+
+    public void Apply(HookDescriptor descriptor) => descriptor.HookName = Name;
+
+    public override bool Equals(object obj) => obj is HookNamePatch other && other.Name == Name;
+
+    public override int GetHashCode() => Name?.GetHashCode() ?? -5;
+  }
+
   /// <summary>Patch produced by <c>(collapse:)</c>: the hook's whitespace collapses, as reference's <c>{ collapsing: true }</c> attribute makes it.</summary>
   public class CollapsePatch : IChangerPatch
   {

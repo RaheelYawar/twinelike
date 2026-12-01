@@ -64,6 +64,9 @@ namespace Harlowe.Runtime.Macros
       registry.Register(new VerbatimSourceMacro("verbatim-source"));
       registry.Register(new VerbatimSourceMacro("v6m-source"));
       registry.Register(new CollapseMacro());
+      registry.Register(new HookMacro());
+      registry.Register(new LinkShowMacro());
+      registry.Register(new RerunMacro());
       // "data-names" also covers reference's "datanames", which normalizes the same.
       registry.Register(new DatamapListMacro("dm-names", DatamapListMacro.Part.Names));
       registry.Register(new DatamapListMacro("datamap-names", DatamapListMacro.Part.Names));

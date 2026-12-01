@@ -70,10 +70,16 @@ namespace Harlowe.Runtime.Macros
 
       for (int a = 0; a < args.Count; a++)
       {
+        if (context.RenderBlocked) return;
+        // ?page is <tw-story> in reference, which is never hidden. Only
+        // (link-show:) lets it through, and it does nothing.
+        if (MacroNames.SameName(args[a].AsHookName.Name, "page")) continue;
         if (!HookArgs.SpendOnWalk(roots, context, output)) return;
         var targets = HookResolver.Resolve(roots, args[a].AsHookName);
         for (int t = 0; t < targets.Count; t++)
         {
+          // A (goto:) or a custom macro's output in an earlier reveal ends it.
+          if (context.RenderBlocked) return;
           if (!(targets[t] is IHideable node)) continue;
           if (node is RenderRoot && !ReferenceEquals(node, context.LiveRoot)) continue;
           // A (hide:) of a node still being built hasn't happened yet. Reference
@@ -89,20 +95,48 @@ namespace Harlowe.Runtime.Macros
             node.Children.AddRange(content.Detached);
             continue;
           }
-          if (enabled && node is RenderHookNode hook && !RevealHook(hook, roots, styles, verbatim, collapse, context, output)) return;
+          if (enabled && node is RenderHookNode hook && !RenderInto(hook, hook.Hidden, roots, styles, verbatim, collapse, keepAnchors: true, context, output)) return;
         }
       }
     }
 
-    /// <summary>Renders one hidden hook into its node. False when the nested-render or page-search limits refused it.</summary>
-    private static bool RevealHook(RenderHookNode hook, List<RenderNode> roots, List<StyleSpec> styles, bool verbatim, bool collapse, MacroContext context, IRenderOutput output)
+    /// <summary>True when <paramref name="nodes"/> hold nothing but empty wrappers: anonymous, untagged hooks and style layers with nothing in them.</summary>
+    private static bool OnlyEmptyWrappers(List<RenderNode> nodes)
+    {
+      for (int i = 0; i < nodes.Count; i++)
+      {
+        switch (nodes[i])
+        {
+          case RenderHookNode wrapper when wrapper.Name == null && wrapper.Hidden == null
+              && wrapper.RevealRegionId == null && wrapper.LabelRegionId == null && wrapper.SourceRegionId == null:
+            if (!OnlyEmptyWrappers(wrapper.Children)) return false;
+            break;
+          case RenderStyleNode style:
+            if (!OnlyEmptyWrappers(style.Children)) return false;
+            break;
+          default:
+            return false;
+        }
+      }
+      return true;
+    }
+
+    /// <summary>
+    /// Renders <paramref name="content"/> into <paramref name="hook"/>, in place of
+    /// what's there: a hidden hook <c>(show:)</c> reveals, or a visible one
+    /// <c>(rerun:)</c> renders again. <paramref name="keepAnchors"/> keeps a
+    /// <c>(click:)</c> anchor armed on the hook, as a reveal does; a rerun
+    /// replaces everything, as reference's <c>append: 'replace'</c> does. False
+    /// when the nested-render or page-search limits refused it.
+    /// </summary>
+    internal static bool RenderInto(RenderHookNode hook, HiddenHookContent content, List<RenderNode> roots, List<StyleSpec> styles,
+      bool verbatim, bool collapse, bool keepAnchors, MacroContext context, IRenderOutput output)
     {
       // Finding where the hook sits searches the page, once per hook revealed,
       // so it's charged like any other search. Uncharged, a (show:) of thousands
       // of hooks on a page that printed itself ran for minutes.
       if (!HookArgs.SpendOnWalk(roots, context, output)) return false;
-      var content = hook.Hidden;
-      var refusal = context.EnterCustomMacro(content.Cost);
+      var refusal = context.EnterCustomMacro(content.CostOf != null ? content.CostOf() : content.Cost);
       if (refusal != NestedRenderRefusal.None)
       {
         output?.Error(refusal == NestedRenderRefusal.TooDeep
@@ -115,16 +149,40 @@ namespace Harlowe.Runtime.Macros
         // Cleared first, so a (show:) of this hook inside its own content does nothing.
         hook.Hidden = null;
         bool insideCollapse = RenderNodes.IsInsideCollapse(roots, hook, out var owner);
-        // What a revision put here goes. A (click:) anchor stays armed.
-        hook.Children.RemoveAll(node => !(node is RenderHookNode inner && inner.RevealRegionId != null));
+        // A hook a builder is still writing, rerun from inside itself, is set
+        // aside first, so what follows the (rerun:) in the first pass isn't
+        // added after the new contents.
+        // The rerun's own builder then owns the hook, so a revision or rerun in
+        // what it renders moves that builder aside, not the one set aside here.
+        if (((IHideable)hook).Writer != null)
+        {
+          ((IHideable)hook).Writer.MoveAside(hook);
+          ((IHideable)hook).Writer = null;
+        }
+        // What a revision put here goes. A (click:) anchor stays armed for a reveal.
+        if (keepAnchors) hook.Children.RemoveAll(node => !(node is RenderHookNode inner && inner.RevealRegionId != null));
+        else hook.Children.Clear();
 
         // The hook is this builder's base, built until FinishBase.
         var builder = new RenderTreeBuilder(hook, owner);
         bool opened = builder.PushStyles(styles);
+        // Reference renders a reveal or rerun straight into the hook, so its
+        // styles and the hook its content renders in are layers, with no element
+        // of their own. Then a revision or rerun of this hook from inside still
+        // finds the rest of this pass cut off, as in 3.3.9: |a)[(replace: ?a)[A]
+        // (append: ?a)[Z]x](show: ?a) is A, not AZ.
+        if (opened) builder.ExtendLayers();
+        builder.NextHookIsLayer = true;
         if ((verbatim || collapse) && content.RenderView != null) content.RenderView(builder, insideCollapse, verbatim, collapse);
         else content.Render(builder, insideCollapse);
+        // Unspent when the content opened no hook, as a link's label doesn't.
+        builder.NextHookIsLayer = false;
         if (opened) builder.PopStyle();
         builder.FinishBase();
+        // A render that wrote nothing leaves its wrapper hook, inside any style
+        // the changer added, which would make the hook look filled to an
+        // enchantment or a (click:).
+        if (OnlyEmptyWrappers(hook.Children)) hook.Children.Clear();
       }
       finally
       {
@@ -182,7 +240,7 @@ namespace Harlowe.Runtime.Macros
     }
   }
 
-  /// <summary>What <c>(show:)</c> and <c>(hide:)</c> share.</summary>
+  /// <summary>What <c>(show:)</c>, <c>(hide:)</c> and <c>(rerun:)</c> share.</summary>
   internal static class HookArgs
   {
     /// <summary>Reference's signature check, <c>[rest(HookSet)]</c>, and its shared refusal of <c>?page</c>.</summary>

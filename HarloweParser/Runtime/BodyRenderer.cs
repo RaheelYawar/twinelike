@@ -541,11 +541,14 @@ namespace Harlowe.Runtime
           if (role == CommandRole.Takes)
             adjacent.Attach = changer =>
             {
-              if (changer.IsVerbatim) ApplyToCommand(changer, renderer => renderer.RunVerbatim(command.BuiltinName, command.Arguments));
+              // The link takes the changer's styles; what it reveals takes all of it.
+              if (BuiltinCommands.CanonicalName(command.BuiltinName) == "link-show" && !changer.HasOutputPatch)
+                ApplyToCommand(changer.WithoutTransitions(), renderer => renderer.RunLinkShow(command.Arguments, changer));
+              else if (changer.IsVerbatim) ApplyToCommand(changer, renderer => renderer.RunVerbatim(command.BuiltinName, command.Arguments));
               else ApplyToCommand(changer, renderer => renderer.RunBuiltin(command.BuiltinName, command.Arguments));
             };
           else if (role == CommandRole.Reveals)
-            adjacent.Attach = changer => RevealWith(changer, command.Arguments);
+            adjacent.Attach = changer => RevealWith(changer, command.BuiltinName, command.Arguments);
           else if (role == CommandRole.Ignores)
             adjacent.Attach = _ => RunBuiltin(command.BuiltinName, command.Arguments);
           break;
@@ -668,18 +671,19 @@ namespace Harlowe.Runtime
     }
 
     /// <summary>
-    /// <c>(show:)</c> with a changer written before it. The changer goes on the
+    /// <c>(show:)</c> or <c>(rerun:)</c> with a changer written before it. The changer goes on the
     /// hooks it reveals rather than around the command. <c>(output:)</c> takes
     /// the command's place, as with any other built-in command.
     /// </summary>
-    private void RevealWith(Changer changer, List<HarloweValue> args)
+    private void RevealWith(Changer changer, string name, List<HarloweValue> args)
     {
       if (changer.HasOutputPatch)
       {
         CaptureOutput(changer, new HookNode { Children = new List<IBodyNode>() });
         return;
       }
-      Macros.ShowMacro.Reveal(args, _context, _output, changer);
+      if (BuiltinCommands.CanonicalName(name) == "rerun") Macros.RerunMacro.Rerun(args, _context, _output, changer);
+      else Macros.ShowMacro.Reveal(args, _context, _output, changer);
     }
 
     /// <summary>Lets a command go through the changer pipeline in the place of a hook.</summary>
@@ -722,6 +726,19 @@ namespace Harlowe.Runtime
           return;
       }
       RunBuiltin(name, args);
+    }
+
+    /// <summary><c>(link-show:)</c> with a changer written before it, which the hooks it reveals take.</summary>
+    private void RunLinkShow(List<HarloweValue> args, Changer attached)
+    {
+      var priorOutput = _context.Output;
+      _context.Output = _output;
+      // Printed output, as the command's own run through InvokeBuiltin is.
+      var preserved = BeginPrintedOutput();
+      var error = Macros.LinkShowMacro.Plant(args, _context, attached);
+      preserved?.EndWhitespace();
+      _context.Output = priorOutput;
+      if (error != null && error.IsError) _output.Error(error.ErrorMessage);
     }
 
     /// <summary>A built-in command, with its arguments already evaluated, printing what it returns.</summary>
@@ -909,6 +926,10 @@ namespace Harlowe.Runtime
 
       var builder = _output as Rendering.RenderTreeBuilder;
       builder?.BeginHook(node.Name, node.Anchor);
+      // A named hook can be rerun: it keeps itself as written, with the temp
+      // variables it's written among, before its own scope is pushed.
+      if (builder != null && node.Name != null)
+        ((Rendering.RenderHookNode)builder.CurrentContainer).Original = OriginalFor(node.ViewOf ?? node, node.ViewCollapses);
       // After the passage, every hook's render collapses on its own when it ends.
       CollapseUnit unit = null;
       if (builder != null && _context.CollapseEachRender)
@@ -1265,6 +1286,22 @@ namespace Harlowe.Runtime
         return;
       }
 
+      // (hook:) names the hook, on a copy, since the AST is shared, and before
+      // any path looks at it, so a hidden or timed hook takes the name too.
+      string hookName = changer.HookName;
+      if (hookName != null && hook is HookNode named)
+      {
+        hook = new HookNode
+        {
+          Name = hookName,
+          Anchor = named.Anchor == HookAnchor.None ? HookAnchor.Left : named.Anchor,
+          IsHidden = named.IsHidden,
+          UnclosedMarker = named.UnclosedMarker,
+          Source = named.Source,
+          Children = named.Children,
+        };
+      }
+
       var live = changer.Live;
       if (live != null)
       {
@@ -1309,6 +1346,8 @@ namespace Harlowe.Runtime
         UnclosedMarker = written.UnclosedMarker,
         Source = written.Source,
         Children = children,
+        ViewOf = written.ViewOf ?? written,
+        ViewCollapses = changer.Collapses && !later,
       };
     }
 
@@ -1377,6 +1416,7 @@ namespace Harlowe.Runtime
       bool insideCollapse = CollapsesWhenRendered(changer);
       var body = new HookNode { Children = ViewChildren(changer, hook.Children, hook.Source, later: true) };
       builder.BeginHook(hook.Name, hook.Anchor, HiddenContentFor(hook, null, changer.Collapses));
+      if (hook.Name != null) ((Rendering.RenderHookNode)builder.CurrentContainer).Original = OriginalFor(hook, changer.Collapses);
       changer.Apply(_output, target => RenderHookInto(body, target, insideCollapse), _context);
       builder.EndHook();
     }
@@ -1391,7 +1431,11 @@ namespace Harlowe.Runtime
     {
       if (!(hook is HookNode named) || named.Name == null) return;
       if (!(_output is Rendering.RenderTreeBuilder builder)) return;
-      builder.BeginHook(named.Name, named.Anchor, HiddenContentFor(named, shownThrough, collapses));
+      var hidden = HiddenContentFor(named, shownThrough, collapses);
+      builder.BeginHook(named.Name, named.Anchor, hidden);
+      // A rerun renders it as its reveal does: 3.3.9 shows a hook a (link:) hid
+      // as the link again when it's rerun.
+      ((Rendering.RenderHookNode)builder.CurrentContainer).Original = shownThrough != null ? hidden : OriginalFor(named, collapses);
       builder.EndHook();
     }
 
@@ -1490,6 +1534,45 @@ namespace Harlowe.Runtime
       return new Rendering.HiddenHookContent
       {
         Cost = ContentCost(hook.Children),
+        Render = (target, insideCollapse) => RenderView(target, insideCollapse, false, false),
+        RenderView = RenderView,
+      };
+    }
+
+    /// <summary>
+    /// What <c>(rerun:)</c> renders into a named hook: <paramref name="written"/>'s
+    /// contents, in the temp scope chain here, before the hook's own scope is
+    /// pushed, as reference keeps the scope the hook is written in. The scopes
+    /// are live, so a later <c>(set:)</c> of a temp variable shows, as measured. A
+    /// hook that <paramref name="collapses"/> collapses when it reruns while the
+    /// passage renders, as 3.3.9 shows <c>(collapse:)|a&gt;[ $x   y ]</c> rerun as
+    /// <c>2 y</c>.
+    /// </summary>
+    private Rendering.HiddenHookContent OriginalFor(HookNode written, bool collapses)
+    {
+      var scopes = _context.Store.CaptureScopeChain();
+      var registry = _registry;
+      var context = _context;
+      var children = written.Children ?? new List<IBodyNode>();
+      // A (verbatim:) or (collapse:) on the (rerun:) asks for the same views a
+      // reveal gives, as reference passes the command's descriptor to both.
+      void RenderView(IRenderOutput target, bool insideCollapse, bool verbatim, bool collapse)
+      {
+        var renderer = new BodyRenderer(target, registry, context) { _collapseDepth = insideCollapse ? 1 : 0 };
+        var view = children;
+        if (verbatim)
+        {
+          string text = written.Source ?? new Twee.MarkupPrinter().Print(new PassageBody { Children = children });
+          view = text.Length == 0 ? new List<IBodyNode>() : new List<IBodyNode> { new TextNode { Content = text } };
+        }
+        if ((collapse || collapses) && !context.CollapseEachRender)
+          view = new List<IBodyNode> { new CollapsedNode { Children = view } };
+        using (context.Store.EnterScopeChain(scopes))
+          renderer.RenderHookInto(new HookNode { Children = view }, target, insideCollapse);
+      }
+      return new Rendering.HiddenHookContent
+      {
+        CostOf = () => ContentCost(children),
         Render = (target, insideCollapse) => RenderView(target, insideCollapse, false, false),
         RenderView = RenderView,
       };
