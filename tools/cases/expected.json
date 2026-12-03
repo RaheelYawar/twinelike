@@ -70,5 +70,9 @@
   "specs:4.0.0": {
     "matched": 5115,
     "compared": 7001
+  },
+  "walks:early-in-the-morning": {
+    "matched": 370,
+    "compared": 370
   }
 }

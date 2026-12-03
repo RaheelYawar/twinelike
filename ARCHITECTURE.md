@@ -134,15 +134,18 @@ The session runs on a `Moment[]` timeline — completed turns behind, the live t
 
 ### Host-facing state
 
-Two additive extensions let a host read state and keep its own per-turn data. Both are invisible to story code and change nothing about Harlowe semantics.
+These additive extensions let a host drive time, read state and keep its own per-turn data. None of them changes Harlowe semantics.
 
 - **Time.** The story's clock moves only when the host calls `StorySession.Tick(elapsedMilliseconds, inputHeld)`, once a frame from a game loop, with `inputHeld` true while the player holds any key, mouse button or touch. `time` reads the clock, so it's 0 while a passage first renders, and each call is one frame for the passage's `(live:)` hooks, which render once their delay has passed, and its `(after:)` hooks, which render once `time` passes theirs. A held input speeds an `(after:)` up when it asks for that. `Tick` returns the page when one rendered and null otherwise, and `HasLiveHooks` says whether there's anything to tick for. What a live render changes isn't part of a save, as with a click. Inside `{…}`, a live render or a click's reveal collapses its own whitespace as it finishes and leaves the rest of the page as it was, as reference does, so it can leave a double or trailing space a browser would show as one.
 - **Variable reads.** `TryGetVariable(name, out value)` (with or without the `$`) and `GetVariableNames()` read the story (`$`) namespace. Values are deep copies and reads have no side effects (no `it` update, no delta, no RNG draw). There is deliberately no host write: a write from outside the story wouldn't be recorded as part of a turn, so undo and saves couldn't reproduce it. The reads see the live store — the state on screen after `Render`/`Goto`/`DispatchEvent`, and a restored turn's *start* between `Undo`/`Redo`/`LoadGame` and the next `Render`.
+- **Undo availability.** `CanUndo` and `CanRedo` are true exactly when `Undo()` and `Redo()` would succeed, and reading them changes nothing, so a host can enable its back and forward buttons.
 - **Turn data.** `TurnData` is an opaque string on the present turn's `Moment`, for whatever the host wants to remember about that turn; the runtime never reads it. Because it lives on the moment, the timeline carries it for free — undo/redo move it, a `Goto` after an undo discards the abandoned branch's data with the branch, and save/load round-trip it. `GetTimeline()` returns a detached list of every turn (resting passage + data), oldest first, excluding the redo future. Blobs are stamped with the lowest version that can represent them, so a session that uses none of turn data, a deleting `(move:)` or a typed variable writes byte-identical version-1 blobs that older builds still load.
 
 ## Editing the story object model
 
 `HarloweStory` exposes mutation: `AddPassage`, `RemovePassage`, `RenamePassage` (re-keys the lookup; direct `passage.Name = "..."` mutation is a silent footgun), public setters for metadata. Assigning a passage's `Body`/`RawBody` re-parses it, so the runtime and the diagnostics below see the edit, and `TweeWriter` writes the new source as it is. `RenamePassage` edits the source of the passages linking in the same way. `HarlowePassage.IsDirty` is the flag for an edit made to the `Ast` instead: the library never sets it, and a passage carrying it is re-canonicalized through `MarkupPrinter` on write. Cross-tool diffs through Twee stay scoped to actually-edited passages.
+
+A story's JavaScript and stylesheet live apart from its passages, in `StoryJavaScript` and `StoryStylesheet` (`CodePassage.cs`). From HTML they're the `<script>` and `<style>` children of `<tw-storydata>`, by `type`, `id` or `role`. From Twee they're the passages tagged `script` or `stylesheet`, which the Twee 3 spec maps to those elements; they never become playable passages, as in Tweego and Extwee. `TweeWriter` writes Twee code passages back unchanged, and names code from HTML or a setter as Tweego does. Setting either property replaces that kind. The library never runs or applies either; a host can warn that they won't apply.
 
 ### Load-time diagnostics
 
@@ -151,6 +154,8 @@ Three report APIs exist for the same reason: the engine is deliberately tolerant
 - **`GetParseErrors()`** — every passage that didn't parse. `ParseError.IsWholePassage` distinguishes a dead passage (the loader substituted an error stub; nothing else in it will render) from one the body parser *recovered* inside (one bad construct, the rest still works). Errors nested in hooks are found.
 - **`GetBrokenLinks()`** — every navigation reference pointing at a passage that doesn't exist: the `[[…]]` syntax *and* a literal passage name given to `(goto:)`, `(display:)`, `(link-goto:)`, or the `(click-goto:)` family, including calls nested in hooks and expressions. Also the answer to what `RemovePassage` leaves behind — deleting a passage silently orphans every reference into it. Computed targets (`(goto: $next)`) are undecidable statically and skipped.
 - **`GetCompatibilityNotices()`** — how the story's declared `format-version` was interpreted. Empty when it names a Harlowe major this library implements; otherwise one notice saying which profile is running and why (no version declared, a major too new to recognise, an unparseable version, a pre-3.x version clamped to Harlowe 3, or a host override setting the declaration aside). `Info` for defensible defaults, `Warning` when the declared version couldn't be honoured as written.
+
+Before loading HTML, `HarloweStory.CountStoriesInHtml(html)` says how many `<tw-storydata>` elements the parsed document holds: 0 for a page that isn't a story, and more than 1 for an archive, whose first story the constructor reads.
 
 The first two walk the AST through internal visitors in `BodyVisitors.cs` (`ReferenceCollector`, `ParseErrorCollector`), which is why `LinkNode`, `MacroNode`, and `ParseErrorNode` carry source positions — the diagnostic has to be able to point at something. The third reads story metadata only.
 
@@ -192,6 +197,8 @@ Twee  → TweeReader      → :: header bodies      ─┘                      
 ```
 
 Layer 1 has two front-ends; Layer 2 is shared. HtmlAgilityPack extracts `<tw-storydata>`/`<tw-passagedata>` and decodes entities with `HtmlEntity.DeEntitize`, so `->`/`<-`/quotes reach the tokenizer unencoded. `TweeReader` splits on `:: Name [tags] {position}` headers at column 0, reads `:: StoryTitle`/`:: StoryData` (a hand-rolled `JsonReader`, applied before any body is lexed because its `format-version` picks the profile), and synthesizes sequential pids. Both populate `HarlowePassage.RawBody`, so `TweeWriter` emits clean passages verbatim and re-canonicalizes only `IsDirty` ones through `MarkupPrinter`. `HarlowePassage.Body`/`Branches` are derived from the AST by visitors.
+
+Neither front-end hands a story's JavaScript or stylesheet to Layer 2. The HTML loader takes the `<script>` and `<style>` children of `<tw-storydata>` raw, without `DeEntitize`, as a browser treats them, and `TweeReader` routes blocks tagged `script` or `stylesheet` to the same place. Both become `StoryJavaScript` and `StoryStylesheet`, never passages.
 
 ## Tokenizer
 
@@ -521,7 +528,7 @@ The visitor pattern's compile-time exhaustiveness is the safety net — adding a
 
 All source is under `HarloweParser/`.
 
-- `HarloweStory.cs` — the story: metadata, passage index, loading, the editing API (`AddPassage`, `RemovePassage`, `RenamePassage` with inbound-link rewrite) and the three load-time diagnostics. `HarlowePassage.cs` (Pid, Name, Body/RawBody, Tags, Branches, Ast, Position, IsDirty) and `Branch.cs` (Text, Name) are the data models.
+- `HarloweStory.cs` — the story: metadata, passage index, the story's JavaScript and stylesheet (with `CodePassage.cs`), loading, the editing API (`AddPassage`, `RemovePassage`, `RenamePassage` with inbound-link rewrite) and the three load-time diagnostics. `HarlowePassage.cs` (Pid, Name, Body/RawBody, Tags, Branches, Ast, Position, IsDirty) and `Branch.cs` (Text, Name) are the data models.
 - `BrokenLink.cs`, `ParseError.cs`, `CompatibilityNotice.cs` — the diagnostics' entries, each with a printable `Message`. `BodyVisitors.cs` holds the visitors that collect them.
 - `HarloweProfile.cs` — the compatibility profile. `HarloweParseException.cs` — the loader's one exception. `Ordinals.cs` — `1st`, `2ndlast`, `last`, shared by the evaluator and the `?hook's 1st` fold.
 - `Tokens/` — `HarloweTokenizer`, `Token`, `TokenType`, `MarkupFronts`.

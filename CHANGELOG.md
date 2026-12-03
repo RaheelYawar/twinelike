@@ -15,6 +15,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **String macros.** `(joined:)`, `(plural:)`, `(split:)` (also `(splitted:)`), `(trimmed:)` and `(str-replaced:)` (also `(string-replaced:)` and `(replaced:)`), with string patterns, which match exactly. Datatype and `(p:)` patterns are an in-prose error for now.
 - **`(source:)`, `(verbatim:)`, `(verbatim-print:)`, `(verbatim-source:)` and `(collapse:)`**, with the `v6m` aliases. `(source:)` writes a value's Harlowe source as 3.3.9 does, with no spaces, strings escaped as JSON, changers and commands under their main names, lambdas as written and colours by name where one fits. `(verbatim:)` shows a hook's source, or what a command would print, without rendering it as markup. `(collapse:)` is `{…}` as a changer. Given to `(enchant:)` or `(change:)`, it doesn't collapse the target yet.
 - **`(hook:)`, `(link-show:)` and `(rerun:)`.** `(hook:)` names a hook from a computed string. `(link-show:)` is a link that reveals hidden hooks as `(show:)` does, and a changer attached to it styles both the link and what it reveals. `(rerun:)` renders visible hooks again from their source as written, undoing what a `(replace:)` did, in the temp variables where they were written. `(rerun: ?passage)`, which 3.3.9 throws on, is an in-prose error.
+- **The story's JavaScript and stylesheet**, as `HarloweStory.StoryJavaScript` and `StoryStylesheet`, with `HasStoryJavaScript` and `HasStoryStylesheet`. They're read from Twine HTML and from Twee's `script` and `stylesheet` passages, never run or applied, and written back to Twee. **For hosts:** warn that a story's code won't apply.
+- **`HarloweStory.CountStoriesInHtml`**, how many stories an HTML file holds: 0 for a page that isn't a Twine story, more than 1 for an archive. **For hosts:** tell those apart from a broken story without parsing HTML.
+- **`StorySession.CanUndo` and `CanRedo`**, true exactly when `Undo()` and `Redo()` would succeed. **For hosts:** enable back and forward buttons without changing state.
 
 ### Changed
 
@@ -23,6 +26,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- **A Twee passage tagged `script` or `stylesheet` is the story's code, not a passage**, as the Twee 3 spec, Tweego and Extwee have it. It was playable, counted by `(passages:)`, and checked for broken links and markup errors.
+- **Writing a story loaded from Twine HTML to Twee keeps its JavaScript and stylesheet**, as `Story JavaScript` and `Story Stylesheet` passages. They were lost.
 - **A hook `(show:)` reveals that revises itself cuts off the rest of its content**, as in 3.3.9: `|a)[(replace: ?a)[A](append: ?a)[Z]x](show: ?a)` shows `A`, not `AZ`.
 - **Printed markup inside `{…}` collapses as in 3.3.9.** A revision written there collapses where it lands, so `|t>[old]{(print: "(replace: ?t)[a   b]")}` shows `a b`, and a hook printed there that renders after a click keeps its whitespace, as printed output does.
 - **A lambda that runs itself through a macro stops with an in-prose error**, as a recursive custom macro does, instead of overflowing the stack and crashing the host: `(set: $f to _x via (altered: $f, _x))(altered: $f, 1)`.

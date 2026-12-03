@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
@@ -117,6 +118,9 @@ namespace Harlowe.Twee
       var tokenizer = new HarloweTokenizer(story.Profile);
       var bodyParser = new HarloweBodyParser();
       int nextPid = 1;
+      // Code and playable passages share one namespace, as every passage did
+      // before code was kept apart, so a name used twice still throws.
+      var names = new HashSet<string>(StringComparer.Ordinal);
 
       foreach (var block in blocks)
       {
@@ -126,6 +130,27 @@ namespace Harlowe.Twee
           continue;
         }
         if (block.Name == "StoryData") continue;   // applied in the pre-pass above
+
+        if (!names.Add(block.Name))
+          throw new HarloweParseException($"duplicate passage name '{block.Name}'", -1, -1, block.Name);
+
+        // The Twee 3 spec's special tags: "script" maps to the story's
+        // JavaScript and "stylesheet" to its stylesheet. Neither is a playable
+        // passage, in Tweego, Extwee or Harlowe. A block tagged both counts as
+        // a script, as in Tweego. Checked after StoryTitle and StoryData, so
+        // those keep their meaning whatever their tags.
+        bool isScript = block.Tags.Contains("script");
+        if (isScript || block.Tags.Contains("stylesheet"))
+        {
+          story.AddCodePassage(new HarlowePassage
+          {
+            Name = block.Name,
+            Tags = block.Tags,
+            Position = block.Position,
+            RawBody = block.Body,
+          }, isScript, true);
+          continue;
+        }
 
         PassageBody ast;
         try
@@ -159,16 +184,9 @@ namespace Harlowe.Twee
           // matching the HTML loader and AddPassage.
           RawBody = block.Body,
         };
-        try { story.AddPassage(passage); }
-        catch (System.ArgumentException ex)
-        {
-          // AddPassage refuses a duplicate name with an ArgumentException (the
-          // pids here are sequential, so it's the only refusal possible). Convert
-          // to the loader's canonical bad-input exception so consumers can
-          // catch a single type for "this Twee file is broken."
-          throw new HarloweParseException(
-            $"duplicate passage name '{passage.Name}'", -1, -1, passage.Name, ex);
-        }
+        // Can't throw: the name check above refuses a duplicate before it gets
+        // here, and the pids are sequential on a fresh story.
+        story.AddPassage(passage);
         nextPid++;
       }
 

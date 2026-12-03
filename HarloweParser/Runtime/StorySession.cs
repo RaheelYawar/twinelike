@@ -427,6 +427,20 @@ namespace Harlowe.Runtime
     /// <summary>Alias for <see cref="Redo"/> (reference Harlowe's <c>fastForward</c>).</summary>
     public bool FastForward() => Redo();
 
+    /// <summary>
+    /// Whether <see cref="Undo"/> would go back a turn: true exactly when it
+    /// would return true. Reading it changes nothing, so a host can enable or
+    /// disable a back button with it.
+    /// </summary>
+    public bool CanUndo => _past.Count > 0;
+
+    /// <summary>
+    /// Whether <see cref="Redo"/> would go forward a turn: true exactly when it
+    /// would return true, which is only after an <see cref="Undo"/> with no
+    /// <see cref="Goto"/> since. Reading it changes nothing.
+    /// </summary>
+    public bool CanRedo => _future.Count > 0;
+
     // ----- Host-facing state: turn data and variable reads -----
     //
     // Additive host extensions, deliberately invisible to story code: no macro or

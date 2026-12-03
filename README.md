@@ -47,7 +47,13 @@ if (ticked != null) Redraw(ticked);
 if (session.Undo()) {
   session.Render();
 }
+
+// Enable back and forward buttons. Reading these changes nothing.
+backButton.Enabled = session.CanUndo;
+forwardButton.Enabled = session.CanRedo;
 ```
+
+A story's JavaScript and stylesheet are kept, not run or applied: `story.StoryJavaScript` and `story.StoryStylesheet` hold them, and `HasStoryJavaScript` and `HasStoryStylesheet` say whether there's any, so a host can warn. `HarloweStory.CountStoriesInHtml(html)` says how many stories an HTML file holds: 0 for a page that isn't a Twine story, and more than 1 for an archive, of which the first loads.
 
 `RenderResult` carries the rendered content as both a flat `.Text` string and a list of typed `.Entries` (Text, Link, PushStyle, BeginInteractive, …). Walk the entries in your engine's renderer, or call `result.ReplayTo(output)` to stream them through an adapter implementing the `IRenderOutput` interface below.
 
@@ -233,6 +239,7 @@ A story keeps the semantics of the Harlowe major it declares. `format-version` s
 |---|---|
 | Twine 2 HTML import | ✓ |
 | Twee 3 read & write | ✓ |
+| Story JavaScript and stylesheet kept, not run: from Twine HTML and from Twee's `script` and `stylesheet` passages, written back to Twee (`StoryJavaScript`, `StoryStylesheet`) | ✓ |
 | Programmatic editing (`AddPassage`/`RemovePassage`/`RenamePassage` with inbound-link rewrite) | ✓ |
 | Broken-link report (`GetBrokenLinks()` — `[[…]]` *and* `(goto:)`/`(display:)`/… targets, with line + column) | ✓ |
 | Parse-error report (`GetParseErrors()` — every passage that didn't parse, with line + column) | ✓ |
@@ -324,7 +331,7 @@ None at runtime. The shipped `twinelike.dll` is a single self-contained assembly
 
 ## Errors are inline, not exceptional
 
-The runtime never throws on the render hot path. A bad expression renders an inline error message at the spot it happened (delivered through `IRenderOutput.Error`) and the rest of the passage keeps rendering — mirroring Harlowe's authoring model, where one broken macro doesn't take down the whole story. Engine integrations don't need `try`/`catch` around every render call.
+The runtime never throws on the render hot path, and a story's JavaScript and stylesheet never run, so they can't throw either. A bad expression renders an inline error message at the spot it happened (delivered through `IRenderOutput.Error`) and the rest of the passage keeps rendering — mirroring Harlowe's authoring model, where one broken macro doesn't take down the whole story. Engine integrations don't need `try`/`catch` around every render call.
 
 Loading is the one place that throws, and only when the file as a whole is unusable: `new HarloweStory(html)` throws `HarloweParseException` when there's no `<tw-storydata>` element or a passage has no `name` or `pid`, both loaders throw it when two passages share a name (or, in HTML, a pid), and `TweeReader` throws it when `:: StoryData` isn't a JSON object. A passage whose markup doesn't parse never throws.
 

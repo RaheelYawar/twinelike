@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Text;
 
 namespace Harlowe.Twee
@@ -38,9 +40,23 @@ namespace Harlowe.Twee
     /// <summary>
     /// Serialize <paramref name="story"/> as Twee 3 source. Emits in this
     /// order: <c>:: StoryTitle</c> (when set), <c>:: StoryData</c> (when
-    /// metadata is non-empty), then each passage in load order. Blocks are
-    /// separated by a blank line. The output ends with a single trailing
-    /// newline.
+    /// metadata is non-empty), the story's JavaScript and stylesheet passages,
+    /// then each passage in load order. Blocks are separated by a blank line.
+    /// The output ends with a single trailing newline.
+    ///
+    /// <para>Code read from Twee goes back out as it came: the same names,
+    /// tags, positions and text. Code taken from HTML or set through
+    /// <see cref="HarloweStory.StoryJavaScript"/> or
+    /// <see cref="HarloweStory.StoryStylesheet"/> is written as Tweego names
+    /// it, <c>Story Stylesheet</c> tagged <c>stylesheet</c> and
+    /// <c>Story JavaScript</c> tagged <c>script</c>, with <c> 2</c>, <c> 3</c>
+    /// and so on added when a passage already has that name.</para>
+    ///
+    /// <para>Code bodies get the same <c>\::</c> escape as passages. The Twee
+    /// 3 spec has no escape for a content line starting with <c>::</c>, which
+    /// CSS can need (<c>::selection</c>), so the escape round-trips through
+    /// <see cref="TweeReader"/> but Tweego and Extwee would keep its
+    /// backslash.</para>
     /// </summary>
     public string Write(HarloweStory story)
     {
@@ -53,6 +69,8 @@ namespace Harlowe.Twee
 
       string storyDataBlock = BuildStoryDataBlock(story);
       if (storyDataBlock != null) blocks.Add(storyDataBlock);
+
+      AddCodeBlocks(story, blocks);
 
       foreach (var passage in story.Passages)
       {
@@ -75,6 +93,37 @@ namespace Harlowe.Twee
       }
       if (blocks.Count > 0) sb.Append('\n');
       return sb.ToString();
+    }
+
+    // The story's code passages, after StoryData. A name the writer makes up
+    // skips any a passage or a preserved code block already has, so the output
+    // reads back without a duplicate name.
+    private static void AddCodeBlocks(HarloweStory story, List<string> blocks)
+    {
+      var code = story.CodePassages;
+      if (code.Count == 0) return;
+
+      var taken = new HashSet<string>(StringComparer.Ordinal);
+      foreach (var passage in story.Passages) taken.Add(passage.Name);
+      for (int i = 0; i < code.Count; i++)
+      {
+        if (code[i].FromTwee) taken.Add(code[i].Passage.Name);
+      }
+
+      for (int i = 0; i < code.Count; i++)
+      {
+        HarlowePassage passage = code[i].Passage;
+        if (code[i].FromTwee)
+        {
+          blocks.Add(BuildPassageBlock(passage));
+          continue;
+        }
+        if (string.IsNullOrWhiteSpace(passage.RawBody)) continue;
+        string name = passage.Name;
+        for (int n = 2; taken.Contains(name); n++) name = passage.Name + " " + n.ToString(CultureInfo.InvariantCulture);
+        taken.Add(name);
+        blocks.Add(BuildPassageBlock(new HarlowePassage { Name = name, Tags = passage.Tags, RawBody = passage.RawBody }));
+      }
     }
 
     private static string BuildStoryTitleBlock(string title)

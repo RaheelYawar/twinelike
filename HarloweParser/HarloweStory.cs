@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Text;
 using System.Text.RegularExpressions;
 using Harlowe.Parsing;
 using Harlowe.Tokens;
@@ -87,6 +88,147 @@ namespace Harlowe
 
     public int PassageCount => _passages.Count;
 
+    // The story's JavaScript and stylesheet, kept out of the playable passages.
+    private readonly List<CodePassage> _code = new List<CodePassage>();
+
+    /// <summary>
+    /// The story's JavaScript: Twine's Story JavaScript, or the Twee passages
+    /// tagged <c>script</c>, joined with <c>\n</c>. Parts that are only
+    /// whitespace are left out, so it's empty when the story has none. This
+    /// library never runs it; a host can warn that it won't apply.
+    ///
+    /// <para>Setting it replaces the story's JavaScript with the value, which
+    /// <see cref="Twee.TweeWriter"/> writes as a passage named
+    /// <c>Story JavaScript</c> tagged <c>script</c>. Null, empty or whitespace
+    /// clears it.</para>
+    /// </summary>
+    public string StoryJavaScript
+    {
+      get { return CodeText(true); }
+      set { SetCode(true, value); }
+    }
+
+    /// <summary>
+    /// The story's stylesheet: Twine's Story Stylesheet, or the Twee passages
+    /// tagged <c>stylesheet</c>, joined with <c>\n</c>. Parts that are only
+    /// whitespace are left out, so it's empty when the story has none. This
+    /// library never applies it; a host can warn that it won't.
+    ///
+    /// <para>Setting it replaces the story's stylesheet with the value, which
+    /// <see cref="Twee.TweeWriter"/> writes as a passage named
+    /// <c>Story Stylesheet</c> tagged <c>stylesheet</c>. Null, empty or
+    /// whitespace clears it.</para>
+    /// </summary>
+    public string StoryStylesheet
+    {
+      get { return CodeText(false); }
+      set { SetCode(false, value); }
+    }
+
+    /// <summary>Whether <see cref="StoryJavaScript"/> has any code.</summary>
+    public bool HasStoryJavaScript => CodeText(true).Length > 0;
+
+    /// <summary>Whether <see cref="StoryStylesheet"/> has any code.</summary>
+    public bool HasStoryStylesheet => CodeText(false).Length > 0;
+
+    /// <summary>The story's code passages, in order, for <see cref="Twee.TweeWriter"/>.</summary>
+    internal IReadOnlyList<CodePassage> CodePassages => _code;
+
+    /// <summary>Adds a code passage a loader read. It never joins the playable passages.</summary>
+    internal void AddCodePassage(HarlowePassage passage, bool isScript, bool fromTwee)
+    {
+      _code.Add(new CodePassage { IsScript = isScript, FromTwee = fromTwee, Passage = passage });
+    }
+
+    private string CodeText(bool script)
+    {
+      var sb = new StringBuilder();
+      for (int i = 0; i < _code.Count; i++)
+      {
+        if (_code[i].IsScript != script) continue;
+        string text = _code[i].Passage.RawBody;
+        if (string.IsNullOrWhiteSpace(text)) continue;
+        if (sb.Length > 0) sb.Append('\n');
+        sb.Append(text);
+      }
+      return sb.ToString();
+    }
+
+    private void SetCode(bool script, string value)
+    {
+      for (int i = _code.Count - 1; i >= 0; i--)
+      {
+        if (_code[i].IsScript == script) _code.RemoveAt(i);
+      }
+      if (string.IsNullOrWhiteSpace(value)) return;
+      AddCodePassage(MakeCodePassage(script, value), script, false);
+    }
+
+    private static HarlowePassage MakeCodePassage(bool script, string text)
+    {
+      return new HarlowePassage
+      {
+        Name = script ? "Story JavaScript" : "Story Stylesheet",
+        Tags = new List<string> { script ? "script" : "stylesheet" },
+        RawBody = text,
+      };
+    }
+
+    /// <summary>
+    /// How many stories a Twine HTML document holds: the number of
+    /// <c>&lt;tw-storydata&gt;</c> elements once it's parsed, so a comment or
+    /// a script that only mentions one doesn't count. 0 means the document
+    /// isn't a Twine story; more than 1 is an archive, of which the
+    /// constructor reads the first. Lets a host tell those apart from a broken
+    /// story without parsing HTML itself.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="html"/> is null.</exception>
+    public static int CountStoriesInHtml(string html)
+    {
+      if (html == null) throw new ArgumentNullException(nameof(html));
+      if (html.Length == 0) return 0;
+      var doc = new HtmlDocument();
+      doc.LoadHtml(html);
+      var stories = doc.DocumentNode.SelectNodes("//tw-storydata");
+      return stories == null ? 0 : stories.Count;
+    }
+
+    // The Story JavaScript and Story Stylesheet are direct children of
+    // <tw-storydata>. The HTML output spec names them by type, and historically
+    // by id and role, which Twine still writes, so any of the three identifies
+    // one. Their content is taken raw, as a browser treats script and style
+    // text, and elements that are only whitespace are left out, as Tweego
+    // leaves them out: Twine writes both in every export, usually with a lone
+    // newline inside.
+    private void ReadStoryCode(HapHtmlNode storyNode)
+    {
+      var css = new StringBuilder();
+      var js = new StringBuilder();
+      foreach (HapHtmlNode child in storyNode.ChildNodes)
+      {
+        if (child.NodeType != HtmlNodeType.Element) continue;
+        bool isStyle = string.Equals(child.Name, "style", StringComparison.OrdinalIgnoreCase)
+          && IsCodeElement(child, "text/twine-css", "twine-user-stylesheet", "stylesheet");
+        bool isScript = string.Equals(child.Name, "script", StringComparison.OrdinalIgnoreCase)
+          && IsCodeElement(child, "text/twine-javascript", "twine-user-script", "script");
+        if (!isStyle && !isScript) continue;
+        string text = child.InnerHtml;
+        if (string.IsNullOrWhiteSpace(text)) continue;
+        StringBuilder into = isScript ? js : css;
+        if (into.Length > 0) into.Append('\n');
+        into.Append(text);
+      }
+      if (css.Length > 0) AddCodePassage(MakeCodePassage(false, css.ToString()), false, false);
+      if (js.Length > 0) AddCodePassage(MakeCodePassage(true, js.ToString()), true, false);
+    }
+
+    private static bool IsCodeElement(HapHtmlNode node, string type, string id, string role)
+    {
+      if (string.Equals(node.GetAttributeValue("type", string.Empty).Trim(), type, StringComparison.OrdinalIgnoreCase)) return true;
+      if (node.GetAttributeValue("id", string.Empty) == id) return true;
+      return string.Equals(node.GetAttributeValue("role", string.Empty).Trim(), role, StringComparison.OrdinalIgnoreCase);
+    }
+
     /// <summary>
     /// Parses a full Harlowe-format Twine HTML export. Extracts story metadata
     /// from <c>&lt;tw-storydata&gt;</c> and one <see cref="HarlowePassage"/>
@@ -136,6 +278,7 @@ namespace Harlowe
       }
 
       ParseStoryData(ref storyNode);
+      ReadStoryCode(storyNode);
       // Relative XPath (".//") scopes the search to the selected story. A bare
       // "//tw-passagedata" is document-absolute and would pull in every story's
       // passages from a multi-story archive (Twine's "Archive" export), merging
@@ -187,6 +330,12 @@ namespace Harlowe
     /// already set; the source body (<see cref="HarlowePassage.Body"/> /
     /// <see cref="HarlowePassage.RawBody"/>, one and the same string) is left
     /// untouched so it round-trips intact.</para>
+    ///
+    /// <para>A passage tagged <c>script</c> or <c>stylesheet</c> added here
+    /// stays playable. Written to Twee and read back, it becomes part of the
+    /// story's JavaScript or stylesheet instead, as the Twee 3 spec's special
+    /// tags say; set <see cref="StoryJavaScript"/> or
+    /// <see cref="StoryStylesheet"/> to add code.</para>
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="passage"/> is null.</exception>
     /// <exception cref="ArgumentException">The passage has no name, or its

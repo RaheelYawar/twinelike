@@ -42,7 +42,7 @@
     {
       "id": "early-in-the-morning", "repo": "CristopherB14/createYourStory", "commit": "a952615872d4f0d91f33007de5f7b99d1a1d7305", "path": "earlyInTheMorning.html",
       "sha256": "e62716cee1c9ee98efbdca4863431480ee9a26c676b1aa3ecd0d80dee2f792a1", "licence": "MIT", "copyright": "Copyright (c) 2025 CristopherB14",
-      "default": true
+      "default": true, "walks": { "count": 10, "steps": 40, "seed": 2001 }
     },
     {
       "id": "ethics-in-science", "repo": "PyrrhicShadow/Pyrrhic-s-Twinery", "commit": "131fb674d68c4561985339123bc55333e59c819b", "path": "twine/EthicsInScience.html",
