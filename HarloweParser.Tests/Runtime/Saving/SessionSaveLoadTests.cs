@@ -122,11 +122,11 @@ namespace Harlowe.Tests.Runtime.Saving
     {
       var session = new StorySession(Story("p1"));
       session.SaveGame("slotA", "My Save");
-      session.SaveGame("slotB"); // filename defaults to the slot
+      session.SaveGame("slotB"); // no filename: empty, as in Harlowe
       var games = session.SavedGames();
       Assert.Equal(2, games.Count);
       Assert.Equal("My Save", games["slotA"]);
-      Assert.Equal("slotB", games["slotB"]);
+      Assert.Equal("", games["slotB"]);
     }
 
     [Fact]
@@ -211,7 +211,7 @@ namespace Harlowe.Tests.Runtime.Saving
       var session = new StorySession(Story("p1"), new RejectingStorage());
       session.Render();
       Assert.False(session.SaveGame("slot"));
-      Assert.Contains("rejected", session.LastSaveError);
+      Assert.Equal("the storage backend rejected the save", session.LastSaveError);
     }
 
     [Fact]
@@ -230,6 +230,241 @@ namespace Harlowe.Tests.Runtime.Saving
       var a = new StorySession(story, 42, new InMemorySaveStorage()).Render().Text;
       var b = new StorySession(story, 42, new InMemorySaveStorage()).Render().Text;
       Assert.Equal(a, b);
+    }
+
+    // --- Saves as strings ---
+
+    [Fact]
+    public void SaveGameToString_IsTheBlobSaveGameWrites()
+    {
+      var storage = new InMemorySaveStorage();
+      var session = new StorySession(Story("(set: $x to 1)", "(set: $x to it + 1)$x"), 7, storage);
+      session.Render();
+      session.Goto("P2");
+      Assert.True(session.SaveGame("slot"));
+      Assert.True(storage.TryRead(SaveKeys.ToStorageKey("TEST-IFID", "slot"), out var written));
+
+      Assert.Equal(written, session.SaveGameToString());
+      Assert.Null(session.LastSaveError);
+    }
+
+    [Fact]
+    public void LoadGameFromString_IntoAFreshSession_RestoresPassageVariablesRandomAndUndo()
+    {
+      var story = Story(
+        "(set: $x to 1)one",
+        "(set: $x to it + 1)(set: $r to (random: 1, 1000000))$x $r",
+        "(set: $x to 99)three");
+      var first = new StorySession(story, 11);
+      first.Render();
+      string atP2 = first.Goto("P2").Text;
+      string save = first.SaveGameToString();
+      first.Goto("P3");
+
+      var second = new StorySession(story, 12, (ISaveStorage)null);
+      Assert.True(second.LoadGameFromString(save));
+      Assert.Null(second.LastLoadError);
+      Assert.Equal("P2", second.CurrentPassage);
+      Assert.Equal(atP2, second.Render().Text);   // $x and the (random:) draw both reproduce
+      Assert.True(second.Undo());
+      Assert.Equal("P1", second.CurrentPassage);
+      Assert.Equal("one", second.Render().Text);
+    }
+
+    [Fact]
+    public void StringSaves_WorkWithSavingDisabled()
+    {
+      var session = new StorySession(Story("(set: $x to 3)", "$x"), (ISaveStorage)null);
+      session.Render();
+      session.Goto("P2");
+      string save = session.SaveGameToString();
+      Assert.NotNull(save);
+      Assert.False(session.SaveGame("slot"));       // the slot API stays disabled
+
+      var other = new StorySession(Story("(set: $x to 3)", "$x"), (ISaveStorage)null);
+      Assert.True(other.LoadGameFromString(save));
+      Assert.Equal("3", other.Render().Text);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("not json")]
+    [InlineData("{\"version\":99,\"moments\":[\"P1\"]}")]
+    [InlineData("{\"version\":1,\"moments\":[\"Vanished\"]}")]
+    public void LoadGameFromString_BadSave_ReturnsFalse_LeavesStateUntouched(string save)
+    {
+      var session = new StorySession(Story("(set: $x to 1)", "(set: $x to 2)$x", "(print: $x)"));
+      session.Render();
+      session.Goto("P2");
+
+      Assert.False(session.LoadGameFromString(save));
+      Assert.False(string.IsNullOrEmpty(session.LastLoadError));
+      Assert.Equal("P2", session.CurrentPassage);
+      Assert.Equal("2", session.Goto("P3").Text);   // the store wasn't touched
+      Assert.True(session.Undo());
+      Assert.Equal("P2", session.CurrentPassage);   // nor the timeline
+    }
+
+    [Fact]
+    public void SaveGameToString_ClearsAnEarlierError()
+    {
+      var session = new StorySession(Story("p1"), new RejectingStorage());
+      session.Render();
+      Assert.False(session.SaveGame("slot"));
+      Assert.NotNull(session.LastSaveError);
+      Assert.NotNull(session.SaveGameToString());
+      Assert.Null(session.LastSaveError);
+    }
+
+    [Fact]
+    public void LoadGameFromString_Null_Throws()
+    {
+      var session = new StorySession(Story("p1"));
+      Assert.Throws<System.ArgumentNullException>(() => session.LoadGameFromString(null));
+    }
+
+    [Fact]
+    public void LoadGameFromString_ClearsAnEarlierError()
+    {
+      var session = new StorySession(Story("p1"));
+      session.Render();
+      string save = session.SaveGameToString();
+      Assert.False(session.LoadGameFromString("garbage"));
+      Assert.True(session.LoadGameFromString(save));
+      Assert.Null(session.LastLoadError);
+    }
+
+    [Fact]
+    public void LoadGameFromString_ArmsTheLoadGameLoopGuard()
+    {
+      // The save lands on P2, whose (load-game:) would send the reader to P3. Right
+      // after a load the guard must refuse it, as it does after LoadGame.
+      var plain = new StorySession(Story("p1", "p2"));
+      plain.Render();
+      plain.Goto("P2");
+      string atP2 = plain.SaveGameToString();
+
+      var session = new StorySession(Story("p1", "(load-game: \"s\")p2", "p3"));
+      session.Render();
+      session.Goto("P3");
+      Assert.True(session.SaveGame("s"));
+
+      Assert.True(session.LoadGameFromString(atP2));
+      var r = session.Render();
+      Assert.Equal("P2", session.CurrentPassage);
+      Assert.Contains("immediately after loading", ErrorText(r));
+    }
+
+    [Fact]
+    public void SaveGameToString_UnsaveableState_ReturnsNull_SetsError()
+    {
+      // Infinity has no Harlowe source, so a turn that stored it can't be saved.
+      var session = new StorySession(Story("(set: $x to (num: \"Infinity\"))", "p2"));
+      session.Render();
+      session.Goto("P2");
+      Assert.Null(session.SaveGameToString());
+      Assert.Equal("the story state holds a value that can't be saved", session.LastSaveError);
+    }
+
+    // --- A backend that says why it failed ---
+
+    /// <summary>A backend whose reads and writes fail with a reason, or find nothing.</summary>
+    private sealed class ReportingStorage : IReportingSaveStorage
+    {
+      public string ReadError;
+      public string WriteError;
+      public string LastError { get; private set; }
+
+      public bool TryWrite(string key, string blob, string filename)
+      {
+        LastError = WriteError;
+        return WriteError == null;
+      }
+
+      public bool TryRead(string key, out string blob)
+      {
+        LastError = ReadError;
+        blob = null;
+        return false;
+      }
+
+      public bool TryDelete(string key) { LastError = null; return false; }
+
+      public System.Collections.Generic.IEnumerable<SavedGameInfo> Enumerate()
+        => new SavedGameInfo[0];
+    }
+
+    [Fact]
+    public void ReportingBackend_ReadReason_ReachesLastLoadError()
+    {
+      var storage = new ReportingStorage { ReadError = "the header is damaged" };
+      var session = new StorySession(Story("p1"), storage);
+      Assert.False(session.LoadGame("A"));
+      Assert.Equal("the save in slot 'A' can't be read: the header is damaged", session.LastLoadError);
+    }
+
+    [Fact]
+    public void ReportingBackend_NoReason_IsAnEmptySlot()
+    {
+      var session = new StorySession(Story("p1"), new ReportingStorage());
+      Assert.False(session.LoadGame("A"));
+      Assert.Equal("there is no saved game in slot 'A'", session.LastLoadError);
+    }
+
+    [Fact]
+    public void ReportingBackend_ReadReason_ReachesLoadGameMacroError()
+    {
+      var storage = new ReportingStorage { ReadError = "the header is damaged" };
+      var session = new StorySession(Story("(load-game: \"A\")after"), storage);
+      var r = session.Render();
+      Assert.Contains("the save in slot 'A' can't be read: the header is damaged", ErrorText(r));
+      Assert.Equal("the save in slot 'A' can't be read: the header is damaged", session.LastLoadError);
+      Assert.Contains("after", r.Text);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    public void ReportingBackend_EmptyReason_IsNoReason(string reason)
+    {
+      var read = new StorySession(Story("p1"), new ReportingStorage { ReadError = reason });
+      Assert.False(read.LoadGame("A"));
+      Assert.Equal("there is no saved game in slot 'A'", read.LastLoadError);
+
+      // An empty write reason: the write fails with no reason to add.
+      var write = new StorySession(Story("p1"), new FailingReportingStorage { WriteError = reason });
+      write.Render();
+      Assert.False(write.SaveGame("A"));
+      Assert.Equal("the storage backend rejected the save", write.LastSaveError);
+    }
+
+    /// <summary>A reporting backend whose writes always fail, with <see cref="WriteError"/> as the reason.</summary>
+    private sealed class FailingReportingStorage : IReportingSaveStorage
+    {
+      public string WriteError;
+      public string LastError { get; private set; }
+      public bool TryWrite(string key, string blob, string filename) { LastError = WriteError; return false; }
+      public bool TryRead(string key, out string blob) { LastError = null; blob = null; return false; }
+      public bool TryDelete(string key) { LastError = null; return false; }
+      public System.Collections.Generic.IEnumerable<SavedGameInfo> Enumerate() => new SavedGameInfo[0];
+    }
+
+    [Fact]
+    public void ReportingBackend_WriteReason_ReachesLastSaveError()
+    {
+      var storage = new ReportingStorage { WriteError = "the disk is full" };
+      var session = new StorySession(Story("p1"), storage);
+      session.Render();
+      Assert.False(session.SaveGame("A"));
+      Assert.Equal("the storage backend rejected the save: the disk is full", session.LastSaveError);
+    }
+
+    private static string ErrorText(RenderResult r)
+    {
+      var sb = new StringBuilder();
+      foreach (var e in r.Entries)
+        if (e.Kind == BufferedRenderOutput.Kind.Error) sb.Append(e.Content).Append('\n');
+      return sb.ToString();
     }
   }
 }

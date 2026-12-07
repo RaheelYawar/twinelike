@@ -10,9 +10,9 @@ in `COMPATIBILITY.md`.
 
 - **High severity (0 active, 6 fixed)**: silent wrong result or breaks documented Harlowe idioms.
 - **Medium severity (0 active, 10 fixed, 1 reclassified)**: error-message divergence, missing feature an author would expect, or rare-case wrong result.
-- **Low severity (29 active, 4 fixed)**: documented as deliberate or marginal.
+- **Low severity (30 active, 4 fixed)**: documented as deliberate or marginal.
 
-**29 active, all low-severity** — #26 (deliberate: a printed array renders each
+**30 active, all low-severity** — #26 (deliberate: a printed array renders each
 item separately, so markup can't span items), #17 (load-guard vs intra-turn `(goto:)`), #18
 (stacked-interaction nesting order), #21 (deliberate: out-of-range array sets
 error rather than growing sparse holes), #23 (deliberate: a `via`-lambda's RNG
@@ -38,7 +38,7 @@ or formatting inside a list item keeps the rest of the item), #45 (an unpaired
 style changers that give the same styling compare equal), #47
 (`(text-style: "none")` after `(button:)` clears the button), #48 (`(collapse:)` given to
 `(enchant:)` or `(change:)` doesn't collapse the target), #49 (`(source:)` of a command a
-custom macro made is an error), #50 (under the 4.0 profile, colours print and convert as in 3.3.9), #51 (`(rerun: ?passage)` is an error).
+custom macro made is an error), #50 (under the 4.0 profile, colours print and convert as in 3.3.9), #51 (`(rerun: ?passage)` is an error), #52 (a save `(load-game:)` can't load is an error, not a dialog).
 
 Each section lists its entries in number order; #27 was never used. "Reclassified" means the
 finding was real but misattributed — #7 recorded a Harlowe 4.0 behaviour as a
@@ -898,6 +898,10 @@ Reference shows the custom macro call that made the command. Here the call isn't
 ### 51. `(rerun: ?passage)` is an error (found in the `(show:)` family slice, 2026-12-01)
 
 4.0 renders the whole passage again for it, without counting a visit or a turn. 3.3.9 throws a JavaScript error, so no story written for it uses it. Here it's an in-prose error when the command runs, so a stored `(rerun: ?passage)` is still fine.
+
+### 52. A save `(load-game:)` can't load is an error, not a dialog (found in the string-save slice, 2026-12-07)
+
+When a slot holds a save that can't be loaded, such as one that visited a passage the story no longer has, 3.3.9 interrupts with a dialog: "That data might have been saved from a different version of this story. Should I delete it?" The reader can delete it, and the story carries on without loading. Here the reason is an in-prose error and the save is kept, because there are no dialogs that pause a passage yet. A host can offer the deletion itself, from `LastLoadError` and `ISaveStorage.TryDelete`.
 
 ---
 

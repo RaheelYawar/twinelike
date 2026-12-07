@@ -55,6 +55,22 @@ namespace Harlowe.Tests.Runtime.Saving
     }
 
     [Fact]
+    public void SaveGameMacro_WithoutAFilename_SavesAnEmptyName()
+    {
+      // Measured on 3.3.9, and reference's (save-game:) says "The default filename
+      // is the empty string": the slot name isn't used.
+      var session = new StorySession(Story(
+        "(save-game: \"A\")(save-game: \"B\", \"x\")(save-game: \"B\")"
+        + "A=(print: (saved-games:)'s \"A\");B=(print: (saved-games:)'s \"B\");"));
+      var r = session.Render();
+      Assert.False(HasError(r));                 // Text leaves errors out, so check them
+      Assert.Equal("A=;B=;", r.Text);
+      var games = session.SavedGames();
+      Assert.Equal("", games["A"]);
+      Assert.Equal("", games["B"]);
+    }
+
+    [Fact]
     public void LoadGameMacro_RestoresStateAndNavigatesToLoadedPassage()
     {
       var session = new StorySession(Story(

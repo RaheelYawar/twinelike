@@ -19,16 +19,20 @@ namespace Harlowe.Runtime.Saving
   /// <para>The default backend is <see cref="InMemorySaveStorage"/> (session-lifetime,
   /// non-persistent). Passing <c>null</c> for the backend disables saving entirely —
   /// <c>(save-game:)</c> then returns <c>false</c>.</para>
+  ///
+  /// <para>The interface is frozen at these four members, because adding one breaks
+  /// every backend. A backend that can say why a call failed also implements
+  /// <see cref="IReportingSaveStorage"/>.</para>
   /// </summary>
   public interface ISaveStorage
   {
-    /// <summary>Store <paramref name="blob"/> and <paramref name="filename"/> under <paramref name="key"/>, overwriting any existing entry. Returns false if the backend refused (e.g. quota exceeded) — <c>(save-game:)</c> then returns false.</summary>
+    /// <summary>Store <paramref name="blob"/> and <paramref name="filename"/> under <paramref name="key"/>, overwriting any existing entry. The filename is the display name the story or host gave, empty when it gave none, as in Harlowe. Returns false if the backend refused (e.g. quota exceeded) — <c>(save-game:)</c> then returns false.</summary>
     bool TryWrite(string key, string blob, string filename);
 
-    /// <summary>Read the blob stored under <paramref name="key"/>. Returns false (and null <paramref name="blob"/>) if no save exists there.</summary>
+    /// <summary>Read the blob stored under <paramref name="key"/>. Returns false (and null <paramref name="blob"/>) if no save exists there or it can't be read; an <see cref="IReportingSaveStorage"/> says which.</summary>
     bool TryRead(string key, out string blob);
 
-    /// <summary>Delete the save under <paramref name="key"/>. Returns false if there was nothing to delete. (Backs a future <c>(delete-save:)</c>.)</summary>
+    /// <summary>Delete the save under <paramref name="key"/>. Returns false if there was nothing to delete. Harlowe has no macro that deletes a save, so only hosts call this.</summary>
     bool TryDelete(string key);
 
     /// <summary>Enumerate every stored save's key + filename — cheaply, without reading blobs. Order is unspecified.</summary>

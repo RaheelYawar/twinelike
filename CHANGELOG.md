@@ -18,6 +18,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **The story's JavaScript and stylesheet**, as `HarloweStory.StoryJavaScript` and `StoryStylesheet`, with `HasStoryJavaScript` and `HasStoryStylesheet`. They're read from Twine HTML and from Twee's `script` and `stylesheet` passages, never run or applied, and written back to Twee. **For hosts:** warn that a story's code won't apply.
 - **`HarloweStory.CountStoriesInHtml`**, how many stories an HTML file holds: 0 for a page that isn't a Twine story, more than 1 for an archive. **For hosts:** tell those apart from a broken story without parsing HTML.
 - **`StorySession.CanUndo` and `CanRedo`**, true exactly when `Undo()` and `Redo()` would succeed. **For hosts:** enable back and forward buttons without changing state.
+- **Saves as strings.** `StorySession.SaveGameToString()` returns the save `SaveGame` would write, and `LoadGameFromString(save)` loads one, atomically and with the `(load-game:)` loop guard armed. Neither needs a storage backend. **For hosts:** keep the story's IFID beside a string save and check it before loading, because the string doesn't say which story it belongs to.
+- **`IReportingSaveStorage`**, an optional addition to `ISaveStorage` whose `LastError` says why a read, write or delete failed. A slot it can't read is reported as "the save in slot '…' can't be read: …", in `LastLoadError` and in `(load-game:)`'s error, rather than as an empty slot, and a failed write's reason is added to `LastSaveError`. `ISaveStorage` itself is unchanged. **For hosts:** implement it in a backend that can tell a damaged save from a missing one.
 
 ### Changed
 
@@ -26,6 +28,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- **A save made without a name has an empty name**, as in Harlowe: after `(save-game: "A")`, `(saved-games:)'s "A"` is empty, as in real 3.3.9, not `A`. `StorySession.SaveGame(slot)` saves an empty name too. **For hosts:** a save menu that showed the name should show something else, such as the slot, when it's empty.
 - **A Twee passage tagged `script` or `stylesheet` is the story's code, not a passage**, as the Twee 3 spec, Tweego and Extwee have it. It was playable, counted by `(passages:)`, and checked for broken links and markup errors.
 - **Writing a story loaded from Twine HTML to Twee keeps its JavaScript and stylesheet**, as `Story JavaScript` and `Story Stylesheet` passages. They were lost.
 - **A hook `(show:)` reveals that revises itself cuts off the rest of its content**, as in 3.3.9: `|a)[(replace: ?a)[A](append: ?a)[Z]x](show: ?a)` shows `A`, not `AZ`.

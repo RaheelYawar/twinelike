@@ -1,0 +1,22 @@
+[
+  "(set: $ok to (save-game: \"A\"))ok=(print: $ok) name=[(print: (saved-games:)'s \"A\")]",
+  "(set: $ok to (save-game: \"B\", \"Chapter 2\"))ok=(print: $ok) name=[(print: (saved-games:)'s \"B\")]",
+  "(set: $ok to (save-game: \"C\", \"\"))ok=(print: $ok) name=[(print: (saved-games:)'s \"C\")]",
+  "(save-game: \"A\", \"x\")(save-game: \"A\")name=(print: (saved-games:)'s \"A\");",
+  "(save-game: \"A\", \"x\")(save-game: \"A\", \"y\")name=(print: (saved-games:)'s \"A\");",
+  "(save-game: \"B\")(save-game: \"A\")(print: (dm-names: (saved-games:)))",
+  "(save-game: \"A\", \"1\")(save-game: \"B\", \"2\")(print: (dm-values: (saved-games:)))",
+  "(print: (saved-games:) contains \"A\")",
+  "(save-game: \"A\")(print: (saved-games:) contains \"A\")",
+  "(save-game: \"A\")(print: (saved-games:) contains \"a\")",
+  "(save-game: \"\")(print: (saved-games:) contains \"\")",
+  "(save-game: \"Slot 1\", \"Chapter 1\")(print: (saved-games:)'s \"Slot 1\")",
+  "(if: (save-game: \"A\"))[saved](else:)[not saved]",
+  "(print: (save-game: \"A\"))",
+  "(save-game: 5)after",
+  "(save-game: \"A\", 5)after",
+  "(save-game:)after",
+  "(load-game: \"nope\")after",
+  "(load-game: 5)after",
+  "(load-game:)after"
+]

@@ -244,7 +244,7 @@ A story keeps the semantics of the Harlowe major it declares. `format-version` s
 | Broken-link report (`GetBrokenLinks()` — `[[…]]` *and* `(goto:)`/`(display:)`/… targets, with line + column) | ✓ |
 | Parse-error report (`GetParseErrors()` — every passage that didn't parse, with line + column) | ✓ |
 | Lazy reserialization — clean passages round-trip byte-for-byte | ✓ |
-| Save / load via pluggable `ISaveStorage` backend (IFID-namespaced slots) | ✓ |
+| Save / load via pluggable `ISaveStorage` backend (IFID-namespaced slots), or to a string the host keeps | ✓ |
 | Reproducible `(random:)`/`(either:)`/`(shuffled:)` across undo, redo, and save/load (seedable RNG) | ✓ |
 | Host per-turn data (`TurnData`) carried through undo, redo, and save/load; host variable reads (`TryGetVariable`) | ✓ |
 

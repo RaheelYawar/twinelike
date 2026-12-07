@@ -130,7 +130,7 @@ Two namespaces: **story-scoped** (`$foo`, persists across passages) and **tempor
 
 The session runs on a `Moment[]` timeline — completed turns behind, the live turn, undone turns ahead for `Redo()`. Each moment stores its turn's forward `$`-variable delta, its visit trail, and sparse RNG state; `visits`, `(history:)`, and `turns` are derived from the trails. `Undo`/`Redo` restore the store and RNG to the target turn's *start* and re-render it, so relative `(set:)`s aren't double-applied and `(random:)` reproduces. Memory grows linearly with turn count, fine for typical stories.
 
-`SaveGame(slot, filename)` / `LoadGame(slot)` / `SavedGames()` persist that timeline through an `ISaveStorage` backend you supply at session construction (in-memory default; `null` disables saving; slot keys are IFID-namespaced so one backend can serve multiple stories). Values serialise as re-evaluable Harlowe source; loading is atomic — a corrupt or version-newer blob returns `false` without touching live state. The author-facing `(save-game:)`/`(load-game:)`/`(saved-games:)` macros ride the same path. A save reproduces the present turn by rendering it again, so a `(set:)` that a click or a live hook ran on the current passage, with no navigation since, isn't part of it.
+`SaveGame(slot, filename)` / `LoadGame(slot)` / `SavedGames()` persist that timeline through an `ISaveStorage` backend you supply at session construction (in-memory default; `null` disables saving; slot keys are IFID-namespaced so one backend can serve multiple stories). `SaveGameToString()` / `LoadGameFromString(save)` do the same with a string, for a host that keeps saves itself, and need no backend. Values serialise as re-evaluable Harlowe source; loading is atomic — a corrupt or version-newer blob returns `false` without touching live state. The author-facing `(save-game:)`/`(load-game:)`/`(saved-games:)` macros ride the same path. A save reproduces the present turn by rendering it again, so a `(set:)` that a click or a live hook ran on the current passage, with no navigation since, isn't part of it.
 
 ### Host-facing state
 
@@ -311,6 +311,8 @@ classDiagram
     +Redo() bool
     +SaveGame(slot, filename) bool
     +LoadGame(slot) bool
+    +SaveGameToString() string
+    +LoadGameFromString(save) bool
     +SavedGames() dict
     -_past/_present/_future Moments
   }
@@ -480,7 +482,9 @@ Temp variables (`_foo`) live in a stack of dictionaries inside `HarloweVariableS
 
 Serialisation is **source-based**, as in reference's `varscope.ts`: `HarloweValue.ToSource()` emits Harlowe source that `SaveSerializer` lexes and evaluates again on load, and a `Changer` carries the `Source` stamped when it was made. `SerialiseTimeline` writes a version-wrapped JSON moment array (an empty turn compresses to a bare passage name). `DeserialiseTimeline` is atomic and validating: a vanished passage, a corrupt value or a newer version is an error and nothing half-installs. `SaveBlobVersion` stamps each blob with the lowest version that can represent it (`TurnData` 2, `DeletedVariables` 3, `TypeRestrictions` 4), pinned by a golden test that a session using none of them writes byte-identical version-1 blobs. Saves lex under `HarloweProfile.SaveFormat` and never follow the story's profile, because blob source is engine-written. What `(source:)` shows is a separate walk, `DisplaySource`, written as 3.3.9 writes it: it drops a named colour's alpha, for one, which a save can't. It shows a changer from the calls it was made from (`Changer.Calls`, canonical names with arguments as reference stores them), which are recorded even when a save source can't be. `PrintedText` is the markup `(print:)` makes of a value before rendering, which `(verbatim-print:)` shows.
 
-`(load-game:)` stages `MacroContext.PendingLoad`, and the session installs the loaded timeline after the render; loading again from a just-loaded passage is refused by the `_loadedGame` loop guard, which any new-turn navigation clears.
+`(load-game:)` stages `MacroContext.PendingLoad`, and the session installs the loaded timeline after the render; loading again from a just-loaded passage is refused by the `_loadedGame` loop guard, which any new-turn navigation clears. `LoadGame` and `LoadGameFromString` arm the same guard.
+
+`ISaveStorage` is frozen at its four members, as `IRenderOutput` is at its eight. A backend that can say why a call failed also implements `IReportingSaveStorage`, whose `LastError` the session reads after a failed read or write: a read that fails with a reason is reported as a save that can't be read rather than an empty slot. A save's display name is empty unless the story or host gives one, as in Harlowe.
 
 ## Compatibility profiles
 
@@ -542,7 +546,7 @@ All source is under `HarloweParser/`.
   - `BodyRenderer`, `Changer`, `ChangerCall` (a call a changer was made from), `ChangerPatches` (every `IChangerPatch`), `HookDescriptor`, `StyleSpec`, `BoxSpec`, `FloatBoxSpec`, `ButtonSpec`, `TextAlignment`, `TextEffect`, `Enchantment`/`EnchantmentPass`, `Interaction`/`InteractionPass`, `InteractiveRegion`/`InteractionKind`, `LiveHook`.
   - `IRenderOutput`, `ILinkLabelOutput`, `OutputFeatures`/`OutputFeatureAdapter`, `BufferedRenderOutput`, `RenderResult`, `HtmlRenderOutput`.
 - `Runtime/Rendering/` — the render tree: the node types, `RenderTreeBuilder`, `RenderTreeFlusher`, `HookResolver`, `TextOccurrenceFinder`, `WhitespaceCollapser`.
-- `Runtime/Saving/` — `SaveSerializer`, `DeserialiseResult`, `SaveBlobVersion`, `ISaveStorage`/`InMemorySaveStorage`, `SaveKeys`, `SavedGameInfo`.
+- `Runtime/Saving/` — `SaveSerializer`, `DeserialiseResult`, `SaveBlobVersion`, `ISaveStorage`/`IReportingSaveStorage`/`InMemorySaveStorage`, `SaveKeys`, `SavedGameInfo`.
 - `Runtime/Macros/` — one class per macro or family, wired up by `StandardMacros.RegisterAll`. Shared helpers: `LambdaArgs` (a variadic macro's items), `StyleValueValidator` (refuses CSS-structural characters in style values), `RevisionChangers`, `EnchantmentMacroSupport`, `InteractionChangers` (in `InteractionMacros.cs`, beside `InteractionMacro` and `InteractionCommandMacro`), `LinkMacroSupport`, `ColourArgs`, `SizingLine` (the `"=XX="` lines of `(box:)`, `(float-box:)` and `(button:)`), `WholeNumbers` (Harlowe's integer argument types), `Subset` (the positions `(substring:)` and `(subarray:)` share), and `ArrayMacroSupport` beside the array macros in `ArrayMacros.cs`. `StringPatterns` sits beside the string macros in `StringMacros.cs`. `(source:)`, the verbatim macros and `(collapse:)` are in `SourceMacros.cs`, over `DisplaySource` and `PrintedText` in `Runtime/`. The styling changers are `TextStyleMacro`, `TextColorMacro`, `BackgroundMacro`, `FontMacro`, `TextSizeMacro`, `OpacityMacro`, `AlignMacro`, `BoxMacro`, `FloatBoxMacro`, `ButtonMacro` and `TransitionMacros`.
 
 Tests are in `HarloweParser.Tests/`, by area (`Runtime/`, `Runtime/Macros/`, `Runtime/Rendering/`, `Runtime/Saving/`, `Twee/`), including the idiom harness `TestFiles/feature-coverage.twee` + `FeatureCoverageTests`. `TestFiles/testFile.html` is an 8-passage sample story.

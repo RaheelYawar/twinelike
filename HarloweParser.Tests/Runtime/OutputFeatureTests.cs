@@ -141,6 +141,16 @@ namespace Harlowe.Tests.Runtime
     }
 
     [Fact]
+    public void IReportingSaveStorage_AddsOnlyLastError()
+    {
+      Assert.Equal(
+        new[] { "System.String get_LastError()" },
+        Signatures(typeof(IReportingSaveStorage)));
+      Assert.True(typeof(ISaveStorage).IsAssignableFrom(typeof(IReportingSaveStorage)));
+      Assert.False(typeof(IReportingSaveStorage).IsAssignableFrom(typeof(InMemorySaveStorage)));
+    }
+
+    [Fact]
     public void DocumentedMinimalAdapter_IsACompleteOutput()
     {
       Assert.IsAssignableFrom<IRenderOutput>(new ConsoleOutput());

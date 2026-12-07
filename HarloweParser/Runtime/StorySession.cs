@@ -525,20 +525,29 @@ namespace Harlowe.Runtime
     // ----- Save / load -----
 
     /// <summary>
-    /// Why the most recent <see cref="SaveGame"/> failed, or null if it succeeded —
-    /// so a host (or <c>(save-game:)</c>) can report a no-backend / unsaveable-value /
-    /// write-rejected reason rather than a bare false.
+    /// Why the most recent <see cref="SaveGame"/> or <see cref="SaveGameToString"/>
+    /// failed, or null if it succeeded — so a host (or <c>(save-game:)</c>) can report
+    /// a no-backend / unsaveable-value / write-rejected reason rather than a bare
+    /// false. A rejected write carries the backend's reason when it's an
+    /// <see cref="Saving.IReportingSaveStorage"/>.
     /// </summary>
     public string LastSaveError { get; private set; }
 
-    /// <summary>Why the most recent <see cref="LoadGame"/> failed (missing slot, corrupt blob, vanished passage, …), or null on success.</summary>
+    /// <summary>
+    /// Why the most recent <see cref="LoadGame"/>, <see cref="LoadGameFromString"/> or
+    /// <c>(load-game:)</c> failed (empty slot, unreadable or corrupt save, vanished
+    /// passage, …), or null on success. A slot an
+    /// <see cref="Saving.IReportingSaveStorage"/> couldn't read reads "the save in slot
+    /// '…' can't be read: " and the backend's reason; one with no reason reads "there
+    /// is no saved game in slot '…'".
+    /// </summary>
     public string LastLoadError { get; private set; }
 
     /// <summary>
     /// Serialise the current timeline (completed turns + the live turn, excluding the
     /// redo future) to the configured <see cref="Saving.ISaveStorage"/> under
-    /// <paramref name="slot"/>, with an optional display <paramref name="filename"/>
-    /// (defaulting to the slot name). The slot is IFID-namespaced internally
+    /// <paramref name="slot"/>, with an optional display <paramref name="filename"/>,
+    /// empty when null, as in Harlowe. The slot is IFID-namespaced internally
     /// (<see cref="Saving.SaveKeys"/>). Returns false — setting
     /// <see cref="LastSaveError"/> — if saving is disabled (null backend), the state
     /// holds an unsaveable value (a non-finite number, an unstamped changer), a
@@ -562,6 +571,46 @@ namespace Harlowe.Runtime
       LastSaveError = null;
       if (_storage == null) { LastSaveError = "saving is disabled (no storage backend)"; return false; }
 
+      string blob = SerialiseForSave();
+      if (blob == null) return false;
+
+      string key = Saving.SaveKeys.ToStorageKey(_story?.Ifid, slot);
+      if (!_storage.TryWrite(key, blob, filename ?? string.Empty))
+      {
+        string reason = BackendError();
+        LastSaveError = reason == null
+          ? "the storage backend rejected the save"
+          : "the storage backend rejected the save: " + reason;
+        return false;
+      }
+      return true;
+    }
+
+    /// <summary>
+    /// The save <see cref="SaveGame"/> would write, as a string, for a host that keeps
+    /// saves itself: a cloud save, an encrypted file, its own save format. Needs no
+    /// storage backend, so it works with saving disabled. Returns null — setting
+    /// <see cref="LastSaveError"/> — for the reasons <see cref="SaveGame"/> gives
+    /// other than the backend's.
+    ///
+    /// <para>The string doesn't say which story it belongs to, so a host keeps the
+    /// story's IFID beside it and checks it before
+    /// <see cref="LoadGameFromString"/>: another story's save may load into this one
+    /// if its passage names happen to match.</para>
+    /// </summary>
+    public string SaveGameToString()
+    {
+      LastSaveError = null;
+      return SerialiseForSave();
+    }
+
+    /// <summary>
+    /// The timeline as a save blob, or null with <see cref="LastSaveError"/> set.
+    /// Shared by <see cref="SaveGame"/> and <see cref="SaveGameToString"/>, so the
+    /// string is exactly what a backend would have been given.
+    /// </summary>
+    private string SerialiseForSave()
+    {
       // A timeline naming a passage that no longer resolves (removed through
       // the editing API mid-session, or a session started on a dangling
       // StartNode) would serialise fine and then fail DeserialiseTimeline's
@@ -569,15 +618,18 @@ namespace Harlowe.Runtime
       // here, where the caller gets an actionable error and no blob is written.
       string missing = FirstUnresolvedTimelinePassage();
       if (missing != null)
-      { LastSaveError = $"this game visited the passage '{missing}', which no longer exists in the story"; return false; }
+      { LastSaveError = $"this game visited the passage '{missing}', which no longer exists in the story"; return null; }
 
       string blob = Saving.SaveSerializer.SerialiseTimeline(_past, _present);
-      if (blob == null) { LastSaveError = "the story state holds a value that can't be saved"; return false; }
+      if (blob == null) LastSaveError = "the story state holds a value that can't be saved";
+      return blob;
+    }
 
-      string key = Saving.SaveKeys.ToStorageKey(_story?.Ifid, slot);
-      if (!_storage.TryWrite(key, blob, filename ?? slot))
-      { LastSaveError = "the storage backend rejected the save"; return false; }
-      return true;
+    /// <summary>The backend's reason for its last failed call, or null when it has none or can't give one.</summary>
+    private string BackendError()
+    {
+      string reason = (_storage as Saving.IReportingSaveStorage)?.LastError;
+      return string.IsNullOrEmpty(reason) ? null : reason;
     }
 
     /// <summary>
@@ -601,6 +653,25 @@ namespace Harlowe.Runtime
     }
 
     /// <summary>
+    /// Load a save <see cref="SaveGameToString"/> made, as <see cref="LoadGame"/>
+    /// loads a slot: atomically, positioned at the saved present turn for the next
+    /// <see cref="Render"/>, with the <c>(load-game:)</c> loop guard armed. Needs no
+    /// storage backend. Returns false — setting <see cref="LastLoadError"/> and
+    /// leaving session state untouched — if the save is corrupt, from a newer
+    /// version, or visited a passage the story no longer has.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="save"/> is null.</exception>
+    public bool LoadGameFromString(string save)
+    {
+      if (save == null) throw new ArgumentNullException(nameof(save));
+      LastLoadError = null;
+      var result = Saving.SaveSerializer.DeserialiseTimeline(save, _story, _registry, NewSaveContext());
+      if (!result.Ok) { LastLoadError = result.Error; return false; }
+      InstallTimeline(result.Past, result.Present);
+      return true;
+    }
+
+    /// <summary>
     /// Read and deserialise the save in <paramref name="slot"/> <em>without</em>
     /// installing it — the validating half of a load, shared by the host
     /// <see cref="LoadGame"/> (which installs immediately) and the deferred
@@ -617,7 +688,13 @@ namespace Harlowe.Runtime
 
       string key = Saving.SaveKeys.ToStorageKey(_story?.Ifid, slot);
       if (!_storage.TryRead(key, out var blob))
-      { LastLoadError = $"there is no saved game in slot '{slot}'"; return new Saving.DeserialiseResult { Error = LastLoadError }; }
+      {
+        string reason = BackendError();
+        LastLoadError = reason == null
+          ? $"there is no saved game in slot '{slot}'"
+          : $"the save in slot '{slot}' can't be read: {reason}";
+        return new Saving.DeserialiseResult { Error = LastLoadError };
+      }
 
       var result = Saving.SaveSerializer.DeserialiseTimeline(blob, _story, _registry, NewSaveContext());
       if (!result.Ok) LastLoadError = result.Error;

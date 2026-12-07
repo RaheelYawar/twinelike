@@ -5,7 +5,8 @@ namespace Harlowe.Runtime.Macros
   /// <summary>
   /// <c>(save-game: "Slot 1", ["My File"])</c> → Boolean. Serialises the current
   /// timeline to the session's save backend under the slot, with an optional display
-  /// filename (defaulting to the slot name). Returns <c>true</c> on success, or
+  /// filename, empty by default as in reference ("The default filename is the empty
+  /// string", <c>(save-game:)</c> in <c>ts/macrolib/commands.ts</c>). Returns <c>true</c> on success, or
   /// <c>false</c> when saving is disabled, the state holds an unsaveable value, or the
   /// backend refuses — matching reference Harlowe's Boolean result, so authors can
   /// branch on it (<c>(if: (save-game: "A"))[Saved!]</c>). A standalone render with no
