@@ -1112,5 +1112,150 @@ namespace Harlowe.Tests.Runtime.Macros
       Assert.Equal("P2", session.CurrentPassage);
       Assert.Equal("arrived", after.Text);
     }
+
+    // --- What a region says about itself, and how stacked regions nest ---
+
+    [Theory]
+    [InlineData("x(click: ?page)[y]")]
+    [InlineData("x(click: ?passage)[y]")]
+    [InlineData("x(mouseover: ?Page)[y]")]
+    [InlineData("(click: ?page)[y]")]
+    public void WholePage_IsSetForPageTargets(string body)
+    {
+      var region = Assert.Single(Regions(Session(body).Render()));
+      Assert.True(region.WholePage);
+      Assert.False(region.IsLink);
+    }
+
+    [Theory]
+    [InlineData("(link: \"x\")[y]")]
+    [InlineData("|a>[x](click: ?a)[y]")]
+    [InlineData("x(click: \"x\")[y]")]
+    [InlineData("[[P2]](click: ?link)[y]")]
+    public void WholePage_IsNotSetForOtherTargets(string body)
+    {
+      // A page holding only a (link:) or a hook flushes the same brackets as
+      // (click: ?page) around the same text.
+      var region = Assert.Single(Regions(Session(body).Render()));
+      Assert.False(region.WholePage);
+    }
+
+    [Theory]
+    [InlineData("(link: \"x\")[y]")]
+    [InlineData("(link-reveal: \"x\")[y]")]
+    [InlineData("(link-replace: \"x\")[y]")]
+    [InlineData("(link-repeat: \"x\")[y]")]
+    [InlineData("(link-rerun: \"x\")[y]")]
+    [InlineData("|a)[y](link-show: \"x\", ?a)")]
+    public void IsLink_IsSetForTheLinkFamily(string body)
+    {
+      var region = Assert.Single(Regions(Session(body).Render()));
+      Assert.True(region.IsLink);
+      Assert.Equal(InteractionKind.Click, region.Kind);
+    }
+
+    [Theory]
+    [InlineData("|a>[x](click: ?a)[y]")]
+    [InlineData("|a>[x](mouseover: ?a)[y]")]
+    [InlineData("[[P2]](click: ?link)[y]")]
+    public void IsLink_IsNotSetForOtherRegions(string body)
+      => Assert.False(Assert.Single(Regions(Session(body).Render())).IsLink);
+
+    [Fact]
+    public void Clone_CopiesEveryField()
+    {
+      var region = new InteractiveRegion { Id = "r-7", Kind = InteractionKind.MouseOut, WholePage = true, IsLink = true };
+      var copy = region.Clone();
+      Assert.NotSame(region, copy);
+      Assert.Equal("r-7", copy.Id);
+      Assert.Equal(InteractionKind.MouseOut, copy.Kind);
+      Assert.True(copy.WholePage);
+      Assert.True(copy.IsLink);
+    }
+
+    [Fact]
+    public void StackedInteractions_OnAHook_NestTheFirstOutermost()
+    {
+      // Reference wraps "outward-to-inward first-to-last" and fires the
+      // outermost. The bench's probe clicks the first region in page order,
+      // which real 3.3.9 shows as " A".
+      var session = Session("|a>[x](click: ?a)[ A](click: ?a)[ B]");
+      var first = session.Render();
+      Assert.Equal(new[] { BufferedRenderOutput.Kind.BeginInteractive, BufferedRenderOutput.Kind.BeginInteractive,
+        BufferedRenderOutput.Kind.Text, BufferedRenderOutput.Kind.EndInteractive, BufferedRenderOutput.Kind.EndInteractive }, Kinds(first));
+      var outer = FirstRegionId(first);
+      var second = session.DispatchEvent(outer);
+      Assert.Equal("x A", second.Text);
+      Assert.Equal("x A B", session.DispatchEvent(FirstRegionId(second)).Text);
+    }
+
+    [Fact]
+    public void StackedInteractions_ThreeDeep_FireInPassageOrder()
+    {
+      var session = Session("|foo>[A](click:?foo)[1](click:?foo)[2](click:?foo)[3]");
+      var page = session.Render();
+      Assert.Equal(3, Regions(page).Count);
+      page = session.DispatchEvent(FirstRegionId(page));
+      Assert.Equal("A1", page.Text);
+      page = session.DispatchEvent(FirstRegionId(page));
+      Assert.Equal("A12", page.Text);
+      page = session.DispatchEvent(FirstRegionId(page));
+      Assert.Equal("A123", page.Text);
+    }
+
+    [Fact]
+    public void StackedInteractions_OnThePage_NestTheFirstOutermost()
+    {
+      var session = Session("x(click: ?page)[ A](mouseover: ?page)[ B]");
+      var regions = Regions(session.Render());
+      Assert.Equal(2, regions.Count);
+      Assert.Equal(InteractionKind.Click, regions[0].Kind);
+      Assert.Equal(InteractionKind.MouseOver, regions[1].Kind);
+      Assert.True(regions[0].WholePage && regions[1].WholePage);
+    }
+
+    [Fact]
+    public void StackedInteractions_NestWithTheirArmedStyles()
+    {
+      var session = Session("|a>[x](click: ?a, (text-style: \"bold\"))[ A](click: ?a, (text-style: \"italic\"))[ B]");
+      var page = session.Render();
+      Assert.Equal(new[] {
+        BufferedRenderOutput.Kind.PushStyle, BufferedRenderOutput.Kind.BeginInteractive,
+        BufferedRenderOutput.Kind.PushStyle, BufferedRenderOutput.Kind.BeginInteractive,
+        BufferedRenderOutput.Kind.Text,
+        BufferedRenderOutput.Kind.EndInteractive, BufferedRenderOutput.Kind.PopStyle,
+        BufferedRenderOutput.Kind.EndInteractive, BufferedRenderOutput.Kind.PopStyle }, Kinds(page));
+      Assert.Equal("x A", session.DispatchEvent(FirstRegionId(page)).Text);
+    }
+
+    [Fact]
+    public void AHookHoldingALinkLabel_IsWrappedOutsideTheLabelsRegion()
+    {
+      foreach (var body in new[] { "|a>[(link: \"go\")[y]](click: ?a)[ A]", "(click: ?a)[ A]|a>[(link: \"go\")[y]]" })
+      {
+        var regions = Regions(Session(body).Render());
+        Assert.Equal(2, regions.Count);
+        Assert.False(regions[0].IsLink);
+        Assert.True(regions[1].IsLink);
+      }
+    }
+
+    [Fact]
+    public void AFailedViaLambdaOnThePage_LeavesTheNextInteractionOnThePage()
+    {
+      // The failure replaces the page's content, and the first wrap with it.
+      // The third interaction wraps what's left rather than the lost wrap.
+      var session = Session("x(click: ?page)[ A](click: ?page, via 1)[ B](click: ?page)[ C]");
+      var page = session.Render();
+      Assert.Equal(new[] { BufferedRenderOutput.Kind.BeginInteractive, BufferedRenderOutput.Kind.Error,
+        BufferedRenderOutput.Kind.EndInteractive }, Kinds(page));
+    }
+
+    private static BufferedRenderOutput.Kind[] Kinds(RenderResult r)
+    {
+      var kinds = new BufferedRenderOutput.Kind[r.Entries.Count];
+      for (int i = 0; i < kinds.Length; i++) kinds[i] = r.Entries[i].Kind;
+      return kinds;
+    }
   }
 }

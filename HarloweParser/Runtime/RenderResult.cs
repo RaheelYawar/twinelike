@@ -20,6 +20,17 @@ namespace Harlowe.Runtime
     public string PassageName;
 
     /// <summary>
+    /// False when the result renders a passage from its start: from
+    /// <see cref="StorySession.Render"/>, <see cref="StorySession.Goto"/>, or a
+    /// <see cref="StorySession.DispatchEvent"/> or <see cref="StorySession.Tick(double, bool)"/>
+    /// that went to a passage, undid a turn or loaded a game. True when it's the
+    /// page already shown, changed or not, including a refused
+    /// <see cref="StorySession.Goto"/>. <see cref="PassageName"/> can't tell
+    /// these apart, since a navigation can land on the passage already shown.
+    /// </summary>
+    public bool InPlace;
+
+    /// <summary>
     /// Concatenated prose: all <c>Text</c> and <c>Html</c> fragments joined in
     /// source order. Links and errors are not included here; inspect
     /// <see cref="Entries"/> to find them.

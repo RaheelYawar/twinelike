@@ -329,7 +329,7 @@ namespace Harlowe.Runtime
       {
         // Mirrors DispatchEvent's failed-undo branch: a navigation that didn't
         // happen returns the unchanged live view rather than blanking it.
-        var refused = BuildResultFromLiveTree();
+        var refused = BuildResultFromLiveTree(true);
         refused.Entries.Add(new BufferedRenderOutput.Entry
         {
           Kind = BufferedRenderOutput.Kind.Error,
@@ -966,11 +966,11 @@ namespace Harlowe.Runtime
       }
 
       if (string.IsNullOrEmpty(_currentPassage))
-        return EmptyResult(_currentPassage);
+        return EmptyResult(_currentPassage, false);
 
       var passage = _story.GetPassage(_currentPassage);
       if (passage == null)
-        return EmptyResult(_currentPassage);
+        return EmptyResult(_currentPassage, false);
 
       var ctx = new MacroContext
       {
@@ -1071,7 +1071,7 @@ namespace Harlowe.Runtime
       _liveRoot = builder.Root;
       _liveContext = ctx;
 
-      return BuildResultFromLiveTree();
+      return BuildResultFromLiveTree(false);
     }
 
     /// <summary>
@@ -1127,9 +1127,9 @@ namespace Harlowe.Runtime
     /// </summary>
     public RenderResult DispatchEvent(string regionId)
     {
-      if (_liveRoot == null || _liveContext == null) return EmptyResult(_currentPassage);
+      if (_liveRoot == null || _liveContext == null) return EmptyResult(_currentPassage, true);
       if (regionId == null || !_liveContext.ClickHandlers.TryGetValue(regionId, out var fired))
-        return BuildResultFromLiveTree();
+        return BuildResultFromLiveTree(true);
 
       // Command variants ((click-goto:)/(click-undo:) and the hover mirrors):
       // the event navigates instead of filling anything — reference's
@@ -1143,7 +1143,7 @@ namespace Harlowe.Runtime
       if (fired.GotoPassage != null)
         return Goto(fired.GotoPassage);
       if (fired.Undo)
-        return Undo() ? Render() : BuildResultFromLiveTree();
+        return Undo() ? Render() : BuildResultFromLiveTree(true);
 
       // Consume — single-use unless (click-rerun:). Remove the fired
       // interaction from the persistent list so the interaction pass below
@@ -1261,7 +1261,7 @@ namespace Harlowe.Runtime
         return Goto(target);
       }
 
-      return BuildResultFromLiveTree();
+      return BuildResultFromLiveTree(true);
     }
 
     /// <summary>Gives a dispatch or live render its own budgets, rather than what's left of the render's.</summary>
@@ -1284,7 +1284,7 @@ namespace Harlowe.Runtime
     /// Moves the story's clock on by <paramref name="elapsedMilliseconds"/>, as
     /// a host's frame loop does each frame. <c>time</c> reads this clock, so it
     /// only advances here, and it's 0 while a passage first renders, as in
-    /// reference.
+    /// reference. A time that isn't a finite number of 0 or more counts as 0.
     ///
     /// <para>Each call is one frame for the passage's <c>(live:)</c> and
     /// <c>(after:)</c> hooks, as each animation frame is for reference's
@@ -1308,7 +1308,8 @@ namespace Harlowe.Runtime
     /// </summary>
     public RenderResult Tick(double elapsedMilliseconds, bool inputHeld)
     {
-      if (double.IsNaN(elapsedMilliseconds) || elapsedMilliseconds < 0) elapsedMilliseconds = 0;
+      if (double.IsNaN(elapsedMilliseconds) || double.IsInfinity(elapsedMilliseconds) || elapsedMilliseconds < 0)
+        elapsedMilliseconds = 0;
       _clockMs += elapsedMilliseconds;
       if (!HasLiveHooks || _liveRoot == null) return null;
 
@@ -1371,7 +1372,7 @@ namespace Harlowe.Runtime
         _liveContext.PendingGoto = null;
         return Goto(target);
       }
-      return BuildResultFromLiveTree();
+      return BuildResultFromLiveTree(true);
     }
 
     /// <summary>
@@ -1393,15 +1394,16 @@ namespace Harlowe.Runtime
       return null;
     }
 
-    /// <summary>Re-flush the live tree into a fresh <see cref="RenderResult"/>. Returns an empty result when there is no live tree yet (no render has run).</summary>
-    private RenderResult BuildResultFromLiveTree()
+    /// <summary>Re-flush the live tree into a fresh <see cref="RenderResult"/>, marked <paramref name="inPlace"/>. Returns an empty result when there is no live tree yet (no render has run).</summary>
+    private RenderResult BuildResultFromLiveTree(bool inPlace)
     {
-      if (_liveRoot == null) return EmptyResult(_currentPassage);
+      if (_liveRoot == null) return EmptyResult(_currentPassage, inPlace);
       var buf = new BufferedRenderOutput();
       Rendering.RenderTreeFlusher.Flush(_liveRoot, buf);
       return new RenderResult
       {
         PassageName = _currentPassage,
+        InPlace = inPlace,
         Text = buf.Text,
         Entries = (OutputFeatures & OutputFeatures.LinkLabels) != 0
           ? buf.Entries
@@ -1457,10 +1459,11 @@ namespace Harlowe.Runtime
       return HarloweValue.OfString(string.Empty);
     }
 
-    private static RenderResult EmptyResult(string passageName)
+    private static RenderResult EmptyResult(string passageName, bool inPlace)
       => new RenderResult
       {
         PassageName = passageName,
+        InPlace = inPlace,
         Text = string.Empty,
         Entries = new List<BufferedRenderOutput.Entry>()
       };

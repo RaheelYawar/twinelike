@@ -110,6 +110,30 @@ namespace Harlowe.Tests.Runtime.Macros
     }
 
     [Theory]
+    [InlineData(double.NaN)]
+    [InlineData(-5.0)]
+    [InlineData(double.PositiveInfinity)]
+    [InlineData(double.NegativeInfinity)]
+    public void ATimeThatIsntAFiniteNumberOfZeroOrMoreMovesNothing(double elapsed)
+    {
+      // An infinite tick once left the clock infinite, so the next passage's
+      // `time` read NaN and its (after:) hooks never came due.
+      var story = new HarloweStory { FormatVersion = "3.3.9" };
+      story.AddPassage(new HarlowePassage { Name = "test", RawBody = "x" });
+      story.AddPassage(new HarlowePassage { Name = "d", RawBody = "(after: 100ms)[y]" });
+      story.StartNode = story.GetPassage("test").Pid;
+      var session = new StorySession(story, 42);
+      session.Render();
+      Assert.Null(session.Tick(elapsed));
+      Assert.Equal(0, session.Time.AsNumber);
+      session.Goto("d");
+      RenderResult shown = null;
+      for (int i = 0; i < 10; i++) shown = session.Tick(16) ?? shown;
+      Assert.Equal("y", Shown(shown));
+      Assert.Equal(160, session.Time.AsNumber);
+    }
+
+    [Theory]
     [InlineData("(live: \"x\")[y]", "!y")]
     [InlineData("(live: 1s, 2)[y]", "!y")]
     [InlineData("(live: 100ms)", "!")]

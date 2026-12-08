@@ -33,6 +33,14 @@ namespace Harlowe.Runtime
   /// firing whatever the new passage armed. An interaction keeps its id across
   /// dispatches within one render.
   /// </para>
+  ///
+  /// <para>
+  /// Regions nest. Several interactions on one hook nest the first outermost,
+  /// and Harlowe fires the outermost region of a kind around the point of an
+  /// event (<c>generalEnchantmentEvent</c> in <c>ts/macrolib/enchantments.ts</c>),
+  /// page-wide ones included, except that a passage link or a <see cref="IsLink"/>
+  /// region acts alone.
+  /// </para>
   /// </summary>
   public class InteractiveRegion
   {
@@ -42,7 +50,17 @@ namespace Harlowe.Runtime
     /// <summary>Which interaction kind fires this region.</summary>
     public InteractionKind Kind;
 
+    /// <summary>
+    /// True when the region's target is <c>?page</c> or <c>?passage</c>, so the
+    /// region is the whole page, which Harlowe styles as a block and takes
+    /// events on anywhere, blank space included.
+    /// </summary>
+    public bool WholePage;
+
+    /// <summary>True for a <c>(link:)</c>-family label, which Harlowe draws as a link.</summary>
+    public bool IsLink;
+
     /// <summary>Field-by-field copy, independently observable from the original.</summary>
-    public InteractiveRegion Clone() => new InteractiveRegion { Id = Id, Kind = Kind };
+    public InteractiveRegion Clone() => new InteractiveRegion { Id = Id, Kind = Kind, WholePage = WholePage, IsLink = IsLink };
   }
 }

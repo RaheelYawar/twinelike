@@ -19,6 +19,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **`HarloweStory.CountStoriesInHtml`**, how many stories an HTML file holds: 0 for a page that isn't a Twine story, more than 1 for an archive. **For hosts:** tell those apart from a broken story without parsing HTML.
 - **`StorySession.CanUndo` and `CanRedo`**, true exactly when `Undo()` and `Redo()` would succeed. **For hosts:** enable back and forward buttons without changing state.
 - **Saves as strings.** `StorySession.SaveGameToString()` returns the save `SaveGame` would write, and `LoadGameFromString(save)` loads one, atomically and with the `(load-game:)` loop guard armed. Neither needs a storage backend. **For hosts:** keep the story's IFID beside a string save and check it before loading, because the string doesn't say which story it belongs to.
+- **`RenderResult.InPlace`**, true when a result is the page already shown, changed or not, and false when it renders a passage from its start. **For hosts:** use it after `DispatchEvent` and `Tick` to tell a reveal from a navigation, which can land on the passage already shown.
+- **`InteractiveRegion.WholePage` and `IsLink`.** `WholePage` marks a region whose target is `?page` or `?passage`, and `IsLink` a `(link:)`-family label. **For hosts:** Harlowe fires the outermost region of a kind around the point of an event, page-wide ones included, so a `(click: ?page)` takes clicks anywhere on the page, but a passage link or a `(link:)` label acts alone.
 - **`IReportingSaveStorage`**, an optional addition to `ISaveStorage` whose `LastError` says why a read, write or delete failed. A slot it can't read is reported as "the save in slot '…' can't be read: …", in `LastLoadError` and in `(load-game:)`'s error, rather than as an empty slot, and a failed write's reason is added to `LastSaveError`. `ISaveStorage` itself is unchanged. **For hosts:** implement it in a backend that can tell a damaged save from a missing one.
 
 ### Changed
@@ -34,6 +36,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **A hook `(show:)` reveals that revises itself cuts off the rest of its content**, as in 3.3.9: `|a)[(replace: ?a)[A](append: ?a)[Z]x](show: ?a)` shows `A`, not `AZ`.
 - **Printed markup inside `{…}` collapses as in 3.3.9.** A revision written there collapses where it lands, so `|t>[old]{(print: "(replace: ?t)[a   b]")}` shows `a b`, and a hook printed there that renders after a click keeps its whitespace, as printed output does.
 - **A lambda that runs itself through a macro stops with an in-prose error**, as a recursive custom macro does, instead of overflowing the stack and crashing the host: `(set: $f to _x via (altered: $f, _x))(altered: $f, 1)`.
+- **Several interactions on one hook nest the first outermost**, as Harlowe's do, so a host that fires the outermost region fires them in passage order: `|a>[x](click: ?a)[ A](click: ?a)[ B]` shows `x A` on the first click.
+- **An infinite time passed to `Tick` counts as 0**, as NaN and a negative time do. It broke the clock for the session: `time` never read a finite number again, and from the next passage on, `(after:)` hooks never came due.
 - **HtmlAgilityPack 1.13.1**, merged into `twinelike.dll`, no longer doubles the `#` when it decodes an invalid numeric entity in Twine HTML.
 
 ## [0.3.0] — 2026-11-26

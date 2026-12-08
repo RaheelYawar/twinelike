@@ -152,6 +152,14 @@ namespace Harlowe.Runtime
       StripWraps(root);
       clickHandlers.Clear();
 
+      // The innermost interactive node this pass made around each container's
+      // content. A later interaction on the same container wraps inside it, so
+      // the first is outermost: reference's wraps go "outward-to-inward
+      // first-to-last" (`generalEnchantmentEvent` in ts/macrolib/enchantments.ts).
+      // Keyed by the container, so nothing wraps inside a wrap made for
+      // another target, such as a (link:) label's.
+      Dictionary<IRenderContainer, RenderInteractiveNode> innermost = null;
+
       for (int i = 0; i < interactions.Count; i++)
       {
         var interaction = interactions[i];
@@ -213,7 +221,13 @@ namespace Harlowe.Runtime
             {
               armChanger = EnchantmentPass.EvaluateViaLambda(root, interaction.ArmLambda,
                 interaction.Target, interaction.StringTarget, pos, ctx, targets[j], out lambdaFailed);
-              if (lambdaFailed) continue; // the match is now the error node — don't arm it
+              if (lambdaFailed)
+              {
+                // The match is now the error node, so don't arm it. On the
+                // root, the error replaced its content, earlier wraps included.
+                innermost?.Remove(container);
+                continue;
+              }
             }
           }
           wrappedAny = true;
@@ -223,7 +237,13 @@ namespace Harlowe.Runtime
           // propagate to its siblings; matching identity is the id string.
           var interactiveNode = new RenderInteractiveNode
           {
-            Region = new InteractiveRegion { Id = interaction.RegionId, Kind = interaction.Kind }
+            Region = new InteractiveRegion
+            {
+              Id = interaction.RegionId,
+              Kind = interaction.Kind,
+              WholePage = ReferenceEquals(targets[j], root),
+              IsLink = interaction.LabelTarget
+            }
           };
 
           // The armed-region style layers go around the interactive node, in
@@ -253,10 +273,14 @@ namespace Harlowe.Runtime
           }
           else
           {
-            var content = new List<RenderNode>(container.Children);
+            IRenderContainer holder = container;
+            if (innermost != null && innermost.TryGetValue(container, out var inner)) holder = inner;
+            var content = new List<RenderNode>(holder.Children);
             interactiveNode.Children.AddRange(content);
-            container.Children.Clear();
-            container.Children.Add(wrapped);
+            holder.Children.Clear();
+            holder.Children.Add(wrapped);
+            if (innermost == null) innermost = new Dictionary<IRenderContainer, RenderInteractiveNode>();
+            innermost[container] = interactiveNode;
           }
         }
 

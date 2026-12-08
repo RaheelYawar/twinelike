@@ -10,11 +10,11 @@ in `COMPATIBILITY.md`.
 
 - **High severity (0 active, 6 fixed)**: silent wrong result or breaks documented Harlowe idioms.
 - **Medium severity (0 active, 10 fixed, 1 reclassified)**: error-message divergence, missing feature an author would expect, or rare-case wrong result.
-- **Low severity (30 active, 4 fixed)**: documented as deliberate or marginal.
+- **Low severity (29 active, 5 fixed)**: documented as deliberate or marginal.
 
-**30 active, all low-severity** — #26 (deliberate: a printed array renders each
-item separately, so markup can't span items), #17 (load-guard vs intra-turn `(goto:)`), #18
-(stacked-interaction nesting order), #21 (deliberate: out-of-range array sets
+**29 active, all low-severity** — #26 (deliberate: a printed array renders each
+item separately, so markup can't span items), #17 (load-guard vs intra-turn `(goto:)`),
+#21 (deliberate: out-of-range array sets
 error rather than growing sparse holes), #23 (deliberate: a `via`-lambda's RNG
 draw is rewound per match so the passes stay idempotent), #24 (deliberate: the
 `even`/`odd` datatypes require a Number rather than coercing one), #25
@@ -655,7 +655,13 @@ finding below.
 
 ---
 
-### 18. Stacked interactions on one hook nest in reverse order (found 2026-07-07 audit)
+### 18. Stacked interactions on one hook nest in reverse order (found 2026-07-07 audit) — ✅ FIXED (2026-12-08)
+
+**Resolved.** `InteractionPass.Update` remembers the innermost interactive node it
+made around each container's content in a pass, and a later interaction on that
+container wraps inside it. The first is outermost, with its armed styles, so a
+host that fires the outermost region, as Harlowe does, fires them in passage
+order. See the `StackedInteractions_*` tests. Original finding below.
 
 - **Ours**: When several `(click:)`-family macros target the same hook, each
   pass wraps the container's current content in turn, so the *last* macro's

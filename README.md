@@ -115,6 +115,8 @@ The bracketing primitives (`PushStyle`/`PopStyle`, `BeginInteractive`/`EndIntera
 | HTML / web | `<b>...</b>` | `<a data-region-id="region.Id">...</a>` | use `HtmlRenderOutput` (built in) |
 | CLI / plain text | ANSI bold | numbered hotkey | manual prompt → dispatch |
 
+Regions can nest. Harlowe fires the outermost region of a kind around the point of an event, so a click on an engine's innermost link may need to go to an outer region; `ARCHITECTURE.md`'s output contract gives the rule.
+
 For web/HTML consumers, replay a render through the built-in `HtmlRenderOutput` (`result.ReplayTo(html)`) and it translates semantic events into HTML tags automatically — no manual mapping.
 
 ### A complete minimal adapter
