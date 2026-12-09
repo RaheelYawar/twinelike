@@ -70,6 +70,11 @@ namespace Harlowe.Runtime
     // plain sink shares its parent's, since a span is no piece of its own.
     private HtmlPieces _pieces = new HtmlPieces();
 
+    // Whether the current piece's text has its character references decoded:
+    // false only in a piece that's only text, as jQuery takes one, which
+    // Render and a hook's contents decide. See CharacterReferences.
+    private bool _decodes = true;
+
     public BodyRenderer(IRenderOutput output, MacroRegistry registry, MacroContext context)
     {
       _output = output;
@@ -94,9 +99,73 @@ namespace Harlowe.Runtime
     public void Render(PassageBody body)
     {
       if (body == null || body.Children == null) return;
+      RenderWithStartups(null, body);
+    }
+
+    /// <summary>
+    /// Renders <paramref name="body"/> after <paramref name="startups"/>, the
+    /// startup passages that run before it, as one piece of HTML, as reference
+    /// renders them: each startup passage with anything in it inside a
+    /// <c>&lt;tw-include&gt;</c> element of its own, which closes what it left
+    /// open as a browser closes it (see <see cref="HtmlPieces.BeginInclude"/>),
+    /// and the passage after them. So any startup passage with content in it
+    /// makes the piece more than text, and its references are decoded.
+    /// </summary>
+    internal void RenderWithStartups(IList<PassageBody> startups, PassageBody body)
+    {
+      bool included = false;
+      if (startups != null)
+        for (int i = 0; i < startups.Count; i++)
+          if (HasContent(startups[i])) included = true;
+      if (!included && (body == null || body.Children == null)) return;
+
       _pieces.Begin();
-      RenderChildren(body.Children);
+      bool priorDecodes = _decodes;
+      _decodes = included || !IsPlainPiece(body?.Children);
+      if (included)
+      {
+        for (int i = 0; i < startups.Count; i++)
+        {
+          if (!HasContent(startups[i])) continue;
+          _pieces.BeginInclude();
+          RenderChildren(startups[i].Children);
+          _pieces.End(_output);
+        }
+      }
+      if (body?.Children != null) RenderChildren(body.Children);
+      _decodes = priorDecodes;
       _pieces.End(_output);
+    }
+
+    private static bool HasContent(PassageBody body) => body != null && body.Children != null && body.Children.Count > 0;
+
+    /// <summary>
+    /// True for a piece that's only text, which jQuery takes as text without
+    /// parsing it, so its references stay as written: see
+    /// <see cref="CharacterReferences"/>. A comment counts as nothing, as
+    /// reference's renderer leaves it out.
+    /// </summary>
+    private static bool IsPlainPiece(List<IBodyNode> children)
+    {
+      if (children == null) return true;
+      string only = null;
+      System.Text.StringBuilder joined = null;
+      foreach (var child in children)
+      {
+        if (child is CommentNode) continue;
+        var text = child as TextNode;
+        if (text == null) return false;
+        if (only == null)
+        {
+          only = text.Content;
+        }
+        else
+        {
+          if (joined == null) joined = new System.Text.StringBuilder(only);
+          joined.Append(text.Content);
+        }
+      }
+      return !CharacterReferences.MarksHtml(joined != null ? joined.ToString() : only);
     }
 
     private void RenderChildren(List<IBodyNode> children)
@@ -788,7 +857,8 @@ namespace Harlowe.Runtime
       _context.LastConditional = shown;
     }
 
-    public void Visit(TextNode node) => _output.Text(node.Content);
+    public void Visit(TextNode node)
+      => _output.Text(_decodes && !node.Verbatim ? CharacterReferences.DecodeText(node.Content) : node.Content);
 
     public void Visit(NewlineNode node) => _output.Text("\n");
 
@@ -879,6 +949,8 @@ namespace Harlowe.Runtime
         target = value.ToHarloweString();
       }
 
+      // A label is inside reference's link element, so it's always decoded.
+      text = CharacterReferences.DecodeText(text);
       var missing = _context.MissingPassageError("link to", target);
       if (missing != null)
       {
@@ -955,12 +1027,15 @@ namespace Harlowe.Runtime
       _context.LastConditional = null;
       _frameBlocked = false;
       _pieces.Begin();
+      bool priorDecodes = _decodes;
+      _decodes = !IsPlainPiece(node.Children);
       using (_context.Store.PushTempScope())
       {
         _sentinelUnit = unit;
         if (node.Children != null) RenderChildren(node.Children);
         _sentinelUnit = null;
       }
+      _decodes = priorDecodes;
       _pieces.End(_output);
       _frameBlocked = priorBlocked;
       _context.LastConditional = priorConditional;
@@ -1045,7 +1120,7 @@ namespace Harlowe.Runtime
       {
         var local = new Rendering.RenderTreeBuilder();
         local.BeginSpan();
-        var inner = new BodyRenderer(local, _registry, _context) { _collapseDepth = 1, _pieces = _pieces };
+        var inner = new BodyRenderer(local, _registry, _context) { _collapseDepth = 1, _pieces = _pieces, _decodes = _decodes };
         inner.RenderChildren(node.Children);
         local.EndWhitespace();
         Rendering.WhitespaceCollapser.Apply(local.Root);
@@ -1390,7 +1465,7 @@ namespace Harlowe.Runtime
       if (verbatim)
       {
         string text = source ?? new Twee.MarkupPrinter().Print(new PassageBody { Children = children ?? new List<IBodyNode>() });
-        view = text.Length == 0 ? new List<IBodyNode>() : new List<IBodyNode> { new TextNode { Content = text } };
+        view = text.Length == 0 ? new List<IBodyNode>() : new List<IBodyNode> { new TextNode { Content = text, Verbatim = true } };
       }
       if (collapses) view = new List<IBodyNode> { new CollapsedNode { Children = view } };
       return view;
@@ -1529,7 +1604,7 @@ namespace Harlowe.Runtime
         {
           // An unclosed [= hook has no source of its own, so its children are printed back.
           string text = hook.Source ?? new Twee.MarkupPrinter().Print(new PassageBody { Children = children });
-          children = text.Length == 0 ? new List<IBodyNode>() : new List<IBodyNode> { new TextNode { Content = text } };
+          children = text.Length == 0 ? new List<IBodyNode>() : new List<IBodyNode> { new TextNode { Content = text, Verbatim = true } };
         }
         using (context.Store.EnterScopeChain(scopes))
         {
@@ -1576,7 +1651,7 @@ namespace Harlowe.Runtime
         if (verbatim)
         {
           string text = written.Source ?? new Twee.MarkupPrinter().Print(new PassageBody { Children = children });
-          view = text.Length == 0 ? new List<IBodyNode>() : new List<IBodyNode> { new TextNode { Content = text } };
+          view = text.Length == 0 ? new List<IBodyNode>() : new List<IBodyNode> { new TextNode { Content = text, Verbatim = true } };
         }
         if ((collapse || collapses) && !context.CollapseEachRender)
           view = new List<IBodyNode> { new CollapsedNode { Children = view } };
@@ -1917,7 +1992,7 @@ namespace Harlowe.Runtime
     /// </summary>
     private void RenderPrintedMarkup(string source)
     {
-      if (!MayContainMarkup(source)) { _output.Text(source); return; }
+      if (!MayContainMarkup(source)) { _output.Text(CharacterReferences.DecodePiece(source)); return; }
 
       var refusal = _context.EnterNestedRender(source.Length);
       if (refusal != NestedRenderRefusal.None)

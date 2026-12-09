@@ -121,5 +121,30 @@ namespace Harlowe.Tests.Runtime
         if (e.Kind == BufferedRenderOutput.Kind.BeginInteractive) region = e.Region.Id;
       Assert.Equal("<b> 'x' </b> ' y'", Events(session.DispatchEvent(region)));
     }
+
+    [Theory]
+    [InlineData("<span style=\"color:red\">s", "<span style=\"color:red\"> 's' </span> 'x'")]
+    [InlineData("<b>s", "<b> 's' </b> <b> 'x' </b>")]
+    [InlineData("<span style=\"color:red\"><b>s", "<span style=\"color:red\"> <b> 's' </b> </span> <b> 'x' </b>")]
+    [InlineData("<font color=\"red\">s", "<font color=\"red\"> 's' </font> <font color=\"red\"> 'x' </font>")]
+    [InlineData("<div style=\"color:red\">s", "<div style=\"color:red\"> 'sx' </div>")]
+    [InlineData("<p style=\"color:red\">s<span>t", "<p style=\"color:red\"> 's' <span> 'tx' </span>")]
+    [InlineData("<style>s", "<style> 'sx' </style>")]
+    [InlineData("<span>s</span>", "<span> 's' </span> 'x'")]
+    public void AStartupPassage_EndsAsABrowserEndsItsElement(string startup, string events)
+    {
+      var story = Story("x");
+      story.AddPassage(new HarlowePassage { Name = "s", RawBody = startup, Tags = new System.Collections.Generic.List<string> { "startup" } });
+      Assert.Equal(events, Events(new StorySession(story).Render()));
+    }
+
+    [Fact]
+    public void EachStartupPassage_EndsItsOwnElement()
+    {
+      var story = Story("x");
+      story.AddPassage(new HarlowePassage { Name = "s1", RawBody = "<span>s", Tags = new System.Collections.Generic.List<string> { "startup" } });
+      story.AddPassage(new HarlowePassage { Name = "s2", RawBody = "<i>t", Tags = new System.Collections.Generic.List<string> { "startup" } });
+      Assert.Equal("<span> 's' </span> <i> 't' </i> <i> 'x' </i>", Events(new StorySession(story).Render()));
+    }
   }
 }

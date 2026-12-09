@@ -22,15 +22,28 @@ namespace Harlowe.Runtime
   /// its end tag, which may have spaces before its <c>&gt;</c>, as in a
   /// browser.
   /// </para>
+  ///
+  /// <para>
+  /// A startup passage is part of the passage's piece, inside an element of
+  /// its own: see <see cref="BeginInclude"/>.
+  /// </para>
   /// </summary>
   internal sealed class HtmlPieces
   {
     private sealed class Piece
     {
+      // The open elements' names, outermost first, and their opening tags as written.
       public readonly List<string> Open = new List<string>();
+      public readonly List<string> Tags = new List<string>();
 
       // Set while the innermost open element is script, style or textarea.
       public bool InRawText;
+
+      // A startup passage's element, which ends as BeginInclude says.
+      public bool IsInclude;
+
+      // A p opened and not closed since, which only an include's end looks at.
+      public bool OpenP;
     }
 
     private readonly List<Piece> _pieces = new List<Piece>();
@@ -38,13 +51,56 @@ namespace Harlowe.Runtime
     /// <summary>Starts a piece inside the current one.</summary>
     public void Begin() => _pieces.Add(new Piece());
 
+    /// <summary>
+    /// Starts a startup passage inside the current piece. Reference renders
+    /// each in a <c>&lt;tw-include&gt;</c> element in the passage's piece, and
+    /// a browser handles that element's end tag by the HTML Standard's "any
+    /// other end tag" steps: walking in from the innermost open element, it
+    /// ignores the end tag if a special element such as <c>div</c> or
+    /// <c>p</c> is open inside the include, and otherwise closes everything
+    /// the include left open. The formatting elements among them, such as
+    /// <c>b</c> and <c>font</c>, then reopen for what follows, as the
+    /// browser reconstructs them. So in 3.3.9 a startup passage's
+    /// <c>&lt;span style="color:red"&gt;&lt;b&gt;s</c> leaves the passage's
+    /// text bold but not red, and its <c>&lt;div style="color:red"&gt;s</c>
+    /// leaves it red (recorded).
+    /// </summary>
+    public void BeginInclude() => _pieces.Add(new Piece { IsInclude = true });
+
     /// <summary>Ends the current piece, writing end tags to <paramref name="output"/> for what it left open, innermost first.</summary>
     public void End(IRenderOutput output)
     {
       if (_pieces.Count == 0) return;
       var piece = _pieces[_pieces.Count - 1];
       _pieces.RemoveAt(_pieces.Count - 1);
+      if (piece.IsInclude && _pieces.Count > 0)
+      {
+        EndInclude(piece, _pieces[_pieces.Count - 1], output);
+        return;
+      }
       for (int i = piece.Open.Count - 1; i >= 0; i--) output.Html("</" + piece.Open[i] + ">");
+    }
+
+    private static void EndInclude(Piece include, Piece parent, IRenderOutput output)
+    {
+      // Inside a script, style or textarea, the end tag is text.
+      bool ignored = include.InRawText || include.OpenP;
+      for (int i = 0; i < include.Open.Count && !ignored; i++) ignored = IsSpecial(include.Open[i]);
+      if (ignored)
+      {
+        parent.Open.AddRange(include.Open);
+        parent.Tags.AddRange(include.Tags);
+        if (include.InRawText) parent.InRawText = true;
+        return;
+      }
+      for (int i = include.Open.Count - 1; i >= 0; i--) output.Html("</" + include.Open[i] + ">");
+      for (int i = 0; i < include.Open.Count; i++)
+      {
+        if (!IsFormatting(include.Open[i])) continue;
+        output.Html(include.Tags[i]);
+        parent.Open.Add(include.Open[i]);
+        parent.Tags.Add(include.Tags[i]);
+      }
     }
 
     /// <summary>Notes what <paramref name="html"/>, one tag or a whole element as the tokenizer took it, opens or closes in the current piece.</summary>
@@ -59,6 +115,7 @@ namespace Harlowe.Runtime
         if (IsEndTagOf(html, open[open.Count - 1]))
         {
           open.RemoveAt(open.Count - 1);
+          piece.Tags.RemoveAt(piece.Tags.Count - 1);
           piece.InRawText = false;
         }
         return;
@@ -67,21 +124,29 @@ namespace Harlowe.Runtime
       if (html.Length > 1 && html[1] == '/')
       {
         string closing = TagName(html, 2);
+        if (closing == "p") piece.OpenP = false;
         if (closing.Length == 0 || closing == "p") return;
         for (int i = open.Count - 1; i >= 0; i--)
         {
           if (open[i] != closing) continue;
           open.RemoveRange(i, open.Count - i);
+          piece.Tags.RemoveRange(i, piece.Tags.Count - i);
           return;
         }
         return;
       }
 
       string name = TagName(html, 1);
-      if (name.Length == 0 || name == "p" || IsVoid(name)) return;
+      if (name.Length == 0 || IsVoid(name)) return;
       if (html.EndsWith("/>", System.StringComparison.Ordinal)) return;
+      if (name == "p")
+      {
+        piece.OpenP = true;
+        return;
+      }
       if (HarloweTokenizer.WholeElementLength(html, 0) == html.Length) return;
       open.Add(name);
+      piece.Tags.Add(html);
       piece.InRawText = name == "script" || name == "style" || name == "textarea";
     }
 
@@ -100,6 +165,41 @@ namespace Harlowe.Runtime
     private static bool IsEndTagOf(string html, string name)
       => html.Length > name.Length + 2 && html[1] == '/'
          && HarloweTokenizer.MatchesIgnoringCase(html, 2, name) && IsNameEnd(html[name.Length + 2]);
+
+    /// <summary>The HTML Standard's special elements, which an ordinary end tag can't close past.</summary>
+    private static bool IsSpecial(string name)
+    {
+      switch (name)
+      {
+        case "address": case "applet": case "area": case "article": case "aside": case "base": case "basefont":
+        case "bgsound": case "blockquote": case "body": case "br": case "button": case "caption": case "center":
+        case "col": case "colgroup": case "dd": case "details": case "dir": case "div": case "dl": case "dt":
+        case "embed": case "fieldset": case "figcaption": case "figure": case "footer": case "form": case "frame":
+        case "frameset": case "h1": case "h2": case "h3": case "h4": case "h5": case "h6": case "head":
+        case "header": case "hgroup": case "hr": case "html": case "iframe": case "img": case "input": case "keygen":
+        case "li": case "link": case "listing": case "main": case "marquee": case "menu": case "meta": case "nav":
+        case "noembed": case "noframes": case "noscript": case "object": case "ol": case "p": case "param":
+        case "plaintext": case "pre": case "script": case "search": case "section": case "select": case "source":
+        case "style": case "summary": case "table": case "tbody": case "td": case "template": case "textarea":
+        case "tfoot": case "th": case "thead": case "title": case "tr": case "track": case "ul": case "wbr": case "xmp":
+          return true;
+        default:
+          return false;
+      }
+    }
+
+    /// <summary>The HTML Standard's formatting elements, which a browser reopens after an end tag closes them early.</summary>
+    private static bool IsFormatting(string name)
+    {
+      switch (name)
+      {
+        case "a": case "b": case "big": case "code": case "em": case "font": case "i": case "nobr":
+        case "s": case "small": case "strike": case "strong": case "tt": case "u":
+          return true;
+        default:
+          return false;
+      }
+    }
 
     /// <summary>The elements HTML never opens: they have no contents and no end tag.</summary>
     private static bool IsVoid(string name)

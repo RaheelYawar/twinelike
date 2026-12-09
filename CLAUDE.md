@@ -56,4 +56,4 @@ Parse errors follow the same contract at load time: they never abort a load, the
 
 ## Status
 
-**5581 tests passing (net48 + net8.0); no high-severity divergences open.** 29 active divergences, all low severity, are listed in `MACRO-DIVERGENCES.md`, and feature gaps and next-slice candidates in `TODO.md`. Against real Harlowe 3.3.9, the bench's current match counts are in `tools/cases/expected.json`. Per-slice history lives in `git log`.
+**5662 tests passing (net48 + net8.0); no high-severity divergences open.** 29 active divergences, all low severity, are listed in `MACRO-DIVERGENCES.md`, and feature gaps and next-slice candidates in `TODO.md`. Against real Harlowe 3.3.9, the bench's current match counts are in `tools/cases/expected.json`. Per-slice history lives in `git log`.

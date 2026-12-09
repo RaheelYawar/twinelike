@@ -147,7 +147,8 @@ namespace Harlowe.Runtime.Macros
 
       if (context.CanUndo != null && !context.CanUndo())
       {
-        if (alt.Length > 0) context.Output.Text(alt);
+        // Reference renders the text as a piece of its own.
+        if (alt.Length > 0) context.Output.Text(CharacterReferences.DecodePiece(alt));
         return null;
       }
 
@@ -155,7 +156,7 @@ namespace Harlowe.Runtime.Macros
       // there is nothing to arm — degrade to the visible label.
       if (!(context.Output is Rendering.RenderTreeBuilder builder))
       {
-        context.Output.Text(text);
+        context.Output.Text(CharacterReferences.DecodeText(text));
         return null;
       }
 

@@ -329,7 +329,7 @@ For implementation depth — file layout, the descriptor-patch changer model, de
 
 ## Dependencies
 
-None at runtime. The shipped `twinelike.dll` is a single self-contained assembly — [HtmlAgilityPack](https://www.nuget.org/packages/HtmlAgilityPack) (used by the Twine 2 HTML loader) is merged into it at build time via ILRepack with its types internalized, so it doesn't propagate as a NuGet dependency and doesn't conflict if your project already references HAP for its own purposes.
+None at runtime. The shipped `twinelike.dll` is a single self-contained assembly — [HtmlAgilityPack](https://www.nuget.org/packages/HtmlAgilityPack) (used by the Twine 2 HTML loader) is merged into it at build time via ILRepack with its types internalized, so it doesn't propagate as a NuGet dependency and doesn't conflict if your project already references HAP for its own purposes. It also carries the HTML Standard's character reference table. Both licences are in [`THIRD-PARTY-NOTICES.txt`](https://github.com/RaheelYawar/twinelike/blob/main/THIRD-PARTY-NOTICES.txt), which ships with the package and must travel with the DLL.
 
 ## Errors are inline, not exceptional
 

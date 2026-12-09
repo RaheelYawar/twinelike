@@ -367,12 +367,13 @@ namespace Harlowe.Runtime.Rendering
     /// the label nests inside a reveal anchor so the dispatch's Replace fill
     /// removes the link along with showing the content; otherwise the caller
     /// plants any sibling anchor itself (<c>(link-undo:)</c> plants none — it
-    /// never reveals).
+    /// never reveals). Character references in the label are decoded.
     /// </summary>
     public void PlantLinkLabel(string regionId, string label, bool revealReplacesLabel)
     {
       var labelHook = new RenderHookNode { LabelRegionId = regionId };
-      labelHook.Children.Add(new RenderTextNode { Content = label });
+      // Inside reference's link element, a label's references are always decoded.
+      labelHook.Children.Add(new RenderTextNode { Content = CharacterReferences.DecodeText(label) });
       if (revealReplacesLabel)
       {
         var anchor = new RenderHookNode { RevealRegionId = regionId };
