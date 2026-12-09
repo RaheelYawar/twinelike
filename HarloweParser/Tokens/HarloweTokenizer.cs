@@ -91,6 +91,7 @@ namespace Harlowe.Tokens
       _inLink = false;
       _fronts = new MarkupFronts();
       _hasVerbatim = false;
+      _wholeEnds = null;
 
       while (_pos < _src.Length)
       {
@@ -980,7 +981,8 @@ namespace Harlowe.Tokens
     /// </summary>
     private bool TryScanWholeElement(int startPos, int startLine, int startCol)
     {
-      int len = WholeElementLength(_src, _pos);
+      if (_wholeEnds == null) _wholeEnds = NewEndTagCache();
+      int len = WholeElementLength(_src, _pos, _wholeEnds);
       if (len < 0) return false;
       string element = _src.Substring(_pos, len);
       AdvanceN(len);
@@ -994,12 +996,28 @@ namespace Harlowe.Tokens
     /// <paramref name="src"/> is, by reference's <c>scriptStyleTag</c> pattern
     /// (see <see cref="TryScanWholeElement"/>), or -1 when none starts there.
     /// </summary>
-    internal static int WholeElementLength(string src, int pos)
+    internal static int WholeElementLength(string src, int pos) => WholeElementLength(src, pos, null);
+
+    // Per name, where the last search for its end tag began and where it found
+    // one, or -1 for none up to the end: any search starting between the two
+    // finds the same, so a source full of opening tags without end tags is read
+    // once per name, not once per tag.
+    private int[] _wholeEnds;
+
+    private static int[] NewEndTagCache()
+    {
+      var cache = new int[WholeElementNames.Length * 2];
+      for (int i = 0; i < cache.Length; i += 2) cache[i] = int.MaxValue;
+      return cache;
+    }
+
+    private static int WholeElementLength(string src, int pos, int[] ends)
     {
       if (pos >= src.Length || src[pos] != '<') return -1;
       string name = null;
+      int which = -1;
       for (int i = 0; i < WholeElementNames.Length && name == null; i++)
-        if (MatchesIgnoringCase(src, pos + 1, WholeElementNames[i])) name = WholeElementNames[i];
+        if (MatchesIgnoringCase(src, pos + 1, WholeElementNames[i])) { name = WholeElementNames[i]; which = i; }
       if (name == null) return -1;
 
       // The opening tag's attributes, a quoted value whole, up to the first '>'.
@@ -1021,9 +1039,23 @@ namespace Harlowe.Tokens
       if (look >= src.Length) return -1;
 
       string endTag = "</" + name + ">";
-      int end = look + 1;
-      while (end < src.Length && !MatchesIgnoringCase(src, end, endTag)) end++;
-      if (end >= src.Length) return -1;
+      int from = look + 1, end;
+      if (ends != null && from >= ends[which * 2] && (ends[which * 2 + 1] < 0 || from <= ends[which * 2 + 1]))
+      {
+        end = ends[which * 2 + 1];
+      }
+      else
+      {
+        end = from;
+        while (end < src.Length && !MatchesIgnoringCase(src, end, endTag)) end++;
+        if (end >= src.Length) end = -1;
+        if (ends != null)
+        {
+          ends[which * 2] = from;
+          ends[which * 2 + 1] = end;
+        }
+      }
+      if (end < 0) return -1;
       return end + endTag.Length - pos;
     }
 

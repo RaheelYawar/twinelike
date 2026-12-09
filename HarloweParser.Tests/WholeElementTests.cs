@@ -102,5 +102,28 @@ namespace Harlowe.Tests
       const string source = "a<style>[x] (b)</style>c";
       Assert.Equal(source, new MarkupPrinter().Print(Parse(source)));
     }
+
+    [Fact]
+    public void ManyOpeningTagsWithoutEndTags_TokenizeQuickly()
+    {
+      // Each opening tag once searched to the source's end for its end tag.
+      var sb = new System.Text.StringBuilder();
+      for (int i = 0; i < 20000; i++) sb.Append("<style>x<SCRIPT>y");
+      var watch = System.Diagnostics.Stopwatch.StartNew();
+      var tokens = Tokenize(sb.ToString());
+      watch.Stop();
+      Assert.True(watch.ElapsedMilliseconds < 5000, "took " + watch.ElapsedMilliseconds + " ms");
+      Assert.Equal("<style>", tokens[0].Value);
+      Assert.Equal("<SCRIPT>", tokens[tokens.Count - 3].Value);
+    }
+
+    [Fact]
+    public void AReusedTokenizer_FindsEndTagsInTheNewSource()
+    {
+      var tokenizer = new HarloweTokenizer();
+      tokenizer.Tokenize("<style>a b c d e f g");
+      var tokens = tokenizer.Tokenize("<style>a</style>");
+      Assert.Equal("<style>a</style>", tokens[0].Value);
+    }
   }
 }
