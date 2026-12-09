@@ -65,6 +65,11 @@ namespace Harlowe.Runtime
     // which keeps its whitespace: see CollapsesWhenRendered.
     private bool _inPrintedOutput;
 
+    // The HTML each piece this renderer started leaves open, closed where the
+    // piece ends: each render it starts and each hook's contents. A {…} on a
+    // plain sink shares its parent's, since a span is no piece of its own.
+    private HtmlPieces _pieces = new HtmlPieces();
+
     public BodyRenderer(IRenderOutput output, MacroRegistry registry, MacroContext context)
     {
       _output = output;
@@ -89,7 +94,9 @@ namespace Harlowe.Runtime
     public void Render(PassageBody body)
     {
       if (body == null || body.Children == null) return;
+      _pieces.Begin();
       RenderChildren(body.Children);
+      _pieces.End(_output);
     }
 
     private void RenderChildren(List<IBodyNode> children)
@@ -814,7 +821,11 @@ namespace Harlowe.Runtime
       preserved?.EndWhitespace();
     }
 
-    public void Visit(HtmlNode node) => _output.Html(node.RawHtml);
+    public void Visit(HtmlNode node)
+    {
+      _output.Html(node.RawHtml);
+      _pieces.Track(node.RawHtml);
+    }
 
     /// <summary>
     /// A <c>[[…]]</c> link. A pure variable target (<c>[[Go-&gt;$next]]</c>) is
@@ -943,12 +954,14 @@ namespace Harlowe.Runtime
       bool priorBlocked = _frameBlocked;
       _context.LastConditional = null;
       _frameBlocked = false;
+      _pieces.Begin();
       using (_context.Store.PushTempScope())
       {
         _sentinelUnit = unit;
         if (node.Children != null) RenderChildren(node.Children);
         _sentinelUnit = null;
       }
+      _pieces.End(_output);
       _frameBlocked = priorBlocked;
       _context.LastConditional = priorConditional;
       builder?.EndHook();
@@ -1032,7 +1045,7 @@ namespace Harlowe.Runtime
       {
         var local = new Rendering.RenderTreeBuilder();
         local.BeginSpan();
-        var inner = new BodyRenderer(local, _registry, _context) { _collapseDepth = 1 };
+        var inner = new BodyRenderer(local, _registry, _context) { _collapseDepth = 1, _pieces = _pieces };
         inner.RenderChildren(node.Children);
         local.EndWhitespace();
         Rendering.WhitespaceCollapser.Apply(local.Root);

@@ -980,20 +980,37 @@ namespace Harlowe.Tokens
     /// </summary>
     private bool TryScanWholeElement(int startPos, int startLine, int startCol)
     {
+      int len = WholeElementLength(_src, _pos);
+      if (len < 0) return false;
+      string element = _src.Substring(_pos, len);
+      AdvanceN(len);
+      Emit(TokenType.HtmlTag, element, startPos, startLine, startCol);
+      return true;
+    }
+
+    /// <summary>
+    /// How long the whole <c>&lt;script&gt;</c>, <c>&lt;style&gt;</c> or
+    /// <c>&lt;textarea&gt;</c> element starting at <paramref name="pos"/> in
+    /// <paramref name="src"/> is, by reference's <c>scriptStyleTag</c> pattern
+    /// (see <see cref="TryScanWholeElement"/>), or -1 when none starts there.
+    /// </summary>
+    internal static int WholeElementLength(string src, int pos)
+    {
+      if (pos >= src.Length || src[pos] != '<') return -1;
       string name = null;
       for (int i = 0; i < WholeElementNames.Length && name == null; i++)
-        if (MatchStringIgnoringCase(_pos + 1, WholeElementNames[i])) name = WholeElementNames[i];
-      if (name == null) return false;
+        if (MatchesIgnoringCase(src, pos + 1, WholeElementNames[i])) name = WholeElementNames[i];
+      if (name == null) return -1;
 
       // The opening tag's attributes, a quoted value whole, up to the first '>'.
-      int look = _pos + 1 + name.Length;
-      while (look < _src.Length && _src[look] != '>')
+      int look = pos + 1 + name.Length;
+      while (look < src.Length && src[look] != '>')
       {
-        char ch = _src[look];
+        char ch = src[look];
         if (ch == '"' || ch == '\'')
         {
-          int close = _src.IndexOf(ch, look + 1);
-          if (close < 0) return false;
+          int close = src.IndexOf(ch, look + 1);
+          if (close < 0) return -1;
           look = close + 1;
         }
         else
@@ -1001,21 +1018,29 @@ namespace Harlowe.Tokens
           look++;
         }
       }
-      if (look >= _src.Length) return false;
+      if (look >= src.Length) return -1;
 
       string endTag = "</" + name + ">";
       int end = look + 1;
-      while (end < _src.Length && !MatchStringIgnoringCase(end, endTag)) end++;
-      if (end >= _src.Length) return false;
-
-      int len = end + endTag.Length - _pos;
-      string element = _src.Substring(_pos, len);
-      AdvanceN(len);
-      Emit(TokenType.HtmlTag, element, startPos, startLine, startCol);
-      return true;
+      while (end < src.Length && !MatchesIgnoringCase(src, end, endTag)) end++;
+      if (end >= src.Length) return -1;
+      return end + endTag.Length - pos;
     }
 
     private static readonly string[] WholeElementNames = { "script", "style", "textarea" };
+
+    /// <summary>True when <paramref name="src"/> has <paramref name="s"/>, which is lower case, at <paramref name="pos"/>, with ASCII letters in any case.</summary>
+    internal static bool MatchesIgnoringCase(string src, int pos, string s)
+    {
+      if (pos < 0 || pos + s.Length > src.Length) return false;
+      for (int i = 0; i < s.Length; i++)
+      {
+        char ch = src[pos + i];
+        if (ch >= 'A' && ch <= 'Z') ch = (char)(ch + 32);
+        if (ch != s[i]) return false;
+      }
+      return true;
+    }
 
     /// <summary>
     /// Consumes a single- or double-quoted string literal (the opening quote
@@ -1812,19 +1837,6 @@ namespace Harlowe.Tokens
       if (pos + s.Length > _src.Length) return false;
       for (int i = 0; i < s.Length; i++)
         if (_src[pos + i] != s[i]) return false;
-      return true;
-    }
-
-    /// <summary>As <see cref="MatchStringAt"/>, with ASCII letters in any case. <paramref name="s"/> is lower case.</summary>
-    private bool MatchStringIgnoringCase(int pos, string s)
-    {
-      if (pos + s.Length > _src.Length) return false;
-      for (int i = 0; i < s.Length; i++)
-      {
-        char ch = _src[pos + i];
-        if (ch >= 'A' && ch <= 'Z') ch = (char)(ch + 32);
-        if (ch != s[i]) return false;
-      }
       return true;
     }
 
