@@ -146,5 +146,5 @@ function chunk(items, size) {
 
 const here = dirname(fileURLToPath(import.meta.url));
 const out = join(here, '..', 'HarloweParser', 'Runtime', 'CharacterReferenceTable.cs');
-writeFileSync(out, lines.join('\r\n'), 'utf8');
+writeFileSync(out, lines.join('\n'), 'utf8');
 console.log(`${named.length} names, ${legacy.length} without a semicolon, the longest ${longest} characters: ${out}`);
