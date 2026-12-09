@@ -189,6 +189,11 @@ namespace Harlowe.Runtime
     /// </summary>
     public List<Interaction> Interactions = new List<Interaction>();
 
+    private long _wrapOrders;
+
+    /// <summary>The next in the one order enchantments, interactions and <c>(change:)</c>s are applied in, which decides how their wraps nest (<see cref="Rendering.TargetWraps"/>).</summary>
+    internal long NextWrapOrder() => ++_wrapOrders;
+
     /// <summary>The passage's waiting <c>(live:)</c> and <c>(after:)</c> hooks, which <see cref="StorySession.Tick(double, bool)"/> renders as time passes. Fresh per render.</summary>
     internal List<LiveHook> LiveHooks = new List<LiveHook>();
 

@@ -40,6 +40,9 @@ namespace Harlowe.Runtime
     /// to the 1-based match position. Null when <see cref="Changer"/> is set.
     /// </summary>
     public LambdaValue Lambda;
+
+    /// <summary>When its macro ran, among the page's enchantments and interactions: a later one's wraps go inside an earlier one's.</summary>
+    internal long Order;
   }
 
   /// <summary>
@@ -66,7 +69,8 @@ namespace Harlowe.Runtime
     /// Apply every enchantment in <paramref name="enchantments"/> to
     /// <paramref name="root"/>. Each enchantment's target is resolved fresh —
     /// it is a query, not a cached node list — and its changer wraps every
-    /// matching container's content. A disenchant sweep runs first so prior
+    /// match, placed among the match's other wraps by
+    /// <see cref="TargetWraps"/>. A disenchant sweep runs first so prior
     /// applications don't double up. <paramref name="ctx"/> supplies the store
     /// and invoker for <c>via</c>-lambda evaluation; when null, lambda
     /// enchantments are skipped (changer enchantments still apply). Null-safe;
@@ -77,12 +81,14 @@ namespace Harlowe.Runtime
       if (root == null || enchantments == null) return;
 
       Disenchant(root);
+      TargetWraps.GatherPage(root);
 
+      var parents = new NodeParents(root);
       for (int i = 0; i < enchantments.Count; i++)
       {
         var enchantment = enchantments[i];
         if (enchantment == null) continue;
-        Apply(root, enchantment, ctx, enchantment);
+        Apply(root, enchantment, ctx, enchantment, parents);
       }
     }
 
@@ -93,13 +99,19 @@ namespace Harlowe.Runtime
     /// survive later passes). Resolves the target (hook query, or string
     /// occurrences wrapped fresh), skips completely empty hooks (reference's
     /// <c>:empty</c> check — they're invisible and don't count toward
-    /// <c>pos</c>), and applies either the fixed changer or the per-match
-    /// changer the <c>via</c> lambda produces.
+    /// <c>pos</c>) but never the page, whose element is never empty, and
+    /// applies either the fixed changer or the per-match changer the
+    /// <c>via</c> lambda produces. A <c>(change:)</c>'s wraps go outside every
+    /// enchantment's, as <see cref="TargetWraps"/> describes.
     /// </summary>
     public static void Apply(RenderRoot root, Enchantment enchantment, MacroContext ctx, Enchantment source)
+      => Apply(root, enchantment, ctx, source, null);
+
+    private static void Apply(RenderRoot root, Enchantment enchantment, MacroContext ctx, Enchantment source, NodeParents parents)
     {
       if (root == null || enchantment == null) return;
       if (enchantment.Changer == null && enchantment.Lambda == null) return;
+      long order = source != null ? enchantment.Order : TargetWraps.ChangeOrder(ctx?.NextWrapOrder() ?? 0);
 
       // Tag persistent wraps so the next pass's disenchant unwinds them back
       // to plain prose before re-matching; (change:)'s (source null) stay,
@@ -110,14 +122,15 @@ namespace Harlowe.Runtime
 
       int pos = 0;
       bool lambdaFailed = false;
-      NodePositions positions = null;
       for (int i = 0; i < targets.Count; i++)
       {
         var target = targets[i];
         // Reference skips completely empty hooks — `|A>[]` is hidden by CSS
         // there and must not be enchanted nor advance pos (the `:empty` filter,
-        // which also covers a link whose label a revision emptied).
-        if (target is IRenderContainer c && c.Children.Count == 0) continue;
+        // which also covers a link whose label a revision emptied). The page's
+        // element always holds the passage's, so it's never empty.
+        bool page = ReferenceEquals(target, root);
+        if (!page && target is IRenderContainer c && c.Children.Count == 0) continue;
         pos++;
 
         Changer changer;
@@ -135,16 +148,22 @@ namespace Harlowe.Runtime
           changer = enchantment.Changer;
         }
 
-        if (target is RenderLinkNode)
-        {
-          if (positions == null) positions = new NodePositions(root);
-          changer.ApplyToNode(positions, target, source);
-        }
-        else
-        {
-          changer.ApplyToTarget(root, target, source);
-        }
+        // Only the changer's styles restyle what's already rendered: a
+        // revision or a (for:) makes content, so it's ignored here.
+        var styles = changer.GetStyleLayers(aroundLink: target is RenderLinkNode);
+        if (styles.Count == 0) continue;
+        var wrap = Changer.StyleNodeFor(styles, source);
+        if (page) MarkWholePage(wrap);
+        if (parents == null) parents = new NodeParents(root);
+        TargetWraps.Place(root, parents, target, wrap, wrap, order);
       }
+    }
+
+    /// <summary>Marks the layers of a wrap around the page <see cref="StyleSpec.WholePage"/>.</summary>
+    internal static void MarkWholePage(RenderStyleNode wrap)
+    {
+      for (int i = 0; i < wrap.Styles.Count; i++)
+        if (wrap.Styles[i] != null) wrap.Styles[i].WholePage = true;
     }
 
     /// <summary>

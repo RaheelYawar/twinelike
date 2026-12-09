@@ -115,6 +115,9 @@ namespace Harlowe.Runtime
     /// <see cref="RenderResult"/> keeps resolving to the same interaction.
     /// </summary>
     public string RegionId;
+
+    /// <summary>When its macro ran, among the page's enchantments and interactions: a later one's wraps go inside an earlier one's.</summary>
+    internal long Order;
   }
 
   /// <summary>
@@ -150,15 +153,14 @@ namespace Harlowe.Runtime
       if (root == null || interactions == null || clickHandlers == null) return;
 
       StripWraps(root);
+      TargetWraps.GatherPage(root);
       clickHandlers.Clear();
 
-      // The innermost interactive node this pass made around each container's
-      // content. A later interaction on the same container wraps inside it, so
-      // the first is outermost: reference's wraps go "outward-to-inward
+      // Each region is placed among its target's other wraps by when its
+      // macro ran (TargetWraps), so a later interaction or enchantment on the
+      // same target sits inside it: reference's wraps go "outward-to-inward
       // first-to-last" (`generalEnchantmentEvent` in ts/macrolib/enchantments.ts).
-      // Keyed by the container, so nothing wraps inside a wrap made for
-      // another target, such as a (link:) label's.
-      Dictionary<IRenderContainer, RenderInteractiveNode> innermost = null;
+      var parents = new NodeParents(root);
 
       for (int i = 0; i < interactions.Count; i++)
       {
@@ -193,15 +195,16 @@ namespace Harlowe.Runtime
         bool wrappedAny = false;
         int pos = 0;
         bool lambdaFailed = false;
-        NodePositions positions = null;
         for (int j = 0; j < targets.Count; j++)
         {
           if (!(targets[j] is IRenderContainer container)) continue;
 
           // Reference never arms completely empty hooks or links (`[]<foo|`
           // gets no <tw-enchantment> — the `:empty` filter), and they don't
-          // advance pos.
-          if (container.Children.Count == 0) continue;
+          // advance pos. The page's element always holds the passage's, so
+          // it's never empty.
+          bool page = ReferenceEquals(targets[j], root);
+          if (!page && container.Children.Count == 0) continue;
           pos++;
 
           // Armed-region styling: the fixed second-arg changer, or the changer
@@ -221,16 +224,10 @@ namespace Harlowe.Runtime
             {
               armChanger = EnchantmentPass.EvaluateViaLambda(root, interaction.ArmLambda,
                 interaction.Target, interaction.StringTarget, pos, ctx, targets[j], out lambdaFailed);
-              if (lambdaFailed)
-              {
-                // The match is now the error node, so don't arm it. On the
-                // root, the error replaced its content, earlier wraps included.
-                innermost?.Remove(container);
-                continue;
-              }
+              // The match is now the error node, so don't arm it.
+              if (lambdaFailed) continue;
             }
           }
-          wrappedAny = true;
 
           // Each wrap gets its own InteractiveRegion instance (sharing the id
           // and kind) so a later in-place mutation on one match's region can't
@@ -241,7 +238,7 @@ namespace Harlowe.Runtime
             {
               Id = interaction.RegionId,
               Kind = interaction.Kind,
-              WholePage = ReferenceEquals(targets[j], root),
+              WholePage = page,
               IsLink = interaction.LabelTarget
             }
           };
@@ -255,32 +252,27 @@ namespace Harlowe.Runtime
           {
             var styleNode = Changer.StyleNodeFor(armStyles, null);
             styleNode.SourceRegionId = interaction.RegionId;
+            if (page) EnchantmentPass.MarkWholePage(styleNode);
             styleNode.Children.Add(wrapped);
             wrapped = styleNode;
           }
 
-          if (targets[j] is RenderLinkNode)
+          if (interaction.LabelTarget)
           {
-            // A link arms node-and-all: the armed bracket goes around the
-            // RenderLinkNode (reference wraps <tw-enchantment> around
-            // <tw-link>), so the host keeps the flat Link event inside the
-            // interactive wrap and the link's own navigation stays live
-            // alongside the region event. StripWraps hoists the link back out
-            // through the same generalized unwrap.
-            interactiveNode.Children.Add(targets[j]);
-            if (positions == null) positions = new NodePositions(root);
-            positions.Replace(targets[j], wrapped);
+            // A (link:) label is its own region, as reference's <tw-link> is,
+            // so the region goes inside it, around its contents, and a wrap of
+            // ?link goes around both.
+            interactiveNode.Children.AddRange(container.Children);
+            container.Children.Clear();
+            container.Children.Add(wrapped);
+            wrappedAny = true;
           }
           else
           {
-            IRenderContainer holder = container;
-            if (innermost != null && innermost.TryGetValue(container, out var inner)) holder = inner;
-            var content = new List<RenderNode>(holder.Children);
-            interactiveNode.Children.AddRange(content);
-            holder.Children.Clear();
-            holder.Children.Add(wrapped);
-            if (innermost == null) innermost = new Dictionary<IRenderContainer, RenderInteractiveNode>();
-            innermost[container] = interactiveNode;
+            // A hook or a link is wrapped node and all, and the page inside
+            // its page-wide wraps; StripWraps hoists the target back out.
+            if (TargetWraps.Place(root, parents, targets[j], wrapped, interactiveNode, interaction.Order))
+              wrappedAny = true;
           }
         }
 

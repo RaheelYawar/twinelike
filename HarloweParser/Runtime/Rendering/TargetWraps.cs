@@ -1,0 +1,220 @@
+using System.Collections.Generic;
+
+namespace Harlowe.Runtime.Rendering
+{
+  /// <summary>
+  /// Where an enchantment, a <c>(change:)</c> or an interaction puts its wrap,
+  /// nested as 3.3.9 nests them. Reference wraps the target's own element each
+  /// time (<c>e.wrap</c> in <c>ts/internaltypes/enchantment.ts</c>), and
+  /// <c>updateEnchantments()</c> in <c>ts/section.ts</c> unwraps and rewraps
+  /// each persistent enchantment in turn, so after any render the wraps around
+  /// one target read, outermost first: every <c>(change:)</c>, in the order
+  /// they ran, then every <c>(enchant:)</c> and click or hover macro, in the
+  /// order their macros ran, then the hook's own changer, which reference puts
+  /// on the hook's element itself. Recorded on 3.3.9.
+  ///
+  /// <para>
+  /// A hook or a link is wrapped node and all, so its contents stay its
+  /// children. A link's own changer sits on reference's
+  /// <c>&lt;tw-expression&gt;</c>, outside the <c>&lt;tw-link&gt;</c>, so a
+  /// link's wraps go inside it. The page can't be wrapped from outside, so its
+  /// wraps go around its children, inside the page-wide wraps already there.
+  /// </para>
+  /// </summary>
+  internal static class TargetWraps
+  {
+    /// <summary>Taken off a <c>(change:)</c>'s order, so it sorts outside every persistent wrap.</summary>
+    private const long ChangeOffset = 1L << 62;
+
+    /// <summary>The order of a <c>(change:)</c> applied <paramref name="order"/>th: outside every enchantment and interaction, inside every earlier <c>(change:)</c>.</summary>
+    internal static long ChangeOrder(long order) => order - ChangeOffset;
+
+    /// <summary>
+    /// Places the wrap whose outermost node is <paramref name="outer"/> and
+    /// innermost <paramref name="inner"/> around <paramref name="target"/>, at
+    /// <paramref name="order"/> among its other wraps, and stamps every node of
+    /// the wrap with both. Returns false, placing nothing, when the target
+    /// isn't under <paramref name="root"/>.
+    /// </summary>
+    internal static bool Place(RenderRoot root, NodeParents parents, RenderNode target,
+                               RenderNode outer, IRenderContainer inner, long order)
+    {
+      Stamp(outer, inner, target, order);
+      if (ReferenceEquals(target, root))
+      {
+        IRenderContainer level = OpenPageLevel(root, order);
+        inner.Children.AddRange(level.Children);
+        level.Children.Clear();
+        level.Children.Add(outer);
+        parents?.Forget();
+        return true;
+      }
+
+      if (parents == null) parents = new NodeParents(root);
+      RenderNode below = target;
+      // A hook's own changer stays on the hook, inside everything else.
+      if (target is RenderHookNode
+          && parents.TryGetParent(target, out var owner)
+          && owner is RenderStyleNode own && own.IsAttachedChanger && own.Children.Count == 1)
+        below = own;
+      if (!parents.TryGetParent(below, out var parent)) return false;
+      while (IsWrapOf(parent, target, out long parentOrder) && parentOrder > order
+             && parent.Children.Count == 1 && parents.TryGetParent((RenderNode)parent, out var up))
+      {
+        below = (RenderNode)parent;
+        parent = up;
+      }
+
+      int at = parents.IndexOf(below);
+      if (at < 0) return false;
+      parent.Children[at] = outer;
+      inner.Children.Add(below);
+      parents.Moved(outer, parent, at);
+      parents.Moved(below, inner, 0);
+      for (var node = outer; !ReferenceEquals(node, inner); node = ((IRenderContainer)node).Children[0])
+        parents.Moved(((IRenderContainer)node).Children[0], (IRenderContainer)node, 0);
+      return true;
+    }
+
+    /// <summary>
+    /// The container a page-wide wrap of <paramref name="order"/> wraps the
+    /// children of: the innermost of the page-wide wraps that go outside it.
+    /// Content rendered after a page-wide <c>(change:)</c> first moves inside
+    /// it, as reference's wrap around <c>&lt;tw-story&gt;</c> holds it too.
+    /// </summary>
+    private static IRenderContainer OpenPageLevel(RenderRoot root, long order)
+    {
+      GatherPage(root);
+      IRenderContainer level = root;
+      while (level.Children.Count == 1 && IsWrapOf(level.Children[0], root, out long childOrder) && childOrder < order)
+        level = (IRenderContainer)level.Children[0];
+      return level;
+    }
+
+    /// <summary>
+    /// Moves what was rendered after a page-wide wrap inside it, down to the
+    /// innermost one, so the page's wraps hold the whole page. The passes run
+    /// it before they wrap anything, as does each page-wide wrap.
+    /// </summary>
+    internal static void GatherPage(RenderRoot root)
+    {
+      if (root == null) return;
+      IRenderContainer level = root;
+      while (level.Children.Count > 0 && IsWrapOf(level.Children[0], root, out _))
+      {
+        var wrap = (IRenderContainer)level.Children[0];
+        if (level.Children.Count > 1)
+        {
+          for (int i = 1; i < level.Children.Count; i++) wrap.Children.Add(level.Children[i]);
+          level.Children.RemoveRange(1, level.Children.Count - 1);
+        }
+        level = wrap;
+      }
+    }
+
+    private static void Stamp(RenderNode outer, IRenderContainer inner, RenderNode target, long order)
+    {
+      for (var node = outer; node != null; node = ReferenceEquals(node, inner) ? null : ((IRenderContainer)node).Children[0])
+      {
+        if (node is RenderStyleNode style)
+        {
+          style.WrapTarget = target;
+          style.WrapOrder = order;
+        }
+        else if (node is RenderInteractiveNode region)
+        {
+          region.WrapTarget = target;
+          region.WrapOrder = order;
+        }
+      }
+    }
+
+    /// <summary>True when <paramref name="node"/> is a wrap of <paramref name="target"/>, giving its order.</summary>
+    internal static bool IsWrapOf(object node, RenderNode target, out long order)
+    {
+      if (node is RenderStyleNode style && style.WrapTarget != null && ReferenceEquals(style.WrapTarget, target))
+      {
+        order = style.WrapOrder;
+        return true;
+      }
+      if (node is RenderInteractiveNode region && region.WrapTarget != null && ReferenceEquals(region.WrapTarget, target))
+      {
+        order = region.WrapOrder;
+        return true;
+      }
+      order = 0;
+      return false;
+    }
+  }
+
+  /// <summary>
+  /// Where each node under a root sits, recorded in one walk and kept as wraps
+  /// go in, so wrapping many targets doesn't search the page for each. A node
+  /// moved or made since, as a string target's occurrence wraps are, is found
+  /// by walking again.
+  /// </summary>
+  internal sealed class NodeParents
+  {
+    private readonly IRenderContainer _root;
+    private Dictionary<RenderNode, KeyValuePair<IRenderContainer, int>> _positions;
+
+    public NodeParents(IRenderContainer root)
+    {
+      _root = root;
+    }
+
+    public bool TryGetParent(RenderNode node, out IRenderContainer parent)
+    {
+      if (TryGetPosition(node, out parent, out _)) return true;
+      Record();
+      return TryGetPosition(node, out parent, out _);
+    }
+
+    /// <summary>Where <paramref name="node"/> sits in its parent, or -1 when it isn't under the root.</summary>
+    public int IndexOf(RenderNode node)
+    {
+      if (TryGetPosition(node, out _, out int index)) return index;
+      Record();
+      return TryGetPosition(node, out _, out index) ? index : -1;
+    }
+
+    /// <summary>Notes that <paramref name="node"/> now sits at <paramref name="index"/> in <paramref name="parent"/>.</summary>
+    public void Moved(RenderNode node, IRenderContainer parent, int index)
+    {
+      if (_positions != null) _positions[node] = new KeyValuePair<IRenderContainer, int>(parent, index);
+    }
+
+    /// <summary>Drops what was recorded, after a change this map wasn't told about.</summary>
+    public void Forget() => _positions = null;
+
+    private bool TryGetPosition(RenderNode node, out IRenderContainer parent, out int index)
+    {
+      if (_positions != null && _positions.TryGetValue(node, out var at)
+          && at.Value < at.Key.Children.Count && ReferenceEquals(at.Key.Children[at.Value], node))
+      {
+        parent = at.Key;
+        index = at.Value;
+        return true;
+      }
+      parent = null;
+      index = -1;
+      return false;
+    }
+
+    private void Record()
+    {
+      _positions = new Dictionary<RenderNode, KeyValuePair<IRenderContainer, int>>();
+      Record(_root);
+    }
+
+    private void Record(IRenderContainer container)
+    {
+      var children = container.Children;
+      for (int i = 0; i < children.Count; i++)
+      {
+        _positions[children[i]] = new KeyValuePair<IRenderContainer, int>(container, i);
+        if (children[i] is IRenderContainer c) Record(c);
+      }
+    }
+  }
+}

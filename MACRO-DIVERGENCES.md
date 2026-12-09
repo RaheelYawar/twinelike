@@ -891,7 +891,7 @@ In 3.3.9 `(button:)` puts its `enchantment-button` class among the changer's att
 
 ### 48. `(collapse:)` given to `(enchant:)` or `(change:)` doesn't collapse the target (found in the `(source:)` slice, 2026-12-01)
 
-In 3.3.9 `(enchant: ?a, (collapse:))|a>[a   b]` and `|a>[a   b](change: ?a, (collapse:))` both show `a b`, and the enchantment keeps collapsing what's appended later. Here the target keeps its whitespace, because whitespace collapses before the enchantment pass runs and `Changer.ApplyTo` applies only styles. Building it means collapsing a target after the pass, again on each later render, and deciding what `?page` does. `(collapse:)` on a hook or command works.
+In 3.3.9 `(enchant: ?a, (collapse:))|a>[a   b]` and `|a>[a   b](change: ?a, (collapse:))` both show `a b`, and the enchantment keeps collapsing what's appended later. Here the target keeps its whitespace, because whitespace collapses before the enchantment pass runs and the pass applies only styles. Building it means collapsing a target after the pass, again on each later render, and deciding what `?page` does. `(collapse:)` on a hook or command works.
 
 ### 49. `(source:)` of a command a custom macro made is an error (found in the `(source:)` slice, 2026-12-01)
 

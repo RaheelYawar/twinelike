@@ -213,6 +213,15 @@ namespace Harlowe.Runtime.Rendering
     /// </summary>
     public string SourceRegionId;
 
+    /// <summary>The node an enchantment, a <c>(change:)</c> or an interaction put this wrap around, or null for any other style node. With <see cref="WrapOrder"/>, it places later wraps of the same target (<see cref="TargetWraps"/>).</summary>
+    internal RenderNode WrapTarget;
+
+    /// <summary>Where this wrap sits among the wraps of <see cref="WrapTarget"/>: a smaller value is further out.</summary>
+    internal long WrapOrder;
+
+    /// <summary>True for the layers of a changer attached to what's inside, a hook, a link or a command. Reference puts a hook's on the hook's own element, so the hook's other wraps go around them.</summary>
+    internal bool IsAttachedChanger;
+
     public List<RenderNode> Children { get; } = new List<RenderNode>();
   }
 
@@ -371,6 +380,13 @@ namespace Harlowe.Runtime.Rendering
   {
     /// <summary>The bracketing region.</summary>
     public InteractiveRegion Region;
+
+    /// <summary>The node the interaction put this region around. See <see cref="RenderStyleNode.WrapTarget"/>.</summary>
+    internal RenderNode WrapTarget;
+
+    /// <summary>Where this region sits among the wraps of <see cref="WrapTarget"/>. See <see cref="RenderStyleNode.WrapOrder"/>.</summary>
+    internal long WrapOrder;
+
     public List<RenderNode> Children { get; } = new List<RenderNode>();
   }
 
@@ -635,46 +651,6 @@ namespace Harlowe.Runtime.Rendering
         if (children[i] is IRenderContainer c && RemoveDescendant(c, target)) return true;
       }
       return false;
-    }
-  }
-
-  /// <summary>
-  /// Where every node under a root sits, recorded in one walk, so wrapping many
-  /// <c>?link</c> matches doesn't search the page once per link.
-  /// </summary>
-  internal sealed class NodePositions
-  {
-    private readonly IRenderContainer _root;
-    private readonly Dictionary<RenderNode, KeyValuePair<IRenderContainer, int>> _positions =
-      new Dictionary<RenderNode, KeyValuePair<IRenderContainer, int>>();
-
-    public NodePositions(IRenderContainer root)
-    {
-      _root = root;
-      Record(root);
-    }
-
-    private void Record(IRenderContainer container)
-    {
-      var children = container.Children;
-      for (int i = 0; i < children.Count; i++)
-      {
-        _positions[children[i]] = new KeyValuePair<IRenderContainer, int>(container, i);
-        if (children[i] is IRenderContainer c) Record(c);
-      }
-    }
-
-    /// <summary>Replaces <paramref name="target"/> in place. A node moved since the walk, by a wrap around its parent's content, is searched for.</summary>
-    public bool Replace(RenderNode target, RenderNode replacement)
-    {
-      if (_positions.TryGetValue(target, out var at)
-          && at.Value < at.Key.Children.Count
-          && ReferenceEquals(at.Key.Children[at.Value], target))
-      {
-        at.Key.Children[at.Value] = replacement;
-        return true;
-      }
-      return RenderNodes.ReplaceChild(_root, target, replacement);
     }
   }
 }

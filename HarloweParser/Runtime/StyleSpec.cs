@@ -114,7 +114,17 @@ namespace Harlowe.Runtime
     /// <summary>Effect names from variadic <c>(text-style:)</c> that don't have a primitive flag — order preserved for diagnostic clarity; engines may ignore unsupported entries. <c>readonly</c> so the non-null invariant is enforced at the type system: callers mutate via <c>Add</c>/<c>Clear</c>/index, never by reassigning the field.</summary>
     public readonly List<TextEffect> Effects = new List<TextEffect>();
 
-    /// <summary>True iff every field is unset. A no-op spec; a renderer can skip emitting events for one.</summary>
+    /// <summary>
+    /// True on a layer around the whole page: one that <c>(enchant:)</c> or
+    /// <c>(change:)</c> aimed at <c>?page</c> or <c>?passage</c>, or the styling
+    /// of a click or hover region there, as in <c>(click: ?page, (bg: black))</c>.
+    /// Harlowe puts such a layer on the page's own element, so a host may paint
+    /// its background over its whole page, blank space included. It styles
+    /// nothing by itself, so <see cref="IsEmpty"/> ignores it.
+    /// </summary>
+    public bool WholePage;
+
+    /// <summary>True iff every field but <see cref="WholePage"/> is unset. A no-op spec; a renderer can skip emitting events for one.</summary>
     public bool IsEmpty =>
       !Bold && !Italic && !Underline && !Strikethrough && !Superscript &&
       Color == null && BackgroundColor == null && BackgroundImage == null &&
@@ -149,7 +159,8 @@ namespace Harlowe.Runtime
           || TransitionArrive != other.TransitionArrive
           || !Equals(Box, other.Box)
           || !Equals(FloatBox, other.FloatBox)
-          || !Equals(Button, other.Button))
+          || !Equals(Button, other.Button)
+          || WholePage != other.WholePage)
         return false;
       return EffectsEqual(Effects, other.Effects);
     }
@@ -179,6 +190,7 @@ namespace Harlowe.Runtime
       h = (h * 397) ^ (Box?.GetHashCode() ?? 0);
       h = (h * 397) ^ (FloatBox?.GetHashCode() ?? 0);
       h = (h * 397) ^ (Button?.GetHashCode() ?? 0);
+      h = (h * 397) ^ WholePage.GetHashCode();
       if (Effects != null)
       {
         h = (h * 397) ^ Effects.Count;
@@ -232,6 +244,7 @@ namespace Harlowe.Runtime
         Box = Box,
         FloatBox = FloatBox,
         Button = Button,
+        WholePage = WholePage,
       };
       for (int i = 0; i < Effects.Count; i++) copy.Effects.Add(Effects[i]);
       return copy;

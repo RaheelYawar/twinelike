@@ -164,6 +164,7 @@ namespace Harlowe.Runtime.Macros
       // armed wrap InteractionPass puts around each target match.
       context.Interactions.Add(new Interaction
       {
+        Order = context.NextWrapOrder(),
         Target = hookTarget,
         StringTarget = stringTarget,
         Kind = _kind,

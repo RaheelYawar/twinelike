@@ -97,6 +97,7 @@ namespace Harlowe.Runtime.Macros
       var hooks = args.GetRange(1, args.Count - 1);
       context.Interactions.Add(new Interaction
       {
+        Order = context.NextWrapOrder(),
         LabelTarget = true,
         Kind = InteractionKind.Click,
         RegionId = regionId,

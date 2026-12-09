@@ -163,6 +163,7 @@ namespace Harlowe.Runtime.Macros
       builder.PlantLinkLabel(regionId, text, revealReplacesLabel: false);
       context.Interactions.Add(new Interaction
       {
+        Order = context.NextWrapOrder(),
         LabelTarget = true,
         Kind = InteractionKind.Click,
         Undo = true,
