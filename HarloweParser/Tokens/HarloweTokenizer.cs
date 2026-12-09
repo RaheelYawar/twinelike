@@ -187,6 +187,7 @@ namespace Harlowe.Tokens
         case '<':
           if (TryScanHtmlComment(startPos, startLine, startCol)) return;
           if (TryScanHookNameLeft(startPos, startLine, startCol)) return;
+          if (TryScanWholeElement(startPos, startLine, startCol)) return;
           if (TryScanHtmlTag(startPos, startLine, startCol)) return;
           break;
         case '-':
@@ -964,6 +965,57 @@ namespace Harlowe.Tokens
       Emit(TokenType.HtmlTag, tag, startPos, startLine, startCol);
       return true;
     }
+
+    /// <summary>
+    /// Tries to consume a whole <c>&lt;script&gt;</c>, <c>&lt;style&gt;</c> or
+    /// <c>&lt;textarea&gt;</c> element as one <see cref="TokenType.HtmlTag"/>
+    /// token, so nothing inside is read as Harlowe code. It's reference's
+    /// <c>scriptStyleTag</c> pattern in <c>ts/markup/patterns.ts</c>, matched
+    /// without regard to case:
+    /// <c>&lt;(script|style|textarea)(?:"[^"]*"|'[^']*'|[^'"&gt;])*?&gt;[^]*?&lt;\/\1&gt;</c>.
+    /// So the name has no boundary (<c>&lt;scripted&gt;</c> starts one), the
+    /// opening tag may end in <c>/&gt;</c>, and the element runs to the first
+    /// end tag of its name with nothing before the <c>&gt;</c>. An opening tag
+    /// with no such end tag returns false and is scanned as an ordinary tag.
+    /// </summary>
+    private bool TryScanWholeElement(int startPos, int startLine, int startCol)
+    {
+      string name = null;
+      for (int i = 0; i < WholeElementNames.Length && name == null; i++)
+        if (MatchStringIgnoringCase(_pos + 1, WholeElementNames[i])) name = WholeElementNames[i];
+      if (name == null) return false;
+
+      // The opening tag's attributes, a quoted value whole, up to the first '>'.
+      int look = _pos + 1 + name.Length;
+      while (look < _src.Length && _src[look] != '>')
+      {
+        char ch = _src[look];
+        if (ch == '"' || ch == '\'')
+        {
+          int close = _src.IndexOf(ch, look + 1);
+          if (close < 0) return false;
+          look = close + 1;
+        }
+        else
+        {
+          look++;
+        }
+      }
+      if (look >= _src.Length) return false;
+
+      string endTag = "</" + name + ">";
+      int end = look + 1;
+      while (end < _src.Length && !MatchStringIgnoringCase(end, endTag)) end++;
+      if (end >= _src.Length) return false;
+
+      int len = end + endTag.Length - _pos;
+      string element = _src.Substring(_pos, len);
+      AdvanceN(len);
+      Emit(TokenType.HtmlTag, element, startPos, startLine, startCol);
+      return true;
+    }
+
+    private static readonly string[] WholeElementNames = { "script", "style", "textarea" };
 
     /// <summary>
     /// Consumes a single- or double-quoted string literal (the opening quote
@@ -1760,6 +1812,19 @@ namespace Harlowe.Tokens
       if (pos + s.Length > _src.Length) return false;
       for (int i = 0; i < s.Length; i++)
         if (_src[pos + i] != s[i]) return false;
+      return true;
+    }
+
+    /// <summary>As <see cref="MatchStringAt"/>, with ASCII letters in any case. <paramref name="s"/> is lower case.</summary>
+    private bool MatchStringIgnoringCase(int pos, string s)
+    {
+      if (pos + s.Length > _src.Length) return false;
+      for (int i = 0; i < s.Length; i++)
+      {
+        char ch = _src[pos + i];
+        if (ch >= 'A' && ch <= 'Z') ch = (char)(ch + 32);
+        if (ch != s[i]) return false;
+      }
       return true;
     }
 
