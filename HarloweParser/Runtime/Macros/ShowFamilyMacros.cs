@@ -84,10 +84,11 @@ namespace Harlowe.Runtime.Macros
       if (error != null) return error;
       if (context.Output == null)
         return HarloweValue.OfError("(link-show:) can only be used in passage prose in this engine");
-      // Outside a tree-building render there's nothing to arm: show the label.
+      // Outside a tree-building render there's nothing to arm: show the
+      // label, decoded as a planted one is.
       if (!(context.Output is RenderTreeBuilder builder))
       {
-        context.Output.Text(text);
+        context.Output.Text(CharacterReferences.DecodeText(text));
         return null;
       }
 

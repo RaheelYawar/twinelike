@@ -1,7 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using Harlowe.Parsing;
 using Harlowe.Runtime;
+using Harlowe.Runtime.Macros;
+using Harlowe.Tokens;
 using Xunit;
 
 namespace Harlowe.Tests.Runtime
@@ -155,6 +158,22 @@ namespace Harlowe.Tests.Runtime
     public void ALinkMacrosLabel_IsDecoded()
     {
       Assert.Equal("a& b", Shown(Render("(link: \"a&amp b\")[x]")));
+    }
+
+    // With no tree to plant a link in, a link macro shows its label as text,
+    // decoded as a planted label is.
+    [Theory]
+    [InlineData("(link-show: \"a&amp;b\", ?h)|h)[x]")]
+    [InlineData("(link-undo: \"a&amp;b\")")]
+    public void ALinkMacrosLabelOnAPlainOutput_IsDecoded(string source)
+    {
+      var registry = new MacroRegistry();
+      StandardMacros.RegisterAll(registry);
+      var ctx = new MacroContext { Store = new HarloweVariableStore(), Invoker = registry };
+      registry.Context = ctx;
+      var output = new BufferedRenderOutput();
+      new BodyRenderer(output, registry, ctx).Render(new HarloweBodyParser().Parse(new HarloweTokenizer().Tokenize(source), source));
+      Assert.StartsWith("a&b", output.Text);
     }
 
     [Theory]

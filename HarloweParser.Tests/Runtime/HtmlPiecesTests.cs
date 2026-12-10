@@ -146,5 +146,19 @@ namespace Harlowe.Tests.Runtime
       story.AddPassage(new HarlowePassage { Name = "s2", RawBody = "<i>t", Tags = new System.Collections.Generic.List<string> { "startup" } });
       Assert.Equal("<span> 's' </span> <i> 't' </i> <i> 'x' </i>", Events(new StorySession(story).Render()));
     }
+
+    // Inside the style the first left open, the second's start tag and its <b>
+    // are text, and its </style> ends it: 3.3.9 shows y and x plain (recorded).
+    [Theory]
+    [InlineData("<b>t</style>u", "<style> <b> 't' </style> 'ux'")]
+    [InlineData("t</style><b>u", "<style> 't' </style> <b> 'u' </b> <b> 'x' </b>")]
+    [InlineData("<b>t", "<style> <b> 'tx' </style>")]
+    public void AStartupPassage_CarriesOnInsideAStyleTheOneBeforeLeftOpen(string second, string events)
+    {
+      var story = Story("x");
+      story.AddPassage(new HarlowePassage { Name = "s1", RawBody = "<style>", Tags = new System.Collections.Generic.List<string> { "startup" } });
+      story.AddPassage(new HarlowePassage { Name = "s2", RawBody = second, Tags = new System.Collections.Generic.List<string> { "startup" } });
+      Assert.Equal(events, Events(new StorySession(story).Render()));
+    }
   }
 }

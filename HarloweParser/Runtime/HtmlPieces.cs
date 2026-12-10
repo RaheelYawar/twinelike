@@ -44,6 +44,10 @@ namespace Harlowe.Runtime
 
       // A p opened and not closed since, which only an include's end looks at.
       public bool OpenP;
+
+      // An include that ended inside a script, style or textarea, whose
+      // elements are the last of this piece's: the next include carries on in it.
+      public Piece Unended;
     }
 
     private readonly List<Piece> _pieces = new List<Piece>();
@@ -64,8 +68,31 @@ namespace Harlowe.Runtime
     /// <c>&lt;span style="color:red"&gt;&lt;b&gt;s</c> leaves the passage's
     /// text bold but not red, and its <c>&lt;div style="color:red"&gt;s</c>
     /// leaves it red (recorded).
+    ///
+    /// <para>
+    /// Inside a script, style or textarea an include left open, the next
+    /// include's start tag is text too, so that include carries on: in 3.3.9,
+    /// with one startup passage's <c>&lt;style&gt;</c> open, the next one's
+    /// <c>&lt;b&gt;x&lt;/style&gt;y</c> leaves <c>y</c> and the passage
+    /// plain (recorded).
+    /// </para>
     /// </summary>
-    public void BeginInclude() => _pieces.Add(new Piece { IsInclude = true });
+    public void BeginInclude()
+    {
+      var parent = _pieces.Count > 0 ? _pieces[_pieces.Count - 1] : null;
+      if (parent == null || parent.Unended == null || !parent.InRawText)
+      {
+        _pieces.Add(new Piece { IsInclude = true });
+        return;
+      }
+      var include = parent.Unended;
+      int from = parent.Open.Count - include.Open.Count;
+      parent.Open.RemoveRange(from, include.Open.Count);
+      parent.Tags.RemoveRange(from, include.Tags.Count);
+      parent.InRawText = false;
+      parent.Unended = null;
+      _pieces.Add(include);
+    }
 
     /// <summary>Ends the current piece, writing end tags to <paramref name="output"/> for what it left open, innermost first.</summary>
     public void End(IRenderOutput output)
@@ -90,7 +117,11 @@ namespace Harlowe.Runtime
       {
         parent.Open.AddRange(include.Open);
         parent.Tags.AddRange(include.Tags);
-        if (include.InRawText) parent.InRawText = true;
+        if (include.InRawText)
+        {
+          parent.InRawText = true;
+          parent.Unended = include;
+        }
         return;
       }
       for (int i = include.Open.Count - 1; i >= 0; i--) output.Html("</" + include.Open[i] + ">");
@@ -117,6 +148,7 @@ namespace Harlowe.Runtime
           open.RemoveAt(open.Count - 1);
           piece.Tags.RemoveAt(piece.Tags.Count - 1);
           piece.InRawText = false;
+          piece.Unended = null;
         }
         return;
       }
