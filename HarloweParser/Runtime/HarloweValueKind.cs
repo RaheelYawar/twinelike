@@ -87,6 +87,12 @@ namespace Harlowe.Runtime
     Command,
 
     /// <summary>A collection of unique values, made by <c>(ds:)</c>. Stored as a <see cref="System.Collections.Generic.List{T}"/> of <see cref="HarloweValue"/>s in the order they were added, which is the order it prints in.</summary>
-    Dataset
+    Dataset,
+
+    /// <summary>
+    /// <c>some of $a</c>, <c>all of $a</c>, <c>start of $a</c> or <c>end of $a</c>, which stands for the values of an array,
+    /// string or dataset in a comparison. Can't be stored, printed or given to a macro. Stored as a <see cref="DeterminerValue"/>.
+    /// </summary>
+    Determiner
   }
 }

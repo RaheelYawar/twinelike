@@ -49,6 +49,17 @@ namespace Harlowe
     /// </summary>
     public bool UnsetReadsAsZero { get; private set; }
 
+    /// <summary>
+    /// Whether <c>any</c> is a determiner, a second name for <c>some</c>, so
+    /// <c>any of $a is 2</c> and <c>$a's any is 2</c> ask whether any value of
+    /// <c>$a</c> is 2. 3.3.9's <c>objectOrMapGet</c> accepts
+    /// <c>"some"</c>, <c>"any"</c>, <c>"all"</c>, <c>"start"</c> and
+    /// <c>"end"</c>; 4.0-unstable's in <c>ts/internaltypes/varref.ts</c> drops
+    /// <c>any</c>, leaving it the datatype only, so reading it is an error
+    /// there. Consumed by the evaluator's data-name resolution.
+    /// </summary>
+    public bool AnyDeterminer { get; private set; }
+
     private HarloweProfile() { }
 
     /// <summary>Harlowe 3 semantics, pinned to 3.3.9 — the last 3.x release. Twine binds a story to the newest version within its major, so a 3.2-authored story has been running under 3.3.9 rules for years; lock-in is per major, not per minor.</summary>
@@ -56,6 +67,7 @@ namespace Harlowe
     {
       CommentMarkup = false,
       UnsetReadsAsZero = true,
+      AnyDeterminer = true,
     };
 
     /// <summary>Harlowe 4 semantics, tracking the 4.0-unstable branch until 4.0 releases.</summary>
@@ -63,6 +75,7 @@ namespace Harlowe
     {
       CommentMarkup = true,
       UnsetReadsAsZero = false,
+      AnyDeterminer = false,
     };
 
     /// <summary>
