@@ -19,6 +19,13 @@ namespace Harlowe.Runtime.Saving
     /// <summary>The live turn the load lands on (the blob's last moment). Null on failure.</summary>
     public Moment Present;
 
+    /// <summary>
+    /// The seed the first turn started from, when the save records one apart from
+    /// the first turn's own (a <c>(seed:)</c> in that turn changed it); otherwise null,
+    /// and the first turn's <see cref="Moment.Seed"/> is also where it started.
+    /// </summary>
+    public string InitialSeed;
+
     /// <summary>Human-readable failure reason, or null on success.</summary>
     public string Error;
 
