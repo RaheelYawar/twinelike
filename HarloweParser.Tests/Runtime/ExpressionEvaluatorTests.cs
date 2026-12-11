@@ -2076,11 +2076,63 @@ namespace Harlowe.Tests.Runtime
     }
 
     [Fact]
-    public void Unpack_SpreadInPattern_Errors()
+    public void Unpack_SpreadVariable_TakesTheRest()
     {
-      var v = EvalUnpackArg("(a: 1, 2) into (a: ...$x)");
+      // 3.3.9: `(unpack: (a: 1, 2, 3) into (a: _a, ..._rest))` sets _rest to (a: 2, 3).
+      var store = new HarloweVariableStore();
+      Assert.False(EvalUnpackArg("(a: 1, 2, 3) into (a: $x, ...$rest)", store).IsError);
+      Assert.Equal(1, store.Get("x", false).AsNumber);
+      var rest = store.Get("rest", false).AsArray;
+      Assert.Equal(2, rest.Count);
+      Assert.Equal(2, rest[0].AsNumber);
+      Assert.Equal(3, rest[1].AsNumber);
+    }
+
+    [Fact]
+    public void Unpack_SpreadVariable_AloneTakesEverything()
+    {
+      var store = new HarloweVariableStore();
+      Assert.False(EvalUnpackArg("(a: 1, \"b\") into (a: ...$r)", store).IsError);
+      Assert.Equal(2, store.Get("r", false).AsArray.Count);
+    }
+
+    [Fact]
+    public void Unpack_SpreadVariable_IsRestrictedToArrays()
+    {
+      // The rest is `...any-type`, so the variable then holds only arrays.
+      var store = new HarloweVariableStore();
+      Assert.False(EvalUnpackArg("(a: 1, 2, 3) into (a: $x, ...$rest)", store).IsError);
+      Assert.Equal("(a:...any)", store.GetTypeRestriction("rest", false).ToSource());
+      Assert.Null(store.GetTypeRestriction("x", false));
+    }
+
+    [Fact]
+    public void Unpack_SpreadVariable_NeedsAValueLeft()
+    {
+      // 3.3.9 errors when the pattern outlasts the source, rest or not.
+      var v = EvalUnpackArg("(a: 1) into (a: $x, ...$rest)");
       Assert.True(v.IsError);
-      Assert.Contains("typed variable", v.ErrorMessage);
+      Assert.Equal("I can't unpack this array because it needs 1 more value.", v.ErrorMessage);
+      Assert.True(EvalUnpackArg("(a: 1, 2) into (a: ...$r, $y)").IsError);
+    }
+
+    [Fact]
+    public void Unpack_SpreadVariable_InADatamapPatternTakesTheValue()
+    {
+      // 3.3.9: `(unpack: (dm: "a", 1) into (dm: "a", ..._r))` sets _r to 1,
+      // and the variable can hold a string afterwards.
+      var store = new HarloweVariableStore();
+      Assert.False(EvalUnpackArg("(dm: \"a\", 1) into (dm: \"a\", ...$r)", store).IsError);
+      Assert.Equal(1, store.Get("r", false).AsNumber);
+      Assert.Null(store.GetTypeRestriction("r", false));
+    }
+
+    [Fact]
+    public void Unpack_SpreadOfAnythingElse_Errors()
+    {
+      var v = EvalUnpackArg("(dm: \"a\", 1) into (dm: \"a\", ...\"x\")");
+      Assert.True(v.IsError);
+      Assert.Contains("need a datatype or a variable", v.ErrorMessage);
     }
 
     [Fact]

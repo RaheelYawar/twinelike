@@ -48,8 +48,18 @@ namespace Harlowe.Runtime
     {
       if (item.IsError) return item;
       if (lambda == null || lambda.Node == null) return HarloweValue.OfError("missing lambda");
-      if (lambda.Node.WhereClause == null) return HarloweValue.OfError("lambda has no 'where' clause");
-      return Run(lambda, item, pos, ctx, lambda.Node.WhereClause, null);
+      var node = lambda.Node;
+      if (node.WhereClause == null)
+      {
+        if (!node.IsEach) return HarloweValue.OfError("lambda has no 'where' clause");
+        // `each _x` is `_x where true`: the item still has to suit a typed
+        // variable, and `it` is still set to it.
+        var typeError = CheckType(node.ParameterDatatype, node.ParameterName, node.ParameterIsTemporary, item, ctx, null);
+        if (typeError != null) return typeError;
+        ctx.Store.SetIt(item);
+        return HarloweValue.OfBool(true);
+      }
+      return Run(lambda, item, pos, ctx, node.WhereClause, null);
     }
 
     /// <summary>
@@ -122,6 +132,12 @@ namespace Harlowe.Runtime
 
       var evaluator = new ExpressionEvaluator(ctx.Store, ctx.EvaluationContext, ctx.Invoker, ctx.Rng, ctx.Profile);
 
+      // The item variable takes its value first, then the accumulator, as in
+      // reference's apply(), so a type error names the item's first.
+      var typeError = CheckType(node.ParameterDatatype, node.ParameterName, node.ParameterIsTemporary, item, ctx, evaluator)
+        ?? CheckType(node.MakingDatatype, node.MakingName, node.MakingIsTemporary, accumulator, ctx, evaluator);
+      if (typeError != null) return typeError;
+
       ctx.Store.SetIt(HarloweValue.OfError($"I can't use 'it', or an implied 'it', in {Describe(node)}"));
       using (ctx.Store.PushPosBinding(pos))
       using (ctx.Store.PushBinding(node.MakingName, node.MakingIsTemporary, accumulator))
@@ -134,11 +150,28 @@ namespace Harlowe.Runtime
           var keep = evaluator.Evaluate(node.WhereClause);
           if (keep.IsError) return keep;
           if (keep.Kind != HarloweValueKind.Bool)
-            return HarloweValue.OfError($"lambda 'where' clause must produce a Bool; got {keep.Kind}");
+            return HarloweValue.OfError($"This lambda's 'where' clause must evaluate to true or false, not {keep.ObjectName}.");
           if (!keep.AsBool) return accumulator;
         }
         return evaluator.Evaluate(node.ViaClause);
       }
+    }
+
+    /// <summary>
+    /// For a typed lambda variable, <c>num-type _x</c>, the error when
+    /// <paramref name="value"/> isn't of its type, reference's
+    /// <c>setArgument</c> in <c>ts/datatypes/lambda.ts</c>, which sets the
+    /// variable through a <c>TypedVar</c>; null when it is, or the variable
+    /// has no type. The type is evaluated each time, in the caller's scope.
+    /// </summary>
+    internal static HarloweValue CheckType(IExpressionNode datatype, string name, bool isTemporary, HarloweValue value, MacroContext ctx, ExpressionEvaluator evaluator)
+    {
+      if (datatype == null || name == null) return null;
+      evaluator = evaluator ?? new ExpressionEvaluator(ctx.Store, ctx.EvaluationContext, ctx.Invoker, ctx.Rng, ctx.Profile);
+      var type = evaluator.Evaluate(datatype);
+      if (type.IsError) return type;
+      if (ExpressionEvaluator.Matches(value, type, ctx)) return null;
+      return HarloweValue.OfError($"I can't set {(isTemporary ? "_" : "$")}{name} to {value.ObjectName} because it's been restricted to {type.ToSource()}-type data.");
     }
 
     /// <summary>
@@ -193,6 +226,8 @@ namespace Harlowe.Runtime
       if (tooDeep != null) return tooDeep;
       var node = lambda.Node;
       var evaluator = new ExpressionEvaluator(ctx.Store, ctx.EvaluationContext, ctx.Invoker, ctx.Rng, ctx.Profile);
+      var typeError = CheckType(node.ParameterDatatype, node.ParameterName, node.ParameterIsTemporary, item, ctx, evaluator);
+      if (typeError != null) return typeError;
 
       ctx.Store.SetIt(item);
       using (ctx.Store.PushPosBinding(pos))
@@ -206,7 +241,7 @@ namespace Harlowe.Runtime
         var result = via == null ? null : evaluator.Evaluate(via);
         if (verdict.IsError) return verdict;
         if (verdict.Kind != HarloweValueKind.Bool)
-          return HarloweValue.OfError($"lambda 'where' clause must produce a Bool; got {verdict.Kind}");
+          return HarloweValue.OfError($"This lambda's 'where' clause must evaluate to true or false, not {verdict.ObjectName}.");
         if (via == null) return verdict;
         return verdict.AsBool ? result : null;
       }

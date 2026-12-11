@@ -19,6 +19,8 @@ namespace Harlowe.Runtime.Macros
     {
       if (args[0].Kind != HarloweValueKind.Lambda)
         return HarloweValue.OfError("(find:) first argument must be a lambda");
+      var clauseError = LambdaArgs.CheckClauses(Name, args, 0, "where");
+      if (clauseError != null) return clauseError;
 
       var lambda = args[0].AsLambda;
       var items = LambdaArgs.Items(args, startIndex: 1);
