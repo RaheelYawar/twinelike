@@ -9,11 +9,13 @@ in `COMPATIBILITY.md`.
 ## Counts
 
 - **High severity (0 active, 6 fixed)**: silent wrong result or breaks documented Harlowe idioms.
-- **Medium severity (0 active, 10 fixed, 1 reclassified)**: error-message divergence, missing feature an author would expect, or rare-case wrong result.
-- **Low severity (30 active, 5 fixed)**: documented as deliberate or marginal.
+- **Medium severity (1 active, 10 fixed, 1 reclassified)**: error-message divergence, missing feature an author would expect, or rare-case wrong result.
+- **Low severity (34 active, 5 fixed)**: documented as deliberate or marginal.
 
-**30 active, all low-severity** — #26 (deliberate: a printed array renders each
-item separately, so markup can't span items), #17 (load-guard vs intra-turn `(goto:)`),
+**35 active, one medium-severity** — #54 (medium: `(for:)` rejects a `where`
+lambda, which its own article uses). Low: #26 (deliberate: a printed array renders each
+item separately, so markup can't span items, and a datamap prints its names
+sorted), #17 (load-guard vs intra-turn `(goto:)`),
 #21 (deliberate: out-of-range array sets
 error rather than growing sparse holes), #23 (deliberate: a `via`-lambda's RNG
 draw is rewound per match so the passes stay idempotent), #24 (deliberate: the
@@ -38,7 +40,11 @@ or formatting inside a list item keeps the rest of the item), #45 (an unpaired
 style changers that give the same styling compare equal), #47
 (`(text-style: "none")` after `(button:)` clears the button), #48 (`(collapse:)` given to
 `(enchant:)` or `(change:)` doesn't collapse the target), #49 (`(source:)` of a command a
-custom macro made is an error), #50 (under the 4.0 profile, colours print and convert as in 3.3.9), #51 (`(rerun: ?passage)` is an error), #52 (a save `(load-game:)` can't load is an error, not a dialog), #53 (deliberate: a `<script>` in a passage doesn't run).
+custom macro made is an error), #50 (under the 4.0 profile, colours print and convert as in 3.3.9), #51 (`(rerun: ?passage)` is an error), #52 (a save `(load-game:)` can't load is an error, not a dialog), #53 (deliberate: a `<script>` in a passage doesn't run), #55 (string
+escapes: an unknown escape keeps its backslash, `\0` is NUL, `\u{…}` isn't
+decoded), #56 (`(modulo:)` exists here and in no Harlowe), #57 (deliberate:
+`(lowerfirst:)` and `(upperfirst:)` change only the first letter), #58 (some
+calls 3.3.9 rejects work here).
 
 Each section lists its entries in number order; #27 was never used. "Reclassified" means the
 finding was real but misattributed — #7 recorded a Harlowe 4.0 behaviour as a
@@ -384,13 +390,8 @@ possibly-empty array unguarded. Registered under both `for` and `loop`. See
 `ForMacro.cs`, `StandardMacros.cs`, and the `For_ZeroItemArgs_*`/`Loop_*` tests.
 Original finding below.
 
-> **Related remaining gap (not part of #10, still open):** reference `(for:)`
-> also accepts a `where`-filter lambda — its own documented example is
-> `(for: _ingredient where it contains "petal", ...$reagents)` — filtering the
-> iterated items. Ours requires an `each`-form lambda and rejects the `where`
-> form (pinned by `ForMacroTests.For_NonEachLambda_Errors`). Supporting it means
-> applying the lambda's `where` clause as a filter inside the iteration loop
-> (`Changer.RunIteration` / `IterationSpec`). File as its own slice if wanted.
+> **Related remaining gap (not part of #10):** reference `(for:)` also accepts
+> a `where`-filter lambda. It is filed as #54.
 
 - **Ours**: `MinArgs=2` (lambda + at least one item). No `loop` alias. See
   `HarloweParser\Runtime\Macros\ForMacro.cs` and `StandardMacros.cs`.
@@ -495,14 +496,20 @@ and — since reference stringifies numbers into that same sort — a numeric
 string like `"1"` interleaves with numbers there but sorts with the strings
 here. See the `Sorted_*` tests in `LambdaMacroTests`. Original finding below.
 
+**Update (2026-12-11).** Both remaining differences are gone: `(sorted:)`
+compares every key's string form with `NaturalOrder`, as reference's `EnSort`
+does, so `(sorted: "b","A","a","B")` is `a,A,b,B`, `(sorted: "a10","a9","a1")`
+is `a1,a9,a10` and `(sorted: 3, "2", 1)` is `1,2,3`, as in 3.3.9. Accented text
+sorts as #34 describes.
+
 - **Ours**: Requires every value to share the first value's kind; a mixed-kind
   input errors with "(sorted:) can't compare values of different types".
   Numbers sort numerically, strings via `string.CompareOrdinal`. (The
   docstring has since been rewritten to document this divergence honestly —
   2026-07-07 audit; the behaviour itself is unchanged.) See
   `HarloweParser\Runtime\Macros\SortedMacro.cs` (the `item.Kind != kind`
-  check). (The ordinal-vs-alphanumeric string ordering is a
-  separate, deliberately-documented divergence — see CLAUDE.md.)
+  check). (The ordinal-vs-alphanumeric string ordering was a
+  separate divergence, documented in the macro's docstring; resolved 2026-12-11.)
 - **Reference**: Sorts mixed arrays, numbers ahead of strings. The doc's own
   example `(sorted: ...$a)` over `(a:'A','C','E','G',2,1)` produces
   `(a:1,2,"A","C","E","G")`. Also accepts an optional leading `via` key-lambda
@@ -602,6 +609,13 @@ stay idempotent because the rehomed text is contiguous on re-find. See the
 - **Fix**: rework `TextOccurrenceFinder` to walk a flattened text-node run (the
   `findTextInNodes` model) and split across nodes, instead of scanning each
   `RenderTextNode` in isolation.
+
+### 54. `(for:)` rejects a `where` lambda (found in the 2026-12-08 review)
+
+- **Ours**: `ForMacro` requires an `each` lambda, so a `where` lambda is an in-prose error.
+- **Reference**: `(for:)`'s signature is `[Lambda.TypeSignature('where'), zeroOrMore(Any)]` (`ts/macrolib/stylechangers.ts`), and its article's second example is `(for: _ingredient where it contains "petal", ...$reagents)`: the hook repeats for each value the `where` clause accepts, when the changer is applied.
+- **Trigger**: `(for: _x where _x > 1, 1, 2, 3)[_x;]` is `2;3;` in 3.3.9 and two errors here.
+- **User-visible**: a documented form of a basic macro fails. Medium, as a missing feature an author would expect. **Fix**: accept a `where` lambda with a named variable, and filter the items through it where `IterationSpec` is applied, as reference's second function filters with `lambda.filter`.
 
 ---
 
@@ -803,10 +817,10 @@ type signature). See the `ValidateOperators_*` tests in
 
 ### 26. A printed array renders each item separately (deliberate; found in the printed-markup slice, 2026-11-21)
 
-- **Ours**: `BodyRenderer.EmitPrinted` renders each item as its own markup source, joined by commas. A datamap prints as literal `key:value` text.
-- **Reference**: `printBuiltinValue` joins the items into one string before rendering, so markup can span items, and prints a datamap as an HTML table with verbatim cells.
+- **Ours**: `BodyRenderer.EmitPrinted` renders each item as its own markup source, joined by commas. A datamap prints as literal `key:value` text, its names sorted, numbers first.
+- **Reference**: `printBuiltinValue` joins the items into one string before rendering, so markup can span items, and prints a datamap as an HTML table with verbatim cells, in the order its names were added: `(print: (dm: "b", 1, "a", 2))` is a table reading `b1a2` in 3.3.9 and `a:2,b:1` here.
 - **Trigger**: `(print: (a: "''x", "y''"))`, where the bold opens in one item and closes in another.
-- **User-visible**: those delimiters stay literal. Deliberate: per-item rendering keeps non-string items such as datatypes and changers from being parsed as markup, and the core never puts HTML tables into the render channel.
+- **User-visible**: those delimiters stay literal. Deliberate: per-item rendering keeps non-string items such as datatypes and changers from being parsed as markup, and the core never puts HTML tables into the render channel. The names are sorted because a `Dictionary`'s enumeration order isn't guaranteed and differs between runtimes (`HarloweValue.JoinDatamap`).
 
 ### 28. Custom macro recursion stops sooner than in a browser (deliberate; found in the custom macro slice, 2026-11-22)
 
@@ -834,7 +848,7 @@ A changer written before `(show:)` styles the hook it reveals, and a false condi
 
 ### 34. Natural order is approximate for accented text and hex strings (found in the dataset slice, 2026-11-23)
 
-Spreading a dataset, `(passages:)`, the order `startup` passages run in, and `(dm-names:)`, `(dm-values:)` and `(dm-entries:)` all sort with `NaturalOrder`, which covers ASCII exactly. Real 3.3.9 uses the browser's English collator, so `(a: ...(ds: "é", "e", "z"))` is `e,é,z` there and `e,z,é` here, because other letters sort after `z`. It also reads `"0x10"` as the number 16, so `(dm-names:)` puts `"0x9"` before `"0x10"`, and reads date-shaped strings as dates. Neither is implemented here.
+Spreading a dataset, `(passages:)`, the order `startup` passages run in, `(sorted:)`, and `(dm-names:)`, `(dm-values:)` and `(dm-entries:)` all sort with `NaturalOrder`, which covers ASCII exactly. Real 3.3.9 uses the browser's English collator, so `(a: ...(ds: "é", "e", "z"))` is `e,é,z` there and `e,z,é` here, because other letters sort after `z`. It also reads `"0x10"` as the number 16, so `(dm-names:)` puts `"0x9"` before `"0x10"`, and reads date-shaped strings as dates. Neither is implemented here.
 
 ### 35. Limits on `(for:)` passes, the length of `(range:)` and the array macros, print depth, live hooks and changer size (deliberate; found in the `(range:)` slice, 2026-11-23)
 
@@ -912,7 +926,36 @@ When a slot holds a save that can't be loaded, such as one that visited a passag
 
 ### 53. A `<script>` in a passage doesn't run (deliberate; found in the styles slice, 2026-12-09)
 
-3.3.9 runs a script element in passage prose. Here a story's JavaScript never runs, so a script can't change a variable or the page. Reference's spec "errors if a non-Harlowe value is assigned to a Harlowe variable" sets `$foo` to a JavaScript `Map` that way and expects printing it to error, so two of its checks fail under both profiles. They passed by accident until the element was taken whole, as 3.3.9's lexer takes it, because the script's text was read as Harlowe and errored.
+3.3.9 runs a script element in passage prose. Here a story's JavaScript never runs, so a script can't change a variable or the page. Reference's spec "errors if a non-Harlowe value is assigned to a Harlowe variable" sets `$foo` to a JavaScript `Map` that way and expects printing it to error, so two of its checks fail under both profiles. They passed by accident until the element was taken whole, as 3.3.9's lexer takes it, because the script's text was read as Harlowe and errored. The spec "errors if a Harlowe-only value is accessed from Javascript" fails the same way for a lambda, `(set: $foo to via it + 1)<script>window.foo = $foo</script>$foo`, which passed by accident while storing that lambda was an error.
+
+### 55. String escapes differ (partly deliberate; found in the 2026-12-08 review)
+
+Reference hands a string literal to JavaScript, so it gets JavaScript's escapes. `HarloweTokenizer.DecodeEscape` reads the common ones the same way (`\n`, `\t`, `\"`, `\xHH`, `\uHHHH` and so on) and differs on the rest, measured on 3.3.9:
+
+- An unknown escape keeps its backslash: `"C:\Users"` prints `C:\Users` here and `C:Users` there. Deliberate, per the docstring: Twee from other tools embeds literal backslashes, such as Windows paths.
+- `"\0"` is the NUL character here and the digit `0` there, because reference rewrites it to dodge strict mode. Deliberate, per the docstring. A host that passes text to native code may see the NUL cut it short.
+- `"\u{41}"` isn't decoded here; it's `A` there.
+- An ill-formed `"\x4"` or a legacy octal `"\1"` prints as written here. In 3.3.9 it stops with "An internal error occurred", so no working story contains one.
+
+A backslash ending a line inside a string is the same in both: it stays in the string. The visible difference is markup line continuation in prose, which `TODO.md` lists.
+
+### 56. `(modulo:)` exists here and in no Harlowe (found in the 2026-12-08 review)
+
+`ModuloMacro` registers `(modulo: a, b)`, which neither 3.3.9 nor the 4.0 source has: 3.3.9 says "I can't run the macro 'modulo' because it doesn't exist." Harlowe's remainder is the `%` operator, which matches. No story written for Harlowe uses `(modulo:)`, but a story written here that does won't run in Harlowe.
+
+### 57. `(lowerfirst:)` and `(upperfirst:)` change only the first letter (deliberate; found in the 2026-12-08 review)
+
+`StringFnMacro`'s `CaseFirst` changes the case of the first letter or digit and leaves the rest alone, so names like `McDonald` survive. Reference's `values.ts` lowercases the rest of the first word (`word[0].toLowerCase() + …toLowerCase()`), so `(lowerfirst: "ABC")` is `abc` in 3.3.9 and `aBC` here, and `(upperfirst: "aBC")` is `Abc` there and `ABC` here. `TODO.md` also lists this.
+
+### 58. Some calls 3.3.9 rejects work here (found in the 2026-12-08 review)
+
+Each is an in-prose error in 3.3.9, so no working story depends on it, but a story written here can fail there:
+
+- `(str-nth: 1.5)` is `1st` here; 3.3.9 wants a whole number.
+- `pos` in a `(for:)` hook prints the loop position here; 3.3.9 allows `pos` only in a lambda.
+- `(folded:)` given a lambda without `making` and one value returns the value here. With two or more values it's an error here too, because `LambdaInvoker.EvalFold` is where the check runs.
+
+`(custom-command:)`, which only a save's restore can call, is an error in both, but given fewer than 3 values it says here that it needs 3 instead of that it doesn't exist, because `MacroRegistry.CheckCall` counts the values before the macro refuses.
 
 ---
 
@@ -925,7 +968,7 @@ something changes.
 - `(set:)`, `(put:)`, `(print:)`
 - `(a:)` / `(array:)`
 - `(either:)`
-- `(modulo:)` (and the new `%` operator)
+- the `%` operator (`(modulo:)` isn't a Harlowe macro; see #56)
 - `(opacity:)`, `(font:)`
 - `(text-color:)` / `(text-colour:)` / `(color:)` / `(colour:)` family
 - `(text-style:)` — reset semantics (`"none"`) and unknown-name error path

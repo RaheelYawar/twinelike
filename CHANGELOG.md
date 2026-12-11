@@ -24,6 +24,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **`StyleSpec.WholePage`**, true on a layer around the whole page: one that `(enchant:)` or `(change:)` aimed at `?page` or `?passage`, or the styling of a click or hover region there. `IsEmpty` ignores it. **For hosts:** Harlowe puts such a layer on the page's own element, so paint its background over the whole page, blank space included.
 - **`IReportingSaveStorage`**, an optional addition to `ISaveStorage` whose `LastError` says why a read, write or delete failed. A slot it can't read is reported as "the save in slot '…' can't be read: …", in `LastLoadError` and in `(load-game:)`'s error, rather than as an empty slot, and a failed write's reason is added to `LastSaveError`. `ISaveStorage` itself is unchanged. **For hosts:** implement it in a backend that can tell a damaged save from a missing one.
 - **`CharacterReferences.Decode` and `DecodeAttribute`**, which decode character references as a browser does, in text and in an attribute's value. **For hosts:** read the values in the `Html` a passage sends, such as an image's `alt`.
+- **Ranges of positions**, such as `$a's 2ndto4th`, `"Rags"'s 2ndlasttolast` and `$a's 1sttolast`, giving the items or characters between the two positions, as in 3.3.9. A range can be read and moved from, not set: `(move: $a's 1stto2nd into $b)` copies the items and leaves `$a` as it was, as real 3.3.9 does.
 
 ### Changed
 
@@ -31,6 +32,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **`(substring:)` takes whole-number positions, as Harlowe's do.** A fractional position is an error rather than being truncated, Infinity reaches the end, and a negative end that falls before a later start errors as 0, as in real 3.3.9.
 - **A dataset drops an array or datamap holding NaN**, as it drops NaN itself, since neither is equal to itself, as in real 3.3.9.
 - **`(text-size: n)` sends `n rem`, not `n em`**: n times the story's base text size, as 3.3.9 sets 24 × n pixels. In `em`, a size inside another, a heading or a superscript compounded, so `(text-size: 0.5)` inside `(text-size: 2)` came out at the base size, where 3.3.9 halves it. **For hosts:** read `rem` in `StyleSpec.FontSize` as a multiple of your base text size.
+- **`(sorted:)` sorts in natural order, as Harlowe's does.** Letters compare without regard to case, runs of digits compare as numbers and numbers sort among strings by their text, so `(sorted: "a10", "B", "a9", "a")` gives `a, a9, a10, B`, where it was `B, a, a10, a9`. A story that relied on the old order sorts differently.
+- **A printed lambda shows `[A lambda]`**, as in 3.3.9, where it showed nothing.
 
 ### Fixed
 
@@ -52,6 +55,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **A `(change:)` holds what's rendered after it in its target**, as in 3.3.9: `w(change: ?page, (text-colour: blue))x` shows `x` blue too.
 - **An empty page takes its page-wide layers and regions.** `(enchant: ?page, (bg: red))` or `(click-goto: ?page, "Next")` alone on a passage sent nothing, where 3.3.9 paints or arms the page, since its element is never empty.
 - **An infinite time passed to `Tick` counts as 0**, as NaN and a negative time do. It broke the clock for the session: `time` never read a finite number again, and from the next passage on, `(after:)` hooks never came due.
+- **A lambda can be stored with `(set:)` or `(put:)` without brackets**, as in 3.3.9: `(set: $f to via it + 1)`, `(put: each _x into $f)` and `(put: _x where _x > 1 into $f)` were errors, so a lambda that starts with its keyword, or any lambda given to `(put:)`, had to be in brackets: `(set: $f to (via it + 1))`.
+- **`(altered:)` with a lambda that has both `where` and `via` leaves the items `where` rejects unchanged**, as in 3.3.9: `(altered: where it > 1 via it * 2, 1, 2, 3)` gives `1, 4, 6`, not `2, 4, 6`.
+- **Positions ignore case**, as in 3.3.9: `$a's 1ST` and `$a's 2ndLAST` read the first and second-last items, where they were errors.
+- **Writing Twee renames a story code block whose name a passage took**, to `Story JavaScript 2` and so on: a passage added or renamed to `Story JavaScript`, or a code block from Twee and a generated one with the same name, made two passages with one name, so the file wouldn't load again: `TweeReader.Read` refuses a duplicate name.
 - **HtmlAgilityPack 1.13.1**, merged into `twinelike.dll`, no longer doubles the `#` when it decodes an invalid numeric entity in Twine HTML.
 
 ## [0.3.0] — 2026-11-26

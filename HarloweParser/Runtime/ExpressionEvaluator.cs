@@ -1499,6 +1499,25 @@ namespace Harlowe.Runtime
                 container = child;
                 continue;
               }
+              if (Ordinals.TryParseRange(id.Name, out double rangeFrom, out double rangeTo))
+              {
+                // A slice reads as a copy and nothing is deleted through it:
+                // reference's delete() in ts/internaltypes/varref.ts asks
+                // canSet(), which refuses a range of positions, and (move:)
+                // ignores that error (ts/datatypes/assignmentrequest.ts), so
+                // `(move: $a's 1stto2nd into $b)` copies the slice and leaves
+                // $a whole, and so does a path that goes on into the slice.
+                child = Slice(container, rangeFrom, rangeTo);
+                if (child.IsError) return child;
+                deletable = false;
+                if (isLast)
+                {
+                  value = child;
+                  return null;
+                }
+                container = child;
+                continue;
+              }
               if (id.Name == "random")
               {
                 // Drawn once, here — the read and the later delete share the
@@ -2295,6 +2314,8 @@ namespace Harlowe.Runtime
             int target = aFromEnd ? container.AsArray.Count - aIdx + 1 : aIdx;
             return IndexArray(container.AsArray, target);
           }
+          if (Ordinals.TryParseRange(name, out double aFrom, out double aTo))
+            return Slice(container, aFrom, aTo);
           return HarloweValue.OfError($"array has no property '{name}'");
         case HarloweValueKind.String:
           // Strings count and index by Unicode code point, not UTF-16 code
@@ -2314,6 +2335,8 @@ namespace Harlowe.Runtime
             int target = sFromEnd ? CodePointCount(container.AsString) - sIdx + 1 : sIdx;
             return IndexString(container.AsString, target);
           }
+          if (Ordinals.TryParseRange(name, out double sFrom, out double sTo))
+            return Slice(container, sFrom, sTo);
           return HarloweValue.OfError($"string has no property '{name}'");
         case HarloweValueKind.Colour:
         {
@@ -2326,6 +2349,33 @@ namespace Harlowe.Runtime
         default:
           return HarloweValue.OfError($"a {container.Kind} has no properties");
       }
+    }
+
+    /// <summary>
+    /// A range name's slice of an array or a string (code points), such as
+    /// <c>$a's 2ndto4th</c>: reference's <c>get()</c> in
+    /// <c>ts/internaltypes/varref.ts</c> hands the two positions to
+    /// <c>subset()</c>, the arithmetic of <c>(subarray:)</c> and
+    /// <c>(substring:)</c>, so a range past the end is cut short and a
+    /// descending one is read forwards.
+    /// </summary>
+    private static HarloweValue Slice(HarloweValue container, double from, double to)
+    {
+      if (container.Kind == HarloweValueKind.String)
+      {
+        var codePoints = CodePoints.Split(container.AsString);
+        string textError = Macros.Subset.TrySlice(from, to, codePoints.Count, "substring", out int textStart, out int textEnd);
+        if (textError != null) return HarloweValue.OfError(textError);
+        var text = new System.Text.StringBuilder();
+        for (int i = textStart; i < textEnd; i++) text.Append(codePoints[i]);
+        return HarloweValue.OfString(text.ToString());
+      }
+      var items = container.AsArray;
+      string error = Macros.Subset.TrySlice(from, to, items.Count, "subarray", out int start, out int end);
+      if (error != null) return HarloweValue.OfError(error);
+      var slice = new List<HarloweValue>(System.Math.Max(0, end - start));
+      for (int i = start; i < end; i++) slice.Add(Macros.ArrayMacroSupport.Cloned(items[i]));
+      return HarloweValue.OfArray(slice);
     }
 
     private static HarloweValue ResolveValueAccessor(HarloweValue container, HarloweValue key)

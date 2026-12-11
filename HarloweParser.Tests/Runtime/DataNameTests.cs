@@ -41,6 +41,47 @@ namespace Harlowe.Tests.Runtime
       Assert.Equal(DataName.Of(""), name);
     }
 
+    // Ranges of positions, reference's slice data names. Every expected text
+    // was rendered by the real 3.3.9 build.
+    [Theory]
+    [InlineData("(print: (a: 1,2,3)'s 1stto2nd)", "1,2")]
+    [InlineData("(print: (a: 1,2,3)'s 2ndlasttolast)", "2,3")]
+    [InlineData("(print: \"abcde\"'s 2ndto4th)", "bcd")]
+    [InlineData("(print: \"Rags\"'s 2ndlasttolast)", "gs")]
+    [InlineData("(print: (a:1,2,3)'s 2ndto5th)", "2,3")]
+    [InlineData("(print: \"Power\"'s 3rdto9th)", "wer")]
+    [InlineData("(print: (a:1,2,3,4,5)'s 4thto2nd)", "2,3,4")]
+    [InlineData("(print: (a:1,2,3,4,5)'s lastto1st)", "1,2,3,4,5")]
+    [InlineData("(print: (a:1,2,3,4,5)'s 4thlastto2ndlast)", "2,3,4")]
+    [InlineData("(print: (a:1,2,3,4,5)'s 1STTO2ND)", "1,2")]
+    [InlineData("(print: (a:1,2,3,4,5)'s 0thto2nd)", "2,3,4,5")]
+    [InlineData("(print: (a:1,2,3,4,5)'s 0thlastto2nd)", "1,2")]
+    [InlineData("(print: (a:1,2,3)'s 9thlastto2nd)", "1,2")]
+    [InlineData("(print: (a:1,2,3)'s 5thto9th)", "")]
+    [InlineData("(print: 1stto2nd of (a: 7,8,9))", "7,8")]
+    [InlineData("(print: (a:1,2,3)'s 1stto2nd's 2nd)", "2")]
+    [InlineData("(print: \"a\uD83D\uDE00bc\"'s 2ndto3rd)", "\uD83D\uDE00b")]
+    [InlineData("(print: (dm: \"1stto2nd\", 5)'s 1stto2nd)", "5")]
+    [InlineData("(print: (a:1,2,3,4,5)'s 1ST)", "1")]
+    [InlineData("(print: (a:1,2,3,4,5)'s 2ndLast)", "4")]
+    [InlineData("(print: (a:1,2,3,4,5)'s Last)", "!")]
+    [InlineData("(set: $a to (a:1,2,3))(set: $a's 1stto2nd to (a: 8, 9))(print: $a)", "!1,2,3")]
+    public void PositionRanges(string body, string expected)
+      => Assert.Equal(expected, Shown(body));
+
+    [Theory]
+    [InlineData("(set: $a to (a:1,2,3))(move: $a's 1stto2nd into $b)(print: $a)/(print: $b)", "1,2,3/1,2")]
+    [InlineData("(set: $a to (a:1,2,3))(move: $a's 1stto2nd's 1st into $b)(print: $a)/(print: $b)", "1,2,3/1")]
+    [InlineData("(set: $s to \"hello\")(move: $s's 2ndto3rd into $t)(print: $s)/(print: $t)", "hello/el")]
+    public void MovingThroughARange_CopiesAndDeletesNothing(string body, string expected)
+      => Assert.Equal(expected, Shown(body));
+
+    // A position too large for a double is Infinity on every runtime, as in
+    // JavaScript, so the range runs to the end, as in 3.3.9.
+    [Fact]
+    public void ARangeToAHugePosition_RunsToTheEnd()
+      => Assert.Equal("1,2,3", Shown("(print: (a: 1, 2, 3)'s 1stto" + new string('9', 310) + "th)"));
+
     [Theory]
     [InlineData("(print: (dm: 1, \"a\")'s (1))", "a")]
     [InlineData("(print: (dm: 1, \"a\")'s 1)", "a")]

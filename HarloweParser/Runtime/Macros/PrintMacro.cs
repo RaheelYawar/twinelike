@@ -40,7 +40,9 @@ namespace Harlowe.Runtime.Macros
           return HarloweValue.OfLiteralText(v.ToHarloweString(), source == null ? null : "(print:" + source + ")");
         case HarloweValueKind.CustomMacro:
         case HarloweValueKind.Command:
-          // Printed as a description, like a changer: (print:) doesn't run a command.
+        case HarloweValueKind.Lambda:
+          // Printed as a description, like a changer: (print:) doesn't run a
+          // command, and a description's brackets aren't hook markup.
           string valueSource = v.ToSource();
           return HarloweValue.OfLiteralText(v.ToHarloweString(), valueSource == null ? null : "(print:" + valueSource + ")");
         default:

@@ -1683,29 +1683,27 @@ namespace Harlowe.Tokens
     /// <summary>
     /// Tries to consume an ordinal accessor of the form <c>\d+(st|nd|rd|th)</c>
     /// optionally followed by <c>last</c> (e.g. <c>1st</c>, <c>2nd</c>,
-    /// <c>2ndlast</c>). Required because ordinals begin with a digit and would
-    /// otherwise tokenize as <see cref="TokenType.NumberLiteral"/> followed by
-    /// a separate identifier. Matches only when the full ordinal text is not
-    /// followed by another identifier-continuation char, so <c>1stnope</c>
-    /// falls through to the number-literal path. The bare keyword <c>last</c>
-    /// is not handled here — it's letter-led and tokenizes as a normal
+    /// <c>2ndlast</c>), or a range of two such positions joined by <c>to</c>
+    /// (<c>1stto3rd</c>, <c>2ndlasttolast</c>), in any letter case, as
+    /// <see cref="Ordinals"/> reads them. Required because ordinals begin with
+    /// a digit and would otherwise tokenize as
+    /// <see cref="TokenType.NumberLiteral"/> followed by a separate identifier.
+    /// Matches only when the full text is not followed by another
+    /// identifier-continuation char, so <c>1stnope</c> falls through to the
+    /// number-literal path. A letter-led name (<c>last</c>,
+    /// <c>lastto1st</c>) is a whole word already, so it tokenizes as a normal
     /// <see cref="TokenType.Identifier"/> through
     /// <see cref="ScanIdentifierOrKeyword"/>.
     /// </summary>
     private bool TryScanOrdinal(int startPos, int startLine, int startCol)
     {
-      int look = _pos;
-      while (look < _src.Length && IsAsciiDigit(_src[look])) look++;
-      if (look == _pos) return false;
-      if (look + 1 >= _src.Length) return false;
-      string suffix = _src.Substring(look, 2);
-      if (suffix != "st" && suffix != "nd" && suffix != "rd" && suffix != "th") return false;
-      int end = look + 2;
-      if (end + 4 <= _src.Length && _src.Substring(end, 4) == "last")
-        end += 4;
+      int length = Ordinals.RangeLength(_src, _pos);
+      if (length == 0) length = Ordinals.OrdinalLength(_src, _pos);
+      if (length == 0) return false;
+      int end = _pos + length;
       if (end < _src.Length && IsIdContinue(_src[end])) return false;
-      string text = _src.Substring(_pos, end - _pos);
-      AdvanceN(end - _pos);
+      string text = _src.Substring(_pos, length);
+      AdvanceN(length);
       Emit(TokenType.Identifier, text, startPos, startLine, startCol);
       return true;
     }

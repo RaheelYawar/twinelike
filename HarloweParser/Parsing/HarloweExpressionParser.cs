@@ -150,10 +150,11 @@ namespace Harlowe.Parsing
     /// at it.
     ///
     /// <para>
-    /// Detects the implicit-<c>it</c> lambda shape (<c>where it &gt; 5</c>) at
-    /// the entry: when the first token is a lambda clause keyword, build a
-    /// <see cref="LambdaNode"/> with a null parameter — the evaluator binds
-    /// <c>it</c> at invocation time.
+    /// Detects the implicit-<c>it</c> lambda shape (<c>where it &gt; 5</c>)
+    /// wherever an operand at the lambda level starts with a clause keyword
+    /// (see <see cref="ParseBinary"/>): it builds a <see cref="LambdaNode"/>
+    /// with a null parameter, and the evaluator binds <c>it</c> at invocation
+    /// time.
     /// </para>
     /// </summary>
     public IExpressionNode ParseExpression(TokenCursor cursor)
@@ -167,17 +168,7 @@ namespace Harlowe.Parsing
     /// parse rather than mutating during evaluation.
     /// </summary>
     private IExpressionNode ParseExpression(TokenCursor cursor, bool allowAssignmentAtTop)
-    {
-      SkipComments(cursor);
-      var t = cursor.Current;
-      // `each _x` is the body-iteration form for (for:). Parameter follows
-      // the keyword rather than preceding it, so it's its own entry path.
-      if (t.Type == TokenType.Operator && t.Value == "each")
-        return WithSource(ParseEachLambda(cursor), cursor, t.Position);
-      if (t.Type == TokenType.Operator && LambdaClauseKeywords.Contains(t.Value))
-        return WithSource(ParseLambdaTail(cursor, leftAsParam: null), cursor, t.Position);
-      return ParseBinary(cursor, 16, allowAssignmentAtTop);
-    }
+      => ParseBinary(cursor, 16, allowAssignmentAtTop);
 
     /// <summary>
     /// Keeps the lambda's text, from <paramref name="start"/> up to the token
@@ -324,8 +315,24 @@ namespace Harlowe.Parsing
       // Where a lambda would start, since its parameter parses as this operand,
       // past any comment before it (ParseUnary would skip it anyway).
       SkipComments(cursor);
-      int start = cursor.Current.Position;
-      var left = ParseUnary(cursor);
+      var first = cursor.Current;
+      int start = first.Position;
+      IExpressionNode left;
+      bool eachOperand = false;
+      // A lambda that starts with its keyword (`each _x`, `where it > 1`,
+      // `via it + 1`) is an operand wherever the lambda level is in reach: at
+      // the top of an argument, and on either side of `to`/`into`, the one
+      // looser row in reference's precedence table (ts/twinescript/runner.ts),
+      // so `(set: $f to via it + 1)` and `(put: each _x into $f)` store one.
+      if (maxOrder >= 15 && first.Type == TokenType.Operator && first.Value == "each")
+      {
+        left = WithSource(ParseEachLambda(cursor), cursor, start);
+        eachOperand = true;
+      }
+      else if (maxOrder >= 15 && first.Type == TokenType.Operator && LambdaClauseKeywords.Contains(first.Value))
+        left = WithSource(ParseLambdaTail(cursor, leftAsParam: null), cursor, start);
+      else
+        left = ParseUnary(cursor);
 
       while (true)
       {
@@ -343,10 +350,19 @@ namespace Harlowe.Parsing
           // context is tighter (e.g. parsing the RHS of `is`), let the outer
           // level claim the keyword.
           if (maxOrder < 15) break;
-          return WithSource(ParseLambdaTail(cursor, leftAsParam: left), cursor, start);
+          // The lambda is this level's operand now, so a looser `to`/`into`
+          // can still follow it: `(put: _x where _x > 1 into $f)`.
+          left = WithSource(ParseLambdaTail(cursor, leftAsParam: left), cursor, start);
+          continue;
         }
         if (!BinaryOps.TryGetValue(t.Value, out int order)) break;
         if (order > maxOrder) break;
+        // `each _x` has no clause to take a tighter operator, so only `to` or
+        // `into` can follow it. Reference reads `each _x is 1` as `each` of
+        // `_x is 1`, an error, and so does this.
+        if (eachOperand && order < 15)
+          throw new HarloweParseException($"'{t.Value}' can't follow an 'each' lambda", t.Line, t.Column);
+        eachOperand = false;
 
         if (t.Value == "to" || t.Value == "into")
         {
@@ -385,7 +401,9 @@ namespace Harlowe.Parsing
     /// <c>via ... where ...</c> (either shape, one <c>where</c> total), and
     /// the fold shape <c>_item making _acc via ...</c> (item parameter first,
     /// accumulator after <c>making</c>, body required, optional trailing
-    /// <c>where</c> filter). <c>when</c> remains unsupported.
+    /// <c>where</c> filter). <c>when</c> remains unsupported. The caller
+    /// carries on past the lambda, so a looser <c>to</c>/<c>into</c> can
+    /// follow it.
     /// </para>
     /// </summary>
     private LambdaNode ParseLambdaTail(TokenCursor cursor, IExpressionNode leftAsParam)
@@ -427,7 +445,7 @@ namespace Harlowe.Parsing
       }
 
       if (t.Type != TokenType.Operator || (t.Value != "where" && t.Value != "via"))
-        throw new HarloweParseException($"'{t.Value}' lambda clause is not yet supported (v2.3 ships `where`, `via`, `making`)", t.Line, t.Column);
+        throw new HarloweParseException($"'{t.Value}' lambdas aren't supported yet; use `where`, `via` or `making`", t.Line, t.Column);
 
       // `where` may be followed by `via` to filter-then-transform; `via` alone
       // is the pure transform or fold body. Both clause bodies parse at order

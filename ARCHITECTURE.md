@@ -542,7 +542,7 @@ All source is under `HarloweParser/`.
 
 - `HarloweStory.cs` — the story: metadata, passage index, the story's JavaScript and stylesheet (with `CodePassage.cs`), loading, the editing API (`AddPassage`, `RemovePassage`, `RenamePassage` with inbound-link rewrite) and the three load-time diagnostics. `HarlowePassage.cs` (Pid, Name, Body/RawBody, Tags, Branches, Ast, Position, IsDirty) and `Branch.cs` (Text, Name) are the data models.
 - `BrokenLink.cs`, `ParseError.cs`, `CompatibilityNotice.cs` — the diagnostics' entries, each with a printable `Message`. `BodyVisitors.cs` holds the visitors that collect them.
-- `HarloweProfile.cs` — the compatibility profile. `HarloweParseException.cs` — the loader's one exception. `Ordinals.cs` — `1st`, `2ndlast`, `last`, shared by the evaluator and the `?hook's 1st` fold.
+- `HarloweProfile.cs` — the compatibility profile. `HarloweParseException.cs` — the loader's one exception. `Ordinals.cs` — `1st`, `2ndlast`, `last` and ranges such as `2ndto4th`, shared by the tokenizer, the evaluator and the `?hook's 1st` fold.
 - `Tokens/` — `HarloweTokenizer`, `Token`, `TokenType`, `MarkupFronts`.
 - `Parsing/` — `TokenCursor`, `HarloweBodyParser`, `HarloweExpressionParser`.
 - `Ast/Body/`, `Ast/Expression/` — the two trees and their visitor interfaces.

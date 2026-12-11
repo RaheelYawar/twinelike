@@ -51,8 +51,7 @@ namespace Harlowe.Runtime.Macros
     /// intuitive for names/acronyms (<c>"McDonald"</c> stays <c>"McDonald"</c>),
     /// while still matching reference's <c>(upperfirst:"4ever")→"4ever"</c> (a
     /// leading digit can't change case). <c>char.IsLetterOrDigit</c> is
-    /// full-Unicode where reference's <c>anyRealLetter</c> is ASCII-Latin-centric
-    /// — a documented divergence (cf. <c>(sorted:)</c> ordinal ordering).
+    /// full-Unicode where reference's <c>anyRealLetter</c> is ASCII-Latin-centric.
     /// </summary>
     public static string CaseFirst(string s, bool toUpper)
     {

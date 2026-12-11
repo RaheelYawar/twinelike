@@ -549,7 +549,9 @@ namespace Harlowe.Runtime
           return front != null ? "[A (" + front + ":) changer]" : "[A changer]";
         }
         case HarloweValueKind.Lambda:
-          return string.Empty;
+          // Reference's print() in ts/datatypes/lambda.ts: "`[A lambda]`",
+          // verbatim, as for a typed variable name.
+          return "[A lambda]";
         case HarloweValueKind.HookName:
           // A hook name alone has no visible text — it is a selector consumed
           // by revision/enchantment macros, not printed prose.

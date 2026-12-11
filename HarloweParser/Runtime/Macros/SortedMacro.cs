@@ -4,9 +4,14 @@ namespace Harlowe.Runtime.Macros
 {
   /// <summary>
   /// <c>(sorted: [via-lambda], values...)</c>. Returns a new array of the
-  /// given values in ascending order — numbers (numerically) ahead of strings
-  /// (ordinally), matching the mixed-value example in reference Harlowe's
-  /// <c>ts/macrolib/datastructures.ts</c>: <c>(sorted: ...$a)</c> over
+  /// given values in ascending natural order, reference's <c>EnSort</c>
+  /// (<c>NaturalSort('en')</c> in <c>ts/macrolib/datastructures.ts</c>), which
+  /// <see cref="NaturalOrder"/> models: each value is compared as its string
+  /// form, split into runs of digits and text, so <c>"a9"</c> sorts before
+  /// <c>"a10"</c>, letters sort regardless of case with lowercase first
+  /// (<c>a,A,b,B</c>), and a number sorts among numeric strings
+  /// (<c>(sorted: 3, "2", 1)</c> is <c>1,2,3</c>). The mixed-value example in
+  /// the reference's documentation holds: <c>(sorted: ...$a)</c> over
   /// <c>(a:'A','C','E','G',2,1)</c> produces <c>(a:1,2,"A","C","E","G")</c>.
   /// Zero values produce an empty array (reference's "As of 3.3.0" note).
   ///
@@ -19,13 +24,10 @@ namespace Harlowe.Runtime.Macros
   /// </para>
   ///
   /// <para>
-  /// Deliberate divergence: string keys order ordinally rather than by
-  /// reference's locale-collated alphanumeric NaturalSort, for the
-  /// deterministic, culture-independent results a cross-platform engine
-  /// consumer needs. A side-effect: reference stringifies numbers into that
-  /// same sort, so a numeric string interleaves with numbers there
-  /// (<c>(sorted: "1", 2)</c> keeps "1" first); ours keeps the kinds apart —
-  /// every number sorts before every string.
+  /// <see cref="NaturalOrder"/> spells the English collation out rather than
+  /// asking the host's culture data, so the order is the same on every
+  /// platform. It covers ASCII exactly; other letters sort after <c>z</c> by
+  /// code point, where reference's collator puts <c>é</c> beside <c>e</c>.
   /// </para>
   ///
   /// <para>
@@ -74,33 +76,19 @@ namespace Harlowe.Runtime.Macros
         keys[i] = key;
       }
 
-      // Sort indices rather than values, tie-breaking on the original index:
-      // equal-keyed values keep their given order without needing a stable
-      // sort algorithm under the (unstable) BCL sort.
-      var order = new int[items.Count];
-      for (int i = 0; i < order.Length; i++) order[i] = i;
-      System.Array.Sort(order, (a, b) =>
-      {
-        int c = CompareKeys(keys[a], keys[b]);
-        return c != 0 ? c : a.CompareTo(b);
-      });
+      // Every key is compared as its string form, as reference's NaturalSort
+      // compares String(value). SortedIndices keeps equal keys in their given
+      // order, as JavaScript's sort does.
+      var keyText = new string[items.Count];
+      for (int i = 0; i < keyText.Length; i++)
+        keyText[i] = keys[i].Kind == HarloweValueKind.Number
+          ? HarloweValue.FormatNumber(keys[i].AsNumber)
+          : keys[i].AsString;
+      var order = NaturalOrder.SortedIndices(keyText);
 
       var sorted = new List<HarloweValue>(items.Count);
       for (int i = 0; i < order.Length; i++) sorted.Add(items[order[i]]);
       return HarloweValue.OfArray(sorted);
-    }
-
-    /// <summary>
-    /// Ascending key order: every number before every string, numbers by
-    /// value, strings by ordinal comparison.
-    /// </summary>
-    private static int CompareKeys(HarloweValue a, HarloweValue b)
-    {
-      bool aIsNumber = a.Kind == HarloweValueKind.Number;
-      bool bIsNumber = b.Kind == HarloweValueKind.Number;
-      if (aIsNumber != bIsNumber) return aIsNumber ? -1 : 1;
-      if (aIsNumber) return a.AsNumber.CompareTo(b.AsNumber);
-      return string.CompareOrdinal(a.AsString, b.AsString);
     }
   }
 }

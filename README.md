@@ -177,21 +177,21 @@ A story keeps the semantics of the Harlowe major it declares. `format-version` s
 | Colour values: `red`, `#a4e`, `(rgb:)`/`(hsl:)`, `+` mixing, `'s r`/`'s h` data names | ✓ |
 | Every operator from the Harlowe 3.3.9 precedence table | ✓ |
 | Property access (`'s`, `of`, `its`) | ✓ |
-| Ordinal indexing (`1st`, `last`, `Nthlast`) | ✓ |
+| Ordinal indexing (`1st`, `last`, `Nthlast`) and ranges (`2ndto4th`, `1sttolast`) | ✓ |
 | Hooks: anonymous `[…]`, `\|name>[…]`, `[…]<name\|`, unclosed `[=` | ✓ |
 | Twine links: `[[text->target]]`, `[[text\|target]]`, `[[target<-text]]`, bare `[[name]]` | ✓ |
 | Inline text styling: `''bold''`, `//italic//`, `~~strike~~`, `^^sup^^`, `*em*`, `**strong**` | ✓ |
 | Verbatim text in backticks, horizontal rules (`---`) | ✓ |
 | Bulleted and numbered lists (`* item`, `0. item`), sent as `Html` events | ✓ |
 | Block markup: headings, alignment, columns | ✗ |
-| Lambdas: `where`, `via`, `making`, `each` (incl. implicit `it`) | ✓ |
+| Lambdas: `where`, `via`, `making`, `each` (incl. implicit `it`), also stored in a variable (`(set: $f to via it + 1)`) | ✓ |
 | Hook references: `?name`, `?passage`, `?page`, `?link` (+ ordinal narrowing) | ✓ |
 | `(goto:)` with multi-step undo & redo | ✓ |
 | Inline `<html>` passthrough in passage bodies | ✓ |
 | Collapsing whitespace: `{…}`, `{=` | ✓ |
-| `...` spread of arrays and strings (`...num` spread datatypes pending) | ⚠ |
+| `...` spread of arrays, strings and datatypes (`(a: num, ...num)`; a bare `3 matches ...num` pending) | ⚠ |
 | Printed strings and variables render as markup | ✓ |
-| String escape sequences (`\n`/`\r`/`\t`/`\\`/`\"`/`\xHH`/`\uHHHH`, etc.) | ✓ |
+| String escape sequences (`\n`/`\r`/`\t`/`\\`/`\"`/`\xHH`/`\uHHHH`, etc.; `\u{…}`, `\0` and unknown escapes differ, see `MACRO-DIVERGENCES.md` #55) | ⚠ |
 | `when` lambda clause | ✗ (reserved for `(event:)`) |
 
 ### Macros
@@ -199,11 +199,13 @@ A story keeps the semantics of the Harlowe major it declares. `format-version` s
 | Macro family | Status |
 |---|---|
 | `(set:)`, `(put:)`, `(move:)`, `(print:)`, `(display:)` — incl. property assignment (`(set: $arr's 1st to 5)`, `'s`/`of` chains, computed accessors, the `random` data name) | ✓ |
-| `(unpack:)` — array/datamap destructuring, nested patterns, `(move:)` pattern destinations (`(p:)`/datatype/rest patterns pending) | ⚠ |
+| `(unpack:)` — array/datamap destructuring, nested patterns, datatype and typed-variable positions, typed rest (`...num-type _r`), `(move:)` pattern destinations (`(p:)` patterns and an untyped rest `..._r` pending) | ⚠ |
 | `(if:)`, `(unless:)`, `(else-if:)`, `(else:)` | ✓ |
 | `(random:)`, `(either:)`, `(history:)` | ✓ |
 | `(save-game:)`, `(load-game:)`, `(saved-games:)` | ✓ |
-| `(a:)` / `(array:)`, `(dm:)` / `(datamap:)`, `(ds:)`, `(range:)`, `(modulo:)`, `(text:)`, `(num:)`, `(cond:)` | ✓ |
+| `(undo:)`, `(forget-undos:)`, `(forget-visits:)`, `(seed:)`, `(mock-visits:)`, `(mock-turns:)`, `(icon-undo:)`, `(icon-redo:)` | ✗ |
+| `(a:)` / `(array:)`, `(dm:)` / `(datamap:)`, `(ds:)`, `(range:)`, `(text:)`, `(num:)`, `(cond:)` | ✓ |
+| `(modulo:)` — an extra of this library, in no Harlowe (use `%`; `MACRO-DIVERGENCES.md` #56) | ✓ |
 | `(dm-names:)`, `(dm-values:)`, `(dm-entries:)`, `(passage:)`, `(passages:)` | ✓ |
 | `(rgb:)`, `(rgba:)`, `(hsl:)`, `(hsla:)` (`lch`/`oklch`/`mix`/`complement` pending) | ⚠ |
 | `(round:)`, `(min:)`, `(max:)`, `(floor:)`, `(ceil:)`, `(trunc:)`, `(abs:)`, `(sign:)` (`sqrt`/`pow`/`log`/trig pending) | ⚠ |
@@ -212,7 +214,7 @@ A story keeps the semantics of the Harlowe major it declares. `format-version` s
 | `(split:)`, `(trimmed:)`, `(str-replaced:)` with string patterns (datatype and `(p:)` patterns pending) | ⚠ |
 | `(source:)`, `(verbatim:)`, `(verbatim-print:)`, `(verbatim-source:)` (with `v6m` aliases) | ✓ |
 | `(find:)`, `(all-pass:)`, `(some-pass:)`, `(none-pass:)`, `(altered:)` | ✓ |
-| `(for:)`, `(folded:)`, `(rotated-to:)`, `(sorted:)` | ✓ |
+| `(for:)`, `(folded:)`, `(rotated-to:)`, `(sorted:)` (a `where` lambda in `(for:)` pending, `MACRO-DIVERGENCES.md` #54) | ⚠ |
 | `(subarray:)`, `(reversed:)`, `(shuffled:)`, `(rotated:)`, `(repeated:)`, `(interlaced:)`, `(permutations:)`, `(unique:)`, `(count:)`, `(nth:)` | ✓ |
 | `(text-style:)` — full name set incl. mark, outline, shadow, blur, mirror, shudder, blink, fade-in-out, … (variadic, with `"none"` reset) | ✓ |
 | `(text-color:)` / `(text-colour:)` / `(color:)` / `(colour:)` | ✓ |
@@ -226,9 +228,9 @@ A story keeps the semantics of the Harlowe major it declares. `format-version` s
 | `(mouseover:)` and `-replace`/`-append`/`-prepend`/`-goto`/`-undo` variants | ✓ |
 | `(mouseout:)` and `-replace`/`-append`/`-prepend`/`-goto`/`-undo` variants | ✓ |
 | `(link:)`, `(link-replace:)`, `(link-reveal:)`, `(link-append:)`, `(link-repeat:)`, `(link-rerun:)`, `(link-goto:)`, `(link-undo:)` | ✓ |
-| `(link-reveal-goto:)`, `(cycling-link:)`, `(link-fullscreen:)`, `(link-storylet:)` | ✗ |
+| `(link-reveal-goto:)`, `(cycling-link:)`, `(seq-link:)`, `(link-fullscreen:)`, `(link-storylet:)` | ✗ |
 | `(live:)`, `(stop:)`, `(after:)` — on the host's clock, through `StorySession.Tick` | ✓ |
-| `(event:)`, `(more:)`, `(trigger:)` | ✗ |
+| `(event:)`, `(more:)` | ✗ |
 | `(hidden:)`, `(show:)`, `(hide:)`, `(rerun:)`, `(link-show:)`, `(hook:)` | ✓ |
 | `(collapse:)` (not yet through `(enchant:)` or `(change:)`) | ⚠ |
 | `(transition:)` / `(t8n:)`, `(transition-time:)`, `-delay`, `-skip`, `-depart`, `-arrive` (`(animate:)` pending) | ⚠ |

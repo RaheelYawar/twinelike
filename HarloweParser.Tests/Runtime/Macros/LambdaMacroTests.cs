@@ -680,7 +680,7 @@ namespace Harlowe.Tests.Runtime.Macros
     }
 
     [Fact]
-    public void Sorted_Strings_Ordinal()
+    public void Sorted_Strings_Alphabetical()
     {
       var (reg, ctx) = Setup();
       var v = Eval(reg, ctx, "(sorted: \"cherry\", \"apple\", \"banana\")");
@@ -688,6 +688,23 @@ namespace Harlowe.Tests.Runtime.Macros
       Assert.Equal("apple", arr[0].AsString);
       Assert.Equal("banana", arr[1].AsString);
       Assert.Equal("cherry", arr[2].AsString);
+    }
+
+    // Natural order, reference's EnSort; every expected order below was
+    // measured on real Harlowe 3.3.9.
+    [Theory]
+    [InlineData("(sorted: \"b\", \"A\", \"a\", \"B\")", "a,A,b,B")]
+    [InlineData("(sorted: \"a10\", \"a9\", \"a1\")", "a1,a9,a10")]
+    [InlineData("(sorted: 3, \"2\", 1)", "1,2,3")]
+    [InlineData("(sorted: 10, 9, 100, -5, 2.5, 0)", "-5,0,2.5,9,10,100")]
+    [InlineData("(sorted: \"item 2\", \"item 10\", \"Item 1\", \"item1\")", "item1,item 2,item 10,Item 1")]
+    [InlineData("(sorted: \"apple\", \"Apple\", \"APPLE\", \"apples\")", "apple,Apple,APPLE,apples")]
+    public void Sorted_NaturalOrder(string expr, string expected)
+    {
+      var (reg, ctx) = Setup();
+      var v = Eval(reg, ctx, expr);
+      Assert.False(v.IsError);
+      Assert.Equal(expected, v.ToHarloweString());
     }
 
     [Fact]
@@ -735,15 +752,13 @@ namespace Harlowe.Tests.Runtime.Macros
     }
 
     [Fact]
-    public void Sorted_NumericString_StaysWithStrings()
+    public void Sorted_NumericString_SortsAmongNumbers()
     {
-      // Documented divergence pin: reference stringifies numbers into its
-      // NaturalSort so "1" would interleave ahead of 2; ours keeps the kinds
-      // apart — every number before every string.
+      // Reference compares String(value), so "1" sorts ahead of 2.
       var (reg, ctx) = Setup();
-      var v = Eval(reg, ctx, "(sorted: \"1\", 2)");
-      Assert.Equal(2, v.AsArray[0].AsNumber);
-      Assert.Equal("1", v.AsArray[1].AsString);
+      var v = Eval(reg, ctx, "(sorted: 2, \"1\")");
+      Assert.Equal("1", v.AsArray[0].AsString);
+      Assert.Equal(2, v.AsArray[1].AsNumber);
     }
 
     [Fact]
