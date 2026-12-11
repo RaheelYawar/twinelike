@@ -1407,6 +1407,7 @@ namespace Harlowe.Tokens
     {
       if (firstWord == "is")
       {
+        if (TryFusePrefixedInequality(startPos, startLine, startCol)) return true;
         string w2 = PeekNextWordFrom(_pos, out int afterW2);
         if (w2 == "not")
         {
@@ -1445,6 +1446,54 @@ namespace Harlowe.Tokens
       }
 
       return false;
+    }
+
+    /// <summary>
+    /// Cursor is just past an <c>is</c>. Reference's <c>inequality</c> pattern,
+    /// <c>((?:is(?:${mws}not)?${ws})*)(&lt;(?!=)|&lt;=|&gt;(?!=)|&gt;=)</c> in
+    /// <c>ts/markup/patterns.ts</c>, is tried before <c>is</c> and <c>isNot</c>,
+    /// so any run of <c>is</c> and <c>is not</c> straight before an inequality
+    /// sign is part of that one token: <c>$a is &lt; 5</c> means
+    /// <c>$a &lt; 5</c>, and <c>$a is not &gt;= 5</c> means <c>$a &lt; 5</c>.
+    /// The token's value is the prefix and the sign with single spaces between
+    /// them (<c>is not &gt;=</c>); the parser reads the negation from it. The
+    /// spaces are reference's <c>ws</c> class, which stops at a line break.
+    /// </summary>
+    private bool TryFusePrefixedInequality(int startPos, int startLine, int startCol)
+    {
+      // Built only once the run goes past a lone `is`, which most don't.
+      StringBuilder spelling = null;
+      int p = _pos;
+      while (true)
+      {
+        int q = SkipMarkupSpace(p);
+        if (q > p && WordAt(q, "not"))
+        {
+          (spelling ?? (spelling = new StringBuilder("is"))).Append(" not");
+          p = q + 3;
+          q = SkipMarkupSpace(p);
+        }
+        if (q < _src.Length && (_src[q] == '<' || _src[q] == '>'))
+        {
+          bool orEqual = q + 1 < _src.Length && _src[q + 1] == '=';
+          (spelling ?? (spelling = new StringBuilder("is"))).Append(' ').Append(_src[q]);
+          if (orEqual) spelling.Append('=');
+          AdvanceTo(q + (orEqual ? 2 : 1));
+          Emit(TokenType.Operator, spelling.ToString(), startPos, startLine, startCol);
+          return true;
+        }
+        if (!WordAt(q, "is")) return false;
+        (spelling ?? (spelling = new StringBuilder("is"))).Append(" is");
+        p = q + 2;
+      }
+    }
+
+    /// <summary>True when <paramref name="word"/> stands whole at <paramref name="pos"/>.</summary>
+    private bool WordAt(int pos, string word)
+    {
+      if (pos + word.Length > _src.Length || string.CompareOrdinal(_src, pos, word, 0, word.Length) != 0) return false;
+      int end = pos + word.Length;
+      return end >= _src.Length || !IsIdContinue(_src[end]);
     }
 
     /// <summary>

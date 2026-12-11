@@ -18,6 +18,16 @@ namespace Harlowe.Ast.Expression
     /// <summary>The identifier text exactly as written, e.g. <c>"it"</c>, <c>"time"</c>, <c>"name"</c>.</summary>
     public string Name;
 
+    /// <summary>
+    /// True for the <c>it</c> the parser supplies when a comparison has nothing
+    /// on its left, as in <c>(print: &lt; 4)</c> or the second half of
+    /// <c>$a &gt; 3 and &lt; 10</c>. Reference's runner reads
+    /// <c>section.Identifiers.it</c> for that missing side. The evaluator treats
+    /// it as an ordinary <c>it</c>; only the markup printer reads the flag, so
+    /// the passage reprints without an <c>it</c> the author never wrote.
+    /// </summary>
+    public bool Implicit;
+
     public void Accept(IExpressionVisitor visitor) => visitor.Visit(this);
   }
 }

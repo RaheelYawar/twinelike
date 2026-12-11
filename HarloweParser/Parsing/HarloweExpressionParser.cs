@@ -123,7 +123,8 @@ namespace Harlowe.Parsing
     /// </summary>
     private static BinaryOpNode MakeBinary(string spelling, IExpressionNode left, IExpressionNode right)
     {
-      bool folded = CanonicalOperators.TryGetValue(spelling, out var canonical);
+      bool folded = CanonicalOperators.TryGetValue(spelling, out var canonical)
+        || TryReadPrefixedInequality(spelling, out canonical);
       return new BinaryOpNode
       {
         Operator = folded ? canonical : spelling,
@@ -132,6 +133,53 @@ namespace Harlowe.Parsing
         Right = right,
       };
     }
+
+    /// <summary>
+    /// The inequality an <c>is</c>-prefixed spelling such as <c>is &lt;</c>,
+    /// <c>is not &gt;=</c> or <c>is is &lt;</c> means. Reference lexes these as
+    /// one <c>inequality</c> token (the <c>inequality</c> pattern in
+    /// <c>ts/markup/patterns.ts</c>, tried before <c>is</c> and <c>isNot</c>),
+    /// and any <c>not</c> in the prefix negates it through
+    /// <c>inequalityNegator</c> in <c>ts/twinescript/runner.ts</c>:
+    /// <c>is not &lt;</c> is <c>&gt;=</c>. The tokenizer hands the spelling over
+    /// with single spaces between its words.
+    /// </summary>
+    internal static bool TryReadPrefixedInequality(string spelling, out string inequality)
+    {
+      inequality = null;
+      if (spelling == null || !spelling.StartsWith("is ", System.StringComparison.Ordinal)) return false;
+      string tail = spelling.Substring(spelling.LastIndexOf(' ') + 1);
+      if (tail != "<" && tail != "<=" && tail != ">" && tail != ">=") return false;
+      if (spelling.IndexOf(" not ", System.StringComparison.Ordinal) < 0) inequality = tail;
+      else if (tail == "<") inequality = ">=";
+      else if (tail == "<=") inequality = ">";
+      else if (tail == ">") inequality = "<=";
+      else inequality = "<";
+      return true;
+    }
+
+    /// <summary>The precedence order of a binary operator spelling, prefixed inequalities included.</summary>
+    private static bool TryGetBinaryOrder(string spelling, out int order)
+    {
+      if (BinaryOps.TryGetValue(spelling, out order)) return true;
+      if (!TryReadPrefixedInequality(spelling, out _)) return false;
+      order = 9;
+      return true;
+    }
+
+    /// <summary>
+    /// The comparison operators by every spelling the tokenizer gives them,
+    /// reference's <c>comparisonOpTypes</c> in <c>ts/twinescript/runner.ts</c>.
+    /// One of these with nothing on its left compares against <c>it</c>.
+    /// </summary>
+    private static readonly HashSet<string> ComparisonSpellings = new HashSet<string>
+    {
+      "<", "<=", ">", ">=", "is", "is not", "contains", "does not contain", "is in", "is not in",
+      "is a", "is an", "is not a", "is not an", "matches", "does not match",
+    };
+
+    private static bool IsComparisonSpelling(string spelling)
+      => ComparisonSpellings.Contains(spelling) || TryReadPrefixedInequality(spelling, out _);
 
     private static readonly Dictionary<string, int> UnaryPrefixOps = new Dictionary<string, int>
     {
@@ -331,6 +379,14 @@ namespace Harlowe.Parsing
       }
       else if (maxOrder >= 15 && first.Type == TokenType.Operator && LambdaClauseKeywords.Contains(first.Value))
         left = WithSource(ParseLambdaTail(cursor, leftAsParam: null), cursor, start);
+      // A comparison with nothing on its left compares `it`, as in
+      // `(print: < 4)` or the `< 10` of `$a > 3 and < 10`: reference's runner
+      // reads `section.Identifiers.it` for the missing side. Only where the
+      // comparison could have been this level's operator; a tighter level,
+      // such as the right side of `+`, leaves it to fail as before.
+      else if (first.Type == TokenType.Operator && IsComparisonSpelling(first.Value)
+               && TryGetBinaryOrder(first.Value, out int comparisonOrder) && comparisonOrder <= maxOrder)
+        left = new IdentifierNode { Name = "it", Implicit = true };
       else
         left = ParseUnary(cursor);
 
@@ -355,7 +411,7 @@ namespace Harlowe.Parsing
           left = WithSource(ParseLambdaTail(cursor, leftAsParam: left), cursor, start);
           continue;
         }
-        if (!BinaryOps.TryGetValue(t.Value, out int order)) break;
+        if (!TryGetBinaryOrder(t.Value, out int order)) break;
         if (order > maxOrder) break;
         // `each _x` has no clause to take a tighter operator, so only `to` or
         // `into` can follow it. Reference reads `each _x is 1` as `each` of
@@ -616,6 +672,8 @@ namespace Harlowe.Parsing
           // Grouping paren is a sub-expression; assignment never allowed inside.
           var inner = ParseExpression(cursor, allowAssignmentAtTop: false);
           if (cursor.Current.Type == TokenType.ParenClose) cursor.Advance();
+          // Elided comparisons treat a group as opaque, so remember it.
+          if (inner is BinaryOpNode grouped) grouped.Grouped = true;
           return inner;
 
         case TokenType.BracketOpen:

@@ -241,19 +241,290 @@ namespace Harlowe.Runtime
       // side are combined from the bottom up, each exactly as on its own.
       if (!(node.Left is BinaryOpNode first) || !InChain(first))
       {
+        // A left side outside any chain is no comparison, so the one elision
+        // possible here is from the right: `5 and 3 < 4`.
+        if (IsLogical(node.Operator) && AsComparison(node.Right) is BinaryOpNode after)
+        {
+          if (IsAmbiguous(after)) { _result = AmbiguityError(node.Operator); return; }
+          var swapped = EvaluateSwapped(node.Operator, after);
+          _result = CombineElidedRight(node.Operator, after, swapped, new List<HarloweValue> { Evaluate(node.Left) });
+          return;
+        }
         _result = Combine(node, Evaluate(node.Left));
         return;
       }
       var spine = new List<BinaryOpNode> { node };
       IExpressionNode bottom = first;
+      bool logical = IsLogical(node.Operator);
       while (bottom is BinaryOpNode op && InChain(op))
       {
         spine.Add(op);
+        logical |= IsLogical(op.Operator);
         bottom = op.Left;
       }
+      if (logical) { _result = EvaluateLogicalChain(spine, bottom); return; }
       var value = Evaluate(bottom);
       for (int i = spine.Count - 1; i >= 0; i--) value = Combine(spine[i], value);
       _result = value;
+    }
+
+    private static bool IsLogical(string op) => op == "and" || op == "or";
+
+    /// <summary>
+    /// <paramref name="node"/> when it is a comparison an <c>and</c> or
+    /// <c>or</c> can see: one the author didn't put in parentheses, since
+    /// reference's runner sees a group as one token and never looks inside it.
+    /// </summary>
+    private static BinaryOpNode AsComparison(IExpressionNode node)
+      => node is BinaryOpNode b && !b.Grouped && ComparisonOperators.Contains(b.Operator) ? b : null;
+
+    /// <summary>
+    /// True when <paramref name="node"/> is an unparenthesised <c>and</c> or
+    /// <c>or</c> of the same kind as <paramref name="logical"/>, which
+    /// reference's <c>getElisionOperands</c> splits into its operands.
+    /// </summary>
+    private static bool SplitsInto(IExpressionNode node, string logical)
+      => node is BinaryOpNode b && !b.Grouped && b.Operator == logical;
+
+    /// <summary>
+    /// Reference refuses to elide an <c>is not</c>: <c>$a is not 3 or 4</c>
+    /// reads two ways in English, so it is an error either way round.
+    /// </summary>
+    private static bool IsAmbiguous(BinaryOpNode comparison)
+      => comparison.Operator == "is not" || comparison.Operator == "is not a" || comparison.Operator == "untypifies";
+
+    private static HarloweValue AmbiguityError(string logical)
+      => HarloweValue.OfError($"This use of \"is not\" and \"{logical}\" is grammatically ambiguous.");
+
+    /// <summary>
+    /// Reference's <c>comparisonReverser</c> in <c>ts/twinescript/runner.ts</c>:
+    /// the comparison that means the same with its sides swapped. The rest map
+    /// to themselves, <c>is not in</c> included, as in reference. The
+    /// <c>typifies</c> reversals of <c>is a</c> never run (see
+    /// <see cref="EvaluateSwapped"/>).
+    /// </summary>
+    private static string ReverseComparison(string op)
+    {
+      switch (op)
+      {
+        case ">": return "<";
+        case "<": return ">";
+        case ">=": return "<=";
+        case "<=": return ">=";
+        case "contains": return "is in";
+        case "does not contain": return "is not in";
+        case "is in": return "contains";
+        case "is a": return "typifies";
+        case "typifies": return "is a";
+        case "is not a": return "untypifies";
+        case "untypifies": return "is not a";
+        default: return op;
+      }
+    }
+
+    /// <summary>
+    /// One step down an <c>and</c>/<c>or</c> chain, as
+    /// <see cref="EvaluateLogicalChain"/> plans it on the way down and
+    /// combines it on the way back up.
+    /// </summary>
+    private struct ChainStep
+    {
+      public int Index;
+      /// <summary>The comparison an elided side reuses, or null for a plain step.</summary>
+      public BinaryOpNode Comparison;
+      /// <summary>For an elision from the right, the last node its left side splits through.</summary>
+      public int End;
+      public bool FromRight;
+      /// <summary>For an elision from the right, the swapped comparison's value.</summary>
+      public HarloweValue Swapped;
+    }
+
+    /// <summary>
+    /// Evaluates a chain holding <c>and</c> or <c>or</c>, inferring the
+    /// comparisons an author left out, as reference's runner does in its
+    /// <c>and</c>/<c>or</c> arm (<c>ts/twinescript/runner.ts</c>):
+    ///
+    /// <list type="bullet">
+    /// <item>A comparison on the left only, <c>$a is 3 or 4</c>, puts the
+    /// right side through it against <c>it</c>, which the left side's
+    /// comparison has just set: <c>$a is 3 or it is 4</c>.</item>
+    /// <item>A comparison on the right only, <c>3 and 4 &lt; 5</c>, is swapped
+    /// and evaluated first, <c>5 &gt; 4</c>, and then each operand of the left
+    /// side goes through the swapped comparison: <c>5 &gt; 4 and it &gt; 3</c>.
+    /// The left side is never evaluated whole.</item>
+    /// <item>An operand that is a boolean stands for itself, so
+    /// <c>3 is 4 or true</c> is true.</item>
+    /// <item>An <c>is not</c> to elide is an error, and the sides of it are
+    /// never evaluated.</item>
+    /// </list>
+    ///
+    /// <para>A side is a comparison when its top operator is one, or it is an
+    /// unparenthesised <c>and</c>/<c>or</c> of the same kind with a comparison
+    /// among its operands (reference's <c>isComparisonOp</c>); the first such
+    /// comparison is the one reused. Like the plain chain loop in
+    /// <see cref="Visit(BinaryOpNode)"/>, this walks the left spine in a loop,
+    /// so a chain of thousands of operands needs no deeper stack: it finds each
+    /// node's comparisons from the bottom up, plans the steps from the top down
+    /// (a swapped comparison runs before anything below it), and combines them
+    /// from the bottom up.</para>
+    /// </summary>
+    private HarloweValue EvaluateLogicalChain(List<BinaryOpNode> spine, IExpressionNode bottom)
+    {
+      int n = spine.Count;
+      // leftComparison[i]: the comparison reference's isComparisonOp finds in
+      // spine[i]'s left side; wholeComparison[i], the one it finds in
+      // spine[i] itself when a same-kind parent splits through it.
+      var leftComparison = new BinaryOpNode[n];
+      var wholeComparison = new BinaryOpNode[n];
+      for (int i = n - 1; i >= 0; i--)
+      {
+        var op = spine[i];
+        if (!IsLogical(op.Operator)) continue;
+        BinaryOpNode found = i + 1 < n && SplitsInto(spine[i + 1], op.Operator)
+          ? wholeComparison[i + 1]
+          : AsComparison(i + 1 < n ? spine[i + 1] : bottom);
+        leftComparison[i] = found;
+        wholeComparison[i] = found ?? AsComparison(op.Right);
+      }
+
+      var steps = new List<ChainStep>(n);
+      HarloweValue value = default;
+      bool stopped = false;
+      int s = 0;
+      while (s < n)
+      {
+        var op = spine[s];
+        var step = new ChainStep { Index = s };
+        if (IsLogical(op.Operator))
+        {
+          var before = leftComparison[s];
+          var after = AsComparison(op.Right);
+          if (before != null && after == null)
+          {
+            if (IsAmbiguous(before)) { value = AmbiguityError(op.Operator); stopped = true; break; }
+            step.Comparison = before;
+          }
+          else if (before == null && after != null)
+          {
+            if (IsAmbiguous(after)) { value = AmbiguityError(op.Operator); stopped = true; break; }
+            int end = s;
+            while (end + 1 < n && SplitsInto(spine[end + 1], op.Operator)) end++;
+            step.Comparison = after;
+            step.FromRight = true;
+            step.End = end;
+            step.Swapped = EvaluateSwapped(op.Operator, after);
+            steps.Add(step);
+            s = end + 1;
+            continue;
+          }
+        }
+        steps.Add(step);
+        s++;
+      }
+
+      if (!stopped) value = Evaluate(bottom);
+      for (int f = steps.Count - 1; f >= 0; f--)
+      {
+        var step = steps[f];
+        var op = spine[step.Index];
+        if (step.Comparison == null)
+          value = Combine(op, value);
+        else if (!step.FromRight)
+          value = CombineElidedLeft(op, step.Comparison, value);
+        else
+        {
+          var operands = new List<HarloweValue> { value };
+          for (int j = step.End; j > step.Index; j--) operands.Add(Evaluate(spine[j].Right));
+          value = CombineElidedRight(op.Operator, step.Comparison, step.Swapped, operands);
+        }
+      }
+      return value;
+    }
+
+    /// <summary>
+    /// The comparison on the right of an <c>and</c>/<c>or</c> with its sides
+    /// swapped and its operator reversed, evaluated: <c>$b &lt; 3</c> runs as
+    /// <c>3 &gt; $b</c>, which leaves <c>it</c> at 3. Reference rebuilds the
+    /// tokens as the ones after the comparison, its reversal, then the ones
+    /// before it, and two cases fail there before anything runs:
+    ///
+    /// <list type="bullet">
+    /// <item>A comparison with nothing on its left, <c>3 and &lt; 4</c>, has
+    /// nothing on its right once swapped. 3.3.9 compares that missing side as
+    /// 0, because its comparison arm builds the missing-side error without
+    /// returning it, so <c>$a &gt; 1 and &lt; 5 or &gt; 10</c> quietly drops its
+    /// <c>&gt; 10</c>. 4.0-unstable returns the error, and so does this under
+    /// every profile, as for <c>2 +</c> (a non-switch in
+    /// <c>COMPATIBILITY.md</c>).</item>
+    /// <item><c>is a</c> reverses to <c>typifies</c>, which has no row in
+    /// reference's <c>precedenceTable</c>, so the swapped tokens don't parse:
+    /// <c>5 and 6 is a num</c> is a syntax error in 3.3.9 and 4.0-unstable
+    /// alike, and leaves <c>it</c> alone. From the left, <c>5 is a num or
+    /// str</c>, it works.</item>
+    /// </list>
+    /// </summary>
+    private HarloweValue EvaluateSwapped(string logical, BinaryOpNode comparison)
+    {
+      string written = comparison.SourceOperator ?? comparison.Operator;
+      if (comparison.Left is IdentifierNode id && id.Implicit)
+        return HarloweValue.OfError($"I need usable code to be right of {written}.");
+      string reversed = ReverseComparison(comparison.Operator);
+      if (reversed == "typifies" || reversed == "untypifies")
+        return HarloweValue.OfError($"This use of \"{written}\" and \"{logical}\" can't be inferred, so write \"__ {written} __ {logical} __ {written} __\".");
+      return Evaluate(new BinaryOpNode { Operator = reversed, Left = comparison.Right, Right = comparison.Left });
+    }
+
+    /// <summary>
+    /// An <c>and</c>/<c>or</c> whose left side holds the comparison and whose
+    /// right doesn't: <c>$a &gt; 2 and 3</c> is <c>$a &gt; 2 and it &gt; 3</c>.
+    /// Both sides run before either error is reported, as in reference.
+    /// </summary>
+    private HarloweValue CombineElidedLeft(BinaryOpNode node, BinaryOpNode comparison, HarloweValue left)
+    {
+      var right = Evaluate(node.Right);
+      var elided = ElideStep(node.Operator, comparison.Operator, HarloweValue.OfBool(node.Operator == "and"), right);
+      if (left.IsError) return left;
+      if (elided.IsError) return elided;
+      return Logical(node.Operator, left, elided);
+    }
+
+    /// <summary>
+    /// An <c>and</c>/<c>or</c> whose right side holds the comparison and whose
+    /// left doesn't, once the swapped comparison has run and the left side's
+    /// operands after it. An error from the swapped comparison wins, as it
+    /// does in reference, which runs the operands all the same.
+    /// </summary>
+    private HarloweValue CombineElidedRight(string logical, BinaryOpNode comparison, HarloweValue swapped, List<HarloweValue> operands)
+    {
+      if (swapped.IsError) return swapped;
+      string reversed = ReverseComparison(comparison.Operator);
+      var elided = HarloweValue.OfBool(logical == "and");
+      for (int i = 0; i < operands.Count; i++) elided = ElideStep(logical, reversed, elided, operands[i]);
+      if (elided.IsError) return elided;
+      return Logical(logical, swapped, elided);
+    }
+
+    /// <summary>
+    /// One step of reference's <c>elidedComparisonOperator</c> reduction. A
+    /// boolean or error operand replaces what came before; anything else is
+    /// compared against <c>it</c> and joined on. The comparison is the bare
+    /// operation, so it leaves <c>it</c> alone.
+    /// </summary>
+    private HarloweValue ElideStep(string logical, string comparison, HarloweValue result, HarloweValue operand)
+    {
+      if (operand.Kind == HarloweValueKind.Bool || operand.IsError) return operand;
+      if (result.IsError) return result;
+      var it = ReadIt();
+      if (it.IsError) return it;
+      var compared = Apply(comparison, it, operand);
+      return compared.IsError ? compared : Logical(logical, result, compared);
+    }
+
+    private static HarloweValue Logical(string op, HarloweValue left, HarloweValue right)
+    {
+      if (left.Kind != HarloweValueKind.Bool) return TypeError(op, left);
+      if (right.Kind != HarloweValueKind.Bool) return TypeError(op, right);
+      return HarloweValue.OfBool(op == "and" ? left.AsBool && right.AsBool : left.AsBool || right.AsBool);
     }
 
     /// <summary>
@@ -297,8 +568,17 @@ namespace Harlowe.Runtime
       // and `$a > 2 and it < 5` reads $a.
       if (ComparisonOperators.Contains(node.Operator)) _store.SetIt(left);
       if (right.IsError) return right;
+      return Apply(node.Operator, left, right);
+    }
 
-      switch (node.Operator)
+    /// <summary>
+    /// The operation itself, on two values that aren't errors. Unlike
+    /// <see cref="Combine"/>, a comparison here leaves <c>it</c> alone, as
+    /// reference's bare <c>Operations</c> calls do.
+    /// </summary>
+    private HarloweValue Apply(string op, HarloweValue left, HarloweValue right)
+    {
+      switch (op)
       {
         case "+": return OpAdd(left, right);
         case "-": return OpSubtract(left, right);
@@ -327,13 +607,8 @@ namespace Harlowe.Runtime
         case "is not": return HarloweValue.OfBool(!left.Equals(right));
 
         case "and":
-          if (left.Kind != HarloweValueKind.Bool) return TypeError("and", left);
-          if (right.Kind != HarloweValueKind.Bool) return TypeError("and", right);
-          return HarloweValue.OfBool(left.AsBool && right.AsBool);
         case "or":
-          if (left.Kind != HarloweValueKind.Bool) return TypeError("or", left);
-          if (right.Kind != HarloweValueKind.Bool) return TypeError("or", right);
-          return HarloweValue.OfBool(left.AsBool || right.AsBool);
+          return Logical(op, left, right);
 
         case "contains": return OpContains(left, right);
         case "is in": return OpContains(right, left);
@@ -346,7 +621,7 @@ namespace Harlowe.Runtime
         case "does not match": return OpMatchesValue(left, right, negate: true);
 
         default:
-          return HarloweValue.OfError($"unsupported binary operator '{node.Operator}'");
+          return HarloweValue.OfError($"unsupported binary operator '{op}'");
       }
     }
 
