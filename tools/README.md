@@ -4,6 +4,7 @@ The evidence that Twinelike plays stories the way Harlowe 3.3.9 does. Everything
 
 ```
 pins.json             third-party inputs: format.js and stories by URL, commit and SHA-256, the reference by node
+character-references.mjs  writes Twinelike's character reference table from WHATWG's entities.json
 cases/                our snippet cases, what real 3.3.9 showed for them, and the expected match counts
 Twinelike.Probe/      Twinelike's side: plays cases, walks and specs through StorySession
 bench/                Node: verify, fetch, record, specs

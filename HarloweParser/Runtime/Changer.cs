@@ -425,6 +425,7 @@ namespace Harlowe.Runtime
       if (output is RenderTreeBuilder builder)
       {
         bool opened = builder.PushStyles(styles);
+        if (opened) ((RenderStyleNode)builder.CurrentContainer).IsAttachedChanger = true;
         renderHook?.Invoke(output);
         if (opened) builder.PopStyle();
         return;
@@ -654,6 +655,7 @@ namespace Harlowe.Runtime
 
       ctx.Interactions.Add(new Interaction
       {
+        Order = ctx.NextWrapOrder(),
         Target = spec.HookTarget,
         StringTarget = spec.StringTarget,
         LabelTarget = spec.LinkText != null,
@@ -671,42 +673,6 @@ namespace Harlowe.Runtime
     }
 
     /// <summary>
-    /// Apply this changer's effect to an <em>already-rendered</em> container in
-    /// place — the mechanism behind <c>(change:)</c> and <c>(enchant:)</c>,
-    /// which target existing render-tree nodes rather than an attached hook.
-    /// The target's children are wrapped in one <see cref="RenderStyleNode"/>
-    /// holding the changer's layers (outermost = first composed layer), as
-    /// <see cref="Apply"/> produces for a hook.
-    ///
-    /// <para>
-    /// Only the changer's style layers are meaningful here: iteration and
-    /// revision patches describe how to <em>produce</em> content, not how to
-    /// restyle existing content, so they are ignored. A changer with no style
-    /// layers is a no-op.
-    /// </para>
-    ///
-    /// <para>
-    /// <paramref name="source"/> tags every created <see cref="RenderStyleNode"/>
-    /// with the enchantment that produced it, so a future
-    /// <see cref="EnchantmentPass.Update"/> can unwrap the prior pass before
-    /// re-applying — necessary now that dispatch re-renders run the enchant
-    /// pass more than once. Pass <c>null</c> (the default) for one-shot
-    /// <c>(change:)</c> applications, whose wraps survive re-passes intact.
-    /// </para>
-    /// </summary>
-    public void ApplyTo(IRenderContainer target, Enchantment source = null)
-    {
-      if (target == null) return;
-      var styles = BuildStyles();
-      if (styles.Count == 0) return;
-
-      var styleNode = StyleNodeFor(styles, source);
-      styleNode.Children.AddRange(target.Children);
-      target.Children.Clear();
-      target.Children.Add(styleNode);
-    }
-
-    /// <summary>
     /// One node holding copies of all of <paramref name="styles"/>, tagged with
     /// <paramref name="source"/>. Copied so the enchantment can be re-applied to
     /// many targets across passes without nodes sharing a StyleSpec.
@@ -718,63 +684,12 @@ namespace Harlowe.Runtime
       return node;
     }
 
-    /// <summary>
-    /// Apply this changer's style layers to a resolved target, dispatching on its
-    /// shape: a hook has its children wrapped via
-    /// <see cref="ApplyTo(IRenderContainer, Enchantment)"/>; a
-    /// <see cref="RenderLinkNode"/> matched by <c>?link</c> — a container too,
-    /// but one whose element the host renders — is wrapped <em>node-and-all</em>
-    /// in place within <paramref name="root"/> via <see cref="ApplyToNode(IRenderContainer, RenderNode, Enchantment)"/>,
-    /// keeping the style layer around the link the way reference wraps
-    /// <c>&lt;tw-enchantment&gt;</c> around <c>&lt;tw-link&gt;</c> (and the flat
-    /// <see cref="IRenderOutput.Link"/> event intact inside it). Lets
-    /// <c>(enchant:)</c>/<c>(change:)</c> style links — reference Harlowe's
-    /// <c>?Link</c> built-in target.
-    /// </summary>
-    public void ApplyToTarget(IRenderContainer root, RenderNode target, Enchantment source = null)
-    {
-      if (target is RenderLinkNode) ApplyToNode(root, target, source);
-      else if (target is IRenderContainer container) ApplyTo(container, source);
-      else ApplyToNode(root, target, source);
-    }
-
-    /// <summary>
-    /// Wrap <paramref name="target"/> node-and-all in this changer's style layers,
-    /// replacing it in place within <paramref name="root"/> — the wrap goes around
-    /// the node itself rather than its children (how <c>?link</c> matches are
-    /// styled). The style nodes carry <paramref name="source"/> so
-    /// <see cref="EnchantmentPass.Disenchant"/> unwraps them by tag, exactly as on
-    /// the container path.
-    /// </summary>
-    public void ApplyToNode(IRenderContainer root, RenderNode target, Enchantment source = null)
-    {
-      if (root == null || target == null) return;
-      var wrapped = WrapInStyles(target, source);
-      if (!ReferenceEquals(wrapped, target)) RenderNodes.ReplaceChild(root, target, wrapped);
-    }
-
-    /// <summary>As <see cref="ApplyToNode(IRenderContainer, RenderNode, Enchantment)"/>, for a pass wrapping many links, whose positions were recorded once.</summary>
-    internal void ApplyToNode(NodePositions positions, RenderNode target, Enchantment source)
-    {
-      var wrapped = WrapInStyles(target, source);
-      if (!ReferenceEquals(wrapped, target)) positions.Replace(target, wrapped);
-    }
-
-    /// <summary>Builds this changer's style layers around <paramref name="target"/> and returns the outermost, or <paramref name="target"/> itself when there are none. Doesn't place the result in the tree.</summary>
-    private RenderNode WrapInStyles(RenderNode target, Enchantment source)
-    {
-      var styles = BuildStyles(aroundLink: target is RenderLinkNode);
-      if (styles.Count == 0) return target;
-      var styleNode = StyleNodeFor(styles, source);
-      styleNode.Children.Add(target);
-      return styleNode;
-    }
-
     /// <summary>Run every patch against a fresh descriptor — the single place the patch list is folded, shared by <see cref="Apply"/> and <see cref="BuildStyles"/>.</summary>
     private HookDescriptor BuildDescriptor(bool aroundLink = false)
     {
       var descriptor = new HookDescriptor();
       for (int i = 0; i < _patches.Count; i++) _patches[i].Apply(descriptor);
+      OpacityFirst(descriptor.Styles);
       // Reference wraps the hook's contents in its transition container, inside
       // every other style, and only when a transition is named: a time or delay
       // on its own changes nothing. Around a passage link a time on its own
@@ -787,6 +702,25 @@ namespace Harlowe.Runtime
       return descriptor;
     }
 
+    /// <summary>
+    /// Moves the opacity layers to the front, keeping each group's order. A
+    /// changer's styles go on one element in reference, so an opacity fades the
+    /// background it was written with, in <c>(bg: black) + (opacity: 0.5)</c>
+    /// as on <c>?page</c> (recorded on 3.3.9), which a host fading what's
+    /// inside a layer gets only with the opacity outermost.
+    /// </summary>
+    private static void OpacityFirst(List<StyleSpec> styles)
+    {
+      int placed = 0;
+      for (int i = 0; i < styles.Count; i++)
+      {
+        if (styles[i]?.Opacity == null) continue;
+        var layer = styles[i];
+        styles.RemoveAt(i);
+        styles.Insert(placed++, layer);
+      }
+    }
+
     /// <summary>True when the composition has a <c>(transition:)</c>, which reference refuses on a passage link.</summary>
     internal bool HasHookTransition
     {
@@ -797,8 +731,8 @@ namespace Harlowe.Runtime
       }
     }
 
-    /// <summary>Build the descriptor and return its style layers — the shared front of <see cref="ApplyTo"/> / <see cref="ApplyToNode(IRenderContainer, RenderNode, Enchantment)"/>, also read by <see cref="InteractionPass"/> for armed-region styling. Empty when a composed conditional disabled the descriptor, so <c>(change: ?x, (if: false) + (colour: red))</c> applies nothing.</summary>
-    internal List<StyleSpec> GetStyleLayers() => BuildStyles();
+    /// <summary>Build the descriptor and return its style layers, which <see cref="EnchantmentPass"/> wraps a target in and <see cref="InteractionPass"/> an armed region. <paramref name="aroundLink"/> keeps a transition time of its own, as around a passage link. Empty when a composed conditional disabled the descriptor, so <c>(change: ?x, (if: false) + (colour: red))</c> applies nothing.</summary>
+    internal List<StyleSpec> GetStyleLayers(bool aroundLink = false) => BuildStyles(aroundLink);
 
     private List<StyleSpec> BuildStyles(bool aroundLink = false)
     {

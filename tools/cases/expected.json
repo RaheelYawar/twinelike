@@ -1,11 +1,11 @@
 {
   "snippets": {
-    "matched": 103406,
-    "compared": 103426
+    "matched": 103450,
+    "compared": 103470
   },
   "macros": {
-    "matched": 1741,
-    "compared": 1806
+    "matched": 1753,
+    "compared": 1818
   },
   "custom": {
     "matched": 675,
@@ -64,11 +64,11 @@
     "compared": 6
   },
   "specs:3.3.9": {
-    "matched": 5130,
+    "matched": 5129,
     "compared": 7001
   },
   "specs:4.0.0": {
-    "matched": 5138,
+    "matched": 5137,
     "compared": 7001
   },
   "walks:early-in-the-morning": {

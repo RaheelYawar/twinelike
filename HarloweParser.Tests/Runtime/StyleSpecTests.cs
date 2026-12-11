@@ -186,9 +186,11 @@ namespace Harlowe.Tests.Runtime
     /// <summary>
     /// Every public field must take part in <see cref="StyleSpec.IsEmpty"/>,
     /// <see cref="StyleSpec.Equals"/>, <see cref="StyleSpec.GetHashCode"/> and
-    /// <see cref="StyleSpec.Clone"/>. Setting one field at a time catches a new
-    /// field left out of any of them; a field of a type this test doesn't know
-    /// fails it until the test learns a value for that type.
+    /// <see cref="StyleSpec.Clone"/>, except that <see cref="StyleSpec.WholePage"/>
+    /// styles nothing by itself, so a layer with only it is empty. Setting one
+    /// field at a time catches a new field left out of any of them; a field of
+    /// a type this test doesn't know fails it until the test learns a value for
+    /// that type.
     /// </summary>
     [Fact]
     public void EveryField_TakesPartInIsEmptyEqualsHashAndClone()
@@ -211,7 +213,8 @@ namespace Harlowe.Tests.Runtime
         else if (type == typeof(ButtonSpec)) field.SetValue(spec, new ButtonSpec(60, 20));
         else Assert.Fail($"StyleSpec.{field.Name} has a type ({type.Name}) this test doesn't set yet.");
 
-        Assert.False(spec.IsEmpty, field.Name + " is left out of IsEmpty");
+        if (field.Name == nameof(StyleSpec.WholePage)) Assert.True(spec.IsEmpty, "WholePage alone styles nothing");
+        else Assert.False(spec.IsEmpty, field.Name + " is left out of IsEmpty");
         Assert.False(spec.Equals(blank), field.Name + " is left out of Equals");
         Assert.NotEqual(blank.GetHashCode(), spec.GetHashCode());
         var clone = spec.Clone();

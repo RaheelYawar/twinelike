@@ -155,11 +155,11 @@ namespace Harlowe.Tests.Runtime.Macros
     }
 
     [Fact]
-    public void ChangeOnALinkLabel_PutsTheLayerInsideTheRegion()
+    public void ChangeOnALinkLabel_PutsTheLayerAroundTheRegion()
     {
-      // (change:) runs during the render, before the label becomes clickable,
-      // so the region wraps the layer, unlike (enchant:) above.
-      Assert.Equal("<I [B 'go' ] I>", Events(Render("(link: \"go\")[x](change: ?link, (button:))")));
+      // As (enchant:) does: in 3.3.9 the (change:) wraps the label's
+      // <tw-link>, which is the region (recorded).
+      Assert.Equal("[B <I 'go' I> ]", Events(Render("(link: \"go\")[x](change: ?link, (button:))")));
     }
 
     [Fact]

@@ -1006,9 +1006,9 @@ namespace Harlowe.Runtime
       // and revisions only reach what's before them.
       Rendering.RenderNodes.StartBuilding(builder.Root, builder);
       ctx.RenderingPassage = true;
-      if (depth == 0 && (_past.Count == 0 || !_startupHasRun)) RenderStartupPassages(renderer);
+      var startups = depth == 0 && (_past.Count == 0 || !_startupHasRun) ? StartupPassages() : null;
       _startupHasRun = true;
-      renderer.Render(passage.Ast);
+      renderer.RenderWithStartups(startups, passage.Ast);
       ctx.RenderingPassage = false;
       builder.FinishBase();
       // Before any early return below: an abandoned render's ids stay spent.
@@ -1075,13 +1075,14 @@ namespace Harlowe.Runtime
     }
 
     /// <summary>
-    /// Runs every <c>startup</c>-tagged passage ahead of the first turn's passage,
-    /// in reference's natural name order (<see cref="NaturalOrder"/>), as its
-    /// <c>showPassage</c> does when no past turn exists. They share the passage's
-    /// frame, so their prose shows above it and their temp variables stay readable
-    /// in it. This is where stories usually define their custom macros.
+    /// Every <c>startup</c>-tagged passage, which runs ahead of the first turn's
+    /// passage, in reference's natural name order (<see cref="NaturalOrder"/>),
+    /// as its <c>showPassage</c> does when no past turn exists; null when there
+    /// are none. They share the passage's frame, so their prose shows above it
+    /// and their temp variables stay readable in it. This is where stories
+    /// usually define their custom macros.
     /// </summary>
-    private void RenderStartupPassages(BodyRenderer renderer)
+    private List<Ast.Body.PassageBody> StartupPassages()
     {
       List<HarlowePassage> startups = null;
       foreach (var candidate in _story.Passages)
@@ -1090,13 +1091,15 @@ namespace Harlowe.Runtime
         if (startups == null) startups = new List<HarlowePassage>();
         startups.Add(candidate);
       }
-      if (startups == null) return;
+      if (startups == null) return null;
       startups.Sort((a, b) =>
       {
         int order = NaturalOrder.Compare(a.Name, b.Name);
         return order != 0 ? order : string.CompareOrdinal(a.Name, b.Name);
       });
-      for (int i = 0; i < startups.Count; i++) renderer.Render(startups[i].Ast);
+      var bodies = new List<Ast.Body.PassageBody>(startups.Count);
+      for (int i = 0; i < startups.Count; i++) bodies.Add(startups[i].Ast);
+      return bodies;
     }
 
     /// <summary>

@@ -191,7 +191,7 @@ A story keeps the semantics of the Harlowe major it declares. `format-version` s
 | Collapsing whitespace: `{…}`, `{=` | ✓ |
 | `...` spread of arrays, strings and datatypes (`(a: num, ...num)`; a bare `3 matches ...num` pending) | ⚠ |
 | Printed strings and variables render as markup | ✓ |
-| String escape sequences (`\n`/`\r`/`\t`/`\\`/`\"`/`\xHH`/`\uHHHH`, etc.; `\u{…}`, `\0` and unknown escapes differ, see `MACRO-DIVERGENCES.md` #54) | ⚠ |
+| String escape sequences (`\n`/`\r`/`\t`/`\\`/`\"`/`\xHH`/`\uHHHH`, etc.; `\u{…}`, `\0` and unknown escapes differ, see `MACRO-DIVERGENCES.md` #55) | ⚠ |
 | `when` lambda clause | ✗ (reserved for `(event:)`) |
 
 ### Macros
@@ -205,7 +205,7 @@ A story keeps the semantics of the Harlowe major it declares. `format-version` s
 | `(save-game:)`, `(load-game:)`, `(saved-games:)` | ✓ |
 | `(undo:)`, `(forget-undos:)`, `(forget-visits:)`, `(seed:)`, `(mock-visits:)`, `(mock-turns:)`, `(icon-undo:)`, `(icon-redo:)` | ✗ |
 | `(a:)` / `(array:)`, `(dm:)` / `(datamap:)`, `(ds:)`, `(range:)`, `(text:)`, `(num:)`, `(cond:)` | ✓ |
-| `(modulo:)` — an extra of this library, in no Harlowe (use `%`; `MACRO-DIVERGENCES.md` #55) | ✓ |
+| `(modulo:)` — an extra of this library, in no Harlowe (use `%`; `MACRO-DIVERGENCES.md` #56) | ✓ |
 | `(dm-names:)`, `(dm-values:)`, `(dm-entries:)`, `(passage:)`, `(passages:)` | ✓ |
 | `(rgb:)`, `(rgba:)`, `(hsl:)`, `(hsla:)` (`lch`/`oklch`/`mix`/`complement` pending) | ⚠ |
 | `(round:)`, `(min:)`, `(max:)`, `(floor:)`, `(ceil:)`, `(trunc:)`, `(abs:)`, `(sign:)` (`sqrt`/`pow`/`log`/trig pending) | ⚠ |
@@ -214,7 +214,7 @@ A story keeps the semantics of the Harlowe major it declares. `format-version` s
 | `(split:)`, `(trimmed:)`, `(str-replaced:)` with string patterns (datatype and `(p:)` patterns pending) | ⚠ |
 | `(source:)`, `(verbatim:)`, `(verbatim-print:)`, `(verbatim-source:)` (with `v6m` aliases) | ✓ |
 | `(find:)`, `(all-pass:)`, `(some-pass:)`, `(none-pass:)`, `(altered:)` | ✓ |
-| `(for:)`, `(folded:)`, `(rotated-to:)`, `(sorted:)` (a `where` lambda in `(for:)` pending, `MACRO-DIVERGENCES.md` #53) | ⚠ |
+| `(for:)`, `(folded:)`, `(rotated-to:)`, `(sorted:)` (a `where` lambda in `(for:)` pending, `MACRO-DIVERGENCES.md` #54) | ⚠ |
 | `(subarray:)`, `(reversed:)`, `(shuffled:)`, `(rotated:)`, `(repeated:)`, `(interlaced:)`, `(permutations:)`, `(unique:)`, `(count:)`, `(nth:)` | ✓ |
 | `(text-style:)` — full name set incl. mark, outline, shadow, blur, mirror, shudder, blink, fade-in-out, … (variadic, with `"none"` reset) | ✓ |
 | `(text-color:)` / `(text-colour:)` / `(color:)` / `(colour:)` | ✓ |
@@ -331,7 +331,7 @@ For implementation depth — file layout, the descriptor-patch changer model, de
 
 ## Dependencies
 
-None at runtime. The shipped `twinelike.dll` is a single self-contained assembly — [HtmlAgilityPack](https://www.nuget.org/packages/HtmlAgilityPack) (used by the Twine 2 HTML loader) is merged into it at build time via ILRepack with its types internalized, so it doesn't propagate as a NuGet dependency and doesn't conflict if your project already references HAP for its own purposes.
+None at runtime. The shipped `twinelike.dll` is a single self-contained assembly — [HtmlAgilityPack](https://www.nuget.org/packages/HtmlAgilityPack) (used by the Twine 2 HTML loader) is merged into it at build time via ILRepack with its types internalized, so it doesn't propagate as a NuGet dependency and doesn't conflict if your project already references HAP for its own purposes. It also carries the HTML Standard's character reference table. Both licences are in [`THIRD-PARTY-NOTICES.txt`](https://github.com/RaheelYawar/twinelike/blob/main/THIRD-PARTY-NOTICES.txt), which ships with the package and must travel with the DLL.
 
 ## Errors are inline, not exceptional
 

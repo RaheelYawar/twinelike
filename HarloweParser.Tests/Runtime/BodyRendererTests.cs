@@ -794,9 +794,10 @@ namespace Harlowe.Tests.Runtime
     [InlineData("(if: false)<br.foo>[y]z")]
     public void ATagThatOnlyStartsLikeBr_StopsAnAttachment(string source)
     {
-      // The tag itself goes out through the Html channel, so only the end is compared.
+      // The tag itself goes out through the Html channel, and closes at the
+      // passage's end, so only what's between is compared.
       var h = Render(source);
-      Assert.EndsWith("yz", h.Buf.Text);
+      Assert.Contains(">yz</", h.Buf.Text);
       Assert.Equal(1, CountKind(h.Buf, BufferedRenderOutput.Kind.Error));
     }
 

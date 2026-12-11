@@ -1,9 +1,9 @@
 [
-  { "suite": "snippets", "probe": "markup", "skipUncomparable": true, "sets": ["seed1", "seed20261122"],
-    "about": "Generated markup snippets: pairing, formatting, hooks, links, verbatim, comments. A case real Harlowe renders as a list isn't comparable, and nor is one we print with a literal <n|, which the browser drops as a tag (MACRO-DIVERGENCES.md #45)." },
+  { "suite": "snippets", "probe": "markup", "skipUncomparable": true, "sets": ["seed1", "seed20261122", "html"],
+    "about": "Generated markup snippets: pairing, formatting, hooks, links, verbatim, comments; and html, our own: character references, whole script, style and textarea elements, and HTML a piece leaves open. A case real Harlowe renders as a list isn't comparable, and nor is one we print with a literal <n|, which the browser drops as a tag (MACRO-DIVERGENCES.md #45)." },
   { "suite": "macros", "probe": "markup", "unwrapLinks": true,
-    "sets": ["f1", "f2", "f3", "f4", "f5", "f6", "f7", "f9", "f10", "f12", "f13", "f14", "f15", "f16", "f17", "f18", "f20", "box", "float-box", "button", "arrays", "strings", "source", "show2", "saves"],
-    "about": "Macros added since the test bench started: datasets, (range:), (passage:), (show:), (cond:), (passages:), number names in datamaps, (box:), (float-box:), (button:), the array and string macros, save names and slots, and others." },
+    "sets": ["f1", "f2", "f3", "f4", "f5", "f6", "f7", "f9", "f10", "f12", "f13", "f14", "f15", "f16", "f17", "f18", "f20", "box", "float-box", "button", "arrays", "strings", "source", "show2", "saves", "text-size"],
+    "about": "Macros added since the test bench started: datasets, (range:), (passage:), (show:), (cond:), (passages:), number names in datamaps, (box:), (float-box:), (button:), the array and string macros, save names and slots, (text-size:)'s errors, and others." },
   { "suite": "custom", "probe": "markup",
     "sets": ["cm1", "cm2", "cm3", "cm4", "cm5", "cm6", "cm7", "cm8", "cm9", "cm10", "cm11", "cm12", "cm13", "cm14", "cm15", "cm16", "cm17", "cm18", "cm19"],
     "about": "Custom macros, code hooks, typed variables." },

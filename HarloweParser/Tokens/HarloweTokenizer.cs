@@ -91,6 +91,7 @@ namespace Harlowe.Tokens
       _inLink = false;
       _fronts = new MarkupFronts();
       _hasVerbatim = false;
+      _wholeEnds = null;
 
       while (_pos < _src.Length)
       {
@@ -187,6 +188,7 @@ namespace Harlowe.Tokens
         case '<':
           if (TryScanHtmlComment(startPos, startLine, startCol)) return;
           if (TryScanHookNameLeft(startPos, startLine, startCol)) return;
+          if (TryScanWholeElement(startPos, startLine, startCol)) return;
           if (TryScanHtmlTag(startPos, startLine, startCol)) return;
           break;
         case '-':
@@ -962,6 +964,113 @@ namespace Harlowe.Tokens
       string tag = _src.Substring(_pos, look - _pos + 1);
       AdvanceN(look - _pos + 1);
       Emit(TokenType.HtmlTag, tag, startPos, startLine, startCol);
+      return true;
+    }
+
+    /// <summary>
+    /// Tries to consume a whole <c>&lt;script&gt;</c>, <c>&lt;style&gt;</c> or
+    /// <c>&lt;textarea&gt;</c> element as one <see cref="TokenType.HtmlTag"/>
+    /// token, so nothing inside is read as Harlowe code. It's reference's
+    /// <c>scriptStyleTag</c> pattern in <c>ts/markup/patterns.ts</c>, matched
+    /// without regard to case:
+    /// <c>&lt;(script|style|textarea)(?:"[^"]*"|'[^']*'|[^'"&gt;])*?&gt;[^]*?&lt;\/\1&gt;</c>.
+    /// So the name has no boundary (<c>&lt;scripted&gt;</c> starts one), the
+    /// opening tag may end in <c>/&gt;</c>, and the element runs to the first
+    /// end tag of its name with nothing before the <c>&gt;</c>. An opening tag
+    /// with no such end tag returns false and is scanned as an ordinary tag.
+    /// </summary>
+    private bool TryScanWholeElement(int startPos, int startLine, int startCol)
+    {
+      if (_wholeEnds == null) _wholeEnds = NewEndTagCache();
+      int len = WholeElementLength(_src, _pos, _wholeEnds);
+      if (len < 0) return false;
+      string element = _src.Substring(_pos, len);
+      AdvanceN(len);
+      Emit(TokenType.HtmlTag, element, startPos, startLine, startCol);
+      return true;
+    }
+
+    /// <summary>
+    /// How long the whole <c>&lt;script&gt;</c>, <c>&lt;style&gt;</c> or
+    /// <c>&lt;textarea&gt;</c> element starting at <paramref name="pos"/> in
+    /// <paramref name="src"/> is, by reference's <c>scriptStyleTag</c> pattern
+    /// (see <see cref="TryScanWholeElement"/>), or -1 when none starts there.
+    /// </summary>
+    internal static int WholeElementLength(string src, int pos) => WholeElementLength(src, pos, null);
+
+    // Per name, where the last search for its end tag began and where it found
+    // one, or -1 for none up to the end: any search starting between the two
+    // finds the same, so a source full of opening tags without end tags is read
+    // once per name, not once per tag.
+    private int[] _wholeEnds;
+
+    private static int[] NewEndTagCache()
+    {
+      var cache = new int[WholeElementNames.Length * 2];
+      for (int i = 0; i < cache.Length; i += 2) cache[i] = int.MaxValue;
+      return cache;
+    }
+
+    private static int WholeElementLength(string src, int pos, int[] ends)
+    {
+      if (pos >= src.Length || src[pos] != '<') return -1;
+      string name = null;
+      int which = -1;
+      for (int i = 0; i < WholeElementNames.Length && name == null; i++)
+        if (MatchesIgnoringCase(src, pos + 1, WholeElementNames[i])) { name = WholeElementNames[i]; which = i; }
+      if (name == null) return -1;
+
+      // The opening tag's attributes, a quoted value whole, up to the first '>'.
+      int look = pos + 1 + name.Length;
+      while (look < src.Length && src[look] != '>')
+      {
+        char ch = src[look];
+        if (ch == '"' || ch == '\'')
+        {
+          int close = src.IndexOf(ch, look + 1);
+          if (close < 0) return -1;
+          look = close + 1;
+        }
+        else
+        {
+          look++;
+        }
+      }
+      if (look >= src.Length) return -1;
+
+      string endTag = "</" + name + ">";
+      int from = look + 1, end;
+      if (ends != null && from >= ends[which * 2] && (ends[which * 2 + 1] < 0 || from <= ends[which * 2 + 1]))
+      {
+        end = ends[which * 2 + 1];
+      }
+      else
+      {
+        end = from;
+        while (end < src.Length && !MatchesIgnoringCase(src, end, endTag)) end++;
+        if (end >= src.Length) end = -1;
+        if (ends != null)
+        {
+          ends[which * 2] = from;
+          ends[which * 2 + 1] = end;
+        }
+      }
+      if (end < 0) return -1;
+      return end + endTag.Length - pos;
+    }
+
+    private static readonly string[] WholeElementNames = { "script", "style", "textarea" };
+
+    /// <summary>True when <paramref name="src"/> has <paramref name="s"/>, which is lower case, at <paramref name="pos"/>, with ASCII letters in any case.</summary>
+    internal static bool MatchesIgnoringCase(string src, int pos, string s)
+    {
+      if (pos < 0 || pos + s.Length > src.Length) return false;
+      for (int i = 0; i < s.Length; i++)
+      {
+        char ch = src[pos + i];
+        if (ch >= 'A' && ch <= 'Z') ch = (char)(ch + 32);
+        if (ch != s[i]) return false;
+      }
       return true;
     }
 

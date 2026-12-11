@@ -10,9 +10,9 @@ in `COMPATIBILITY.md`.
 
 - **High severity (0 active, 6 fixed)**: silent wrong result or breaks documented Harlowe idioms.
 - **Medium severity (1 active, 10 fixed, 1 reclassified)**: error-message divergence, missing feature an author would expect, or rare-case wrong result.
-- **Low severity (33 active, 5 fixed)**: documented as deliberate or marginal.
+- **Low severity (34 active, 5 fixed)**: documented as deliberate or marginal.
 
-**34 active, one medium-severity** — #53 (medium: `(for:)` rejects a `where`
+**35 active, one medium-severity** — #54 (medium: `(for:)` rejects a `where`
 lambda, which its own article uses). Low: #26 (deliberate: a printed array renders each
 item separately, so markup can't span items, and a datamap prints its names
 sorted), #17 (load-guard vs intra-turn `(goto:)`),
@@ -40,10 +40,10 @@ or formatting inside a list item keeps the rest of the item), #45 (an unpaired
 style changers that give the same styling compare equal), #47
 (`(text-style: "none")` after `(button:)` clears the button), #48 (`(collapse:)` given to
 `(enchant:)` or `(change:)` doesn't collapse the target), #49 (`(source:)` of a command a
-custom macro made is an error), #50 (under the 4.0 profile, colours print and convert as in 3.3.9), #51 (`(rerun: ?passage)` is an error), #52 (a save `(load-game:)` can't load is an error, not a dialog), #54 (string
+custom macro made is an error), #50 (under the 4.0 profile, colours print and convert as in 3.3.9), #51 (`(rerun: ?passage)` is an error), #52 (a save `(load-game:)` can't load is an error, not a dialog), #53 (deliberate: a `<script>` in a passage doesn't run), #55 (string
 escapes: an unknown escape keeps its backslash, `\0` is NUL, `\u{…}` isn't
-decoded), #55 (`(modulo:)` exists here and in no Harlowe), #56 (deliberate:
-`(lowerfirst:)` and `(upperfirst:)` change only the first letter), #57 (some
+decoded), #56 (`(modulo:)` exists here and in no Harlowe), #57 (deliberate:
+`(lowerfirst:)` and `(upperfirst:)` change only the first letter), #58 (some
 calls 3.3.9 rejects work here).
 
 Each section lists its entries in number order; #27 was never used. "Reclassified" means the
@@ -312,7 +312,7 @@ Original finding below.
 - **User-visible**: Reference flags the structural mistake. Ours hides the
   hook with no error, harder for the author to spot.
 
-### 7. `(text-size:) / (size:)` requires Number-then-em — ✅ NOT A DIVERGENCE (reclassified 2026-07-19)
+### 7. `(text-size:) / (size:)` requires Number-then-em — ✅ NOT A DIVERGENCE (reclassified 2026-07-19); sizes compounded — ✅ FIXED (2026-12-10)
 
 **Misfiled: this is a 3→4 language change, not a gap.** The original entry read
 its "Reference" behaviour off `ts/macrolib/stylechangers.ts` in the pinned
@@ -322,10 +322,8 @@ Additions → Coding and says the listed changers now accept it "in place of the
 former number-based values". In Harlowe 3, which is the version this library
 targets, `(text-size:)` takes a plain Number scale multiplier: the bundled
 `harlowe3Docs.html` gives the signature as `(text-size: Number)` and its own
-examples are `(change: ?passage, (text-size: 0.6))`. Ours takes a single Number
-and renders it as an `em` scale — which is that behaviour. So we match 3.3.9 on
-all three points the entry called out (Number-only, `em` scaling, no second
-argument).
+examples are `(change: ?passage, (text-size: 0.6))`. Ours takes a single Number,
+which is that behaviour.
 
 It is therefore a **compatibility switch, not work**: row 10 of
 `COMPATIBILITY.md`, to be implemented if and when V4 stories are supported —
@@ -336,10 +334,13 @@ dimension-declaring `w`/`h`, and measurements do arithmetic (`2em - 10px`,
 `50px * 2`), so it wants a real value type with operator support rather than
 string parsing.
 
-*Confidence caveat:* verified against the Harlowe 3 documentation (signature
-index + worked examples), not 3.x macro source — the pinned snapshot only
-carries 4.0 source. Confirm against a v3.3.9 snapshot when one is pinned (see
-`TODO.md`'s compatibility-profiles entry).
+**Sizes compounded, fixed 2026-12-10.** The 3.3.9 build, which the bench pins,
+doesn't scale by `em`: it types the number `nonNegativeNumber` and sets
+`font-size` to 24 × n px and `line-height` to 36 × n px, so a size inside
+another, a heading or a superscript doesn't compound (measured:
+`(text-size: 0.5)` inside `(text-size: 2)` is 12px). Ours sent `n em`, which
+compounded, and took a negative number. It now sends `n rem`, a multiple of the
+base size, and a negative number is 3.3.9's error.
 
 ### 8. `(dm:)` silently overwrites duplicate keys — ✅ FIXED (2026-06-01)
 
@@ -390,7 +391,7 @@ possibly-empty array unguarded. Registered under both `for` and `loop`. See
 Original finding below.
 
 > **Related remaining gap (not part of #10):** reference `(for:)` also accepts
-> a `where`-filter lambda. It is filed as #53.
+> a `where`-filter lambda. It is filed as #54.
 
 - **Ours**: `MinArgs=2` (lambda + at least one item). No `loop` alias. See
   `HarloweParser\Runtime\Macros\ForMacro.cs` and `StandardMacros.cs`.
@@ -609,7 +610,7 @@ stay idempotent because the rehomed text is contiguous on re-find. See the
   `findTextInNodes` model) and split across nodes, instead of scanning each
   `RenderTextNode` in isolation.
 
-### 53. `(for:)` rejects a `where` lambda (found in the 2026-12-08 review)
+### 54. `(for:)` rejects a `where` lambda (found in the 2026-12-08 review)
 
 - **Ours**: `ForMacro` requires an `each` lambda, so a `where` lambda is an in-prose error.
 - **Reference**: `(for:)`'s signature is `[Lambda.TypeSignature('where'), zeroOrMore(Any)]` (`ts/macrolib/stylechangers.ts`), and its article's second example is `(for: _ingredient where it contains "petal", ...$reagents)`: the hook repeats for each value the `where` clause accepts, when the changer is applied.
@@ -905,7 +906,7 @@ In 3.3.9 `(button:)` puts its `enchantment-button` class among the changer's att
 
 ### 48. `(collapse:)` given to `(enchant:)` or `(change:)` doesn't collapse the target (found in the `(source:)` slice, 2026-12-01)
 
-In 3.3.9 `(enchant: ?a, (collapse:))|a>[a   b]` and `|a>[a   b](change: ?a, (collapse:))` both show `a b`, and the enchantment keeps collapsing what's appended later. Here the target keeps its whitespace, because whitespace collapses before the enchantment pass runs and `Changer.ApplyTo` applies only styles. Building it means collapsing a target after the pass, again on each later render, and deciding what `?page` does. `(collapse:)` on a hook or command works.
+In 3.3.9 `(enchant: ?a, (collapse:))|a>[a   b]` and `|a>[a   b](change: ?a, (collapse:))` both show `a b`, and the enchantment keeps collapsing what's appended later. Here the target keeps its whitespace, because whitespace collapses before the enchantment pass runs and the pass applies only styles. Building it means collapsing a target after the pass, again on each later render, and deciding what `?page` does. `(collapse:)` on a hook or command works.
 
 ### 49. `(source:)` of a command a custom macro made is an error (found in the `(source:)` slice, 2026-12-01)
 
@@ -923,7 +924,11 @@ Reference shows the custom macro call that made the command. Here the call isn't
 
 When a slot holds a save that can't be loaded, such as one that visited a passage the story no longer has, 3.3.9 interrupts with a dialog: "That data might have been saved from a different version of this story. Should I delete it?" The reader can delete it, and the story carries on without loading. Here the reason is an in-prose error and the save is kept, because there are no dialogs that pause a passage yet. A host can offer the deletion itself, from `LastLoadError` and `ISaveStorage.TryDelete`.
 
-### 54. String escapes differ (partly deliberate; found in the 2026-12-08 review)
+### 53. A `<script>` in a passage doesn't run (deliberate; found in the styles slice, 2026-12-09)
+
+3.3.9 runs a script element in passage prose. Here a story's JavaScript never runs, so a script can't change a variable or the page. Reference's spec "errors if a non-Harlowe value is assigned to a Harlowe variable" sets `$foo` to a JavaScript `Map` that way and expects printing it to error, so two of its checks fail under both profiles. They passed by accident until the element was taken whole, as 3.3.9's lexer takes it, because the script's text was read as Harlowe and errored.
+
+### 55. String escapes differ (partly deliberate; found in the 2026-12-08 review)
 
 Reference hands a string literal to JavaScript, so it gets JavaScript's escapes. `HarloweTokenizer.DecodeEscape` reads the common ones the same way (`\n`, `\t`, `\"`, `\xHH`, `\uHHHH` and so on) and differs on the rest, measured on 3.3.9:
 
@@ -934,15 +939,15 @@ Reference hands a string literal to JavaScript, so it gets JavaScript's escapes.
 
 A backslash ending a line inside a string is the same in both: it stays in the string. The visible difference is markup line continuation in prose, which `TODO.md` lists.
 
-### 55. `(modulo:)` exists here and in no Harlowe (found in the 2026-12-08 review)
+### 56. `(modulo:)` exists here and in no Harlowe (found in the 2026-12-08 review)
 
 `ModuloMacro` registers `(modulo: a, b)`, which neither 3.3.9 nor the 4.0 source has: 3.3.9 says "I can't run the macro 'modulo' because it doesn't exist." Harlowe's remainder is the `%` operator, which matches. No story written for Harlowe uses `(modulo:)`, but a story written here that does won't run in Harlowe.
 
-### 56. `(lowerfirst:)` and `(upperfirst:)` change only the first letter (deliberate; found in the 2026-12-08 review)
+### 57. `(lowerfirst:)` and `(upperfirst:)` change only the first letter (deliberate; found in the 2026-12-08 review)
 
 `StringFnMacro`'s `CaseFirst` changes the case of the first letter or digit and leaves the rest alone, so names like `McDonald` survive. Reference's `values.ts` lowercases the rest of the first word (`word[0].toLowerCase() + …toLowerCase()`), so `(lowerfirst: "ABC")` is `abc` in 3.3.9 and `aBC` here, and `(upperfirst: "aBC")` is `Abc` there and `ABC` here. `TODO.md` also lists this.
 
-### 57. Some calls 3.3.9 rejects work here (found in the 2026-12-08 review)
+### 58. Some calls 3.3.9 rejects work here (found in the 2026-12-08 review)
 
 Each is an in-prose error in 3.3.9, so no working story depends on it, but a story written here can fail there:
 
@@ -962,7 +967,7 @@ something changes.
 - `(set:)`, `(put:)`, `(print:)`
 - `(a:)` / `(array:)`
 - `(either:)`
-- the `%` operator (`(modulo:)` isn't a Harlowe macro; see #55)
+- the `%` operator (`(modulo:)` isn't a Harlowe macro; see #56)
 - `(opacity:)`, `(font:)`
 - `(text-color:)` / `(text-colour:)` / `(color:)` / `(colour:)` family
 - `(text-style:)` — reset semantics (`"none"`) and unknown-name error path
