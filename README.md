@@ -177,7 +177,7 @@ A story keeps the semantics of the Harlowe major it declares. `format-version` s
 | Colour values: `red`, `#a4e`, `(rgb:)`/`(hsl:)`, `+` mixing, `'s r`/`'s h` data names | ✓ |
 | Every operator from the Harlowe 3.3.9 precedence table | ✓ |
 | Property access (`'s`, `of`, `its`) | ✓ |
-| Ordinal indexing (`1st`, `last`, `Nthlast`) and ranges (`2ndto4th`, `1sttolast`) | ✓ |
+| Ordinal indexing (`1st`, `last`, `Nthlast`) and ranges (`2ndto4th`, `1sttolast`); computed positions (`$a's (-1)`, `$a's ("last")`) and arrays of positions (`$a's (a: 1, 3)`, `$a's (range: 2, 3)`) | ✓ |
 | Hooks: anonymous `[…]`, `\|name>[…]`, `[…]<name\|`, unclosed `[=` | ✓ |
 | Twine links: `[[text->target]]`, `[[text\|target]]`, `[[target<-text]]`, bare `[[name]]` | ✓ |
 | Inline text styling: `''bold''`, `//italic//`, `~~strike~~`, `^^sup^^`, `*em*`, `**strong**` | ✓ |
@@ -199,7 +199,7 @@ A story keeps the semantics of the Harlowe major it declares. `format-version` s
 | Macro family | Status |
 |---|---|
 | `(set:)`, `(put:)`, `(move:)`, `(print:)`, `(display:)` — incl. property assignment (`(set: $arr's 1st to 5)`, `'s`/`of` chains, computed accessors, the `random` data name) | ✓ |
-| `(unpack:)` — array/datamap destructuring, nested patterns, datatype and typed-variable positions, typed rest (`...num-type _r`), `(move:)` pattern destinations (`(p:)` patterns and an untyped rest `..._r` pending) | ⚠ |
+| `(unpack:)` — array/datamap destructuring, nested patterns, datatype and typed-variable positions, typed and untyped rest (`...num-type _r`, `..._r`), `(move:)` pattern destinations (`(p:)` patterns pending) | ⚠ |
 | `(if:)`, `(unless:)`, `(else-if:)`, `(else:)` | ✓ |
 | `(random:)`, `(either:)`, `(history:)` | ✓ |
 | `(save-game:)`, `(load-game:)`, `(saved-games:)` | ✓ |

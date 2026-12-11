@@ -16,7 +16,7 @@
     "compared": 44
   },
   "unset": {
-    "matched": 299,
+    "matched": 301,
     "compared": 313
   },
   "lists": {
@@ -76,7 +76,7 @@
     "compared": 370
   },
   "operators": {
-    "matched": 295,
+    "matched": 296,
     "compared": 304
   }
 }
