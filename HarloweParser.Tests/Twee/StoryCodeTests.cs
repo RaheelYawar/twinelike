@@ -341,6 +341,19 @@ namespace Harlowe.Tests.Twee
       Assert.Equal("p {}", again.StoryStylesheet);
     }
 
+    [Fact]
+    public void RoundTrip_RenamingACodeBlock_LeavesAnothersNameAlone()
+    {
+      var story = Twee(":: StoryData", Data, "", ":: Start", "x", "", ":: X [script]", "a();", "", ":: X 2 [script]", "b();");
+      story.AddPassage(new HarlowePassage { Name = "X", Body = "A passage." });
+      string written = Write(story);
+      Assert.Contains(":: X 3 [script]\na();", written);
+      Assert.Contains(":: X 2 [script]\nb();", written);
+      var again = new TweeReader().Read(written);
+      Assert.Equal("a();\nb();", again.StoryJavaScript);
+      Assert.Equal("A passage.", again.GetPassage("X").RawBody);
+    }
+
     // ----- CountStoriesInHtml -----
 
     [Fact]

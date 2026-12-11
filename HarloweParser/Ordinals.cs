@@ -113,8 +113,12 @@ namespace Harlowe
       while (p < s.Length && s[p] >= '0' && s[p] <= '9') p++;
       if (p == start || p + 2 > s.Length) return -1;
       if (!IsSuffix(char.ToLowerInvariant(s[p]), char.ToLowerInvariant(s[p + 1]))) return -1;
+      // Only digits are left to fail on, so a failure is a number too large
+      // for a double, which .NET Framework refuses and newer runtimes read as
+      // Infinity, as JavaScript does.
       if (!double.TryParse(s.Substring(start, p - start), System.Globalization.NumberStyles.None,
-            System.Globalization.CultureInfo.InvariantCulture, out n)) return -1;
+            System.Globalization.CultureInfo.InvariantCulture, out n))
+        n = double.PositiveInfinity;
       p += 2;
       if (MatchesWord(s, p, "last"))
       {

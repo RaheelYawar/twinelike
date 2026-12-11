@@ -49,8 +49,9 @@ namespace Harlowe.Twee
     /// <see cref="HarloweStory.StoryJavaScript"/> or
     /// <see cref="HarloweStory.StoryStylesheet"/> is written as Tweego names
     /// it, <c>Story Stylesheet</c> tagged <c>stylesheet</c> and
-    /// <c>Story JavaScript</c> tagged <c>script</c>, with <c> 2</c>, <c> 3</c>
-    /// and so on added when a passage already has that name.</para>
+    /// <c>Story JavaScript</c> tagged <c>script</c>. Either kind has
+    /// <c> 2</c>, <c> 3</c> and so on added to its name when a passage already
+    /// has that name, so the output reads back.</para>
     ///
     /// <para>Code bodies get the same <c>\::</c> escape as passages. The Twee
     /// 3 spec has no escape for a content line starting with <c>::</c>, which
@@ -96,11 +97,12 @@ namespace Harlowe.Twee
     }
 
     // The story's code passages, after StoryData. Each keeps its name unless a
-    // story passage or an earlier code block already has it, because the
-    // reader refuses a duplicate name: a host can add or rename a story
-    // passage to the name a script or stylesheet passage read from Twee holds,
-    // and can't see that passage to avoid it. Names read from Twee are claimed
-    // before any the writer makes up.
+    // story passage or another code block already has it, because the reader
+    // refuses a duplicate name: a host can add or rename a story passage to
+    // the name a script or stylesheet passage read from Twee holds, and can't
+    // see that passage to avoid it. Names read from Twee that no passage took
+    // are claimed first, then the rest of them, then any the writer makes up,
+    // so a renamed block can't push another out of its name.
     private static void AddCodeBlocks(HarloweStory story, List<string> blocks)
     {
       var code = story.CodePassages;
@@ -111,7 +113,11 @@ namespace Harlowe.Twee
       var names = new string[code.Count];
       for (int i = 0; i < code.Count; i++)
       {
-        if (code[i].FromTwee) names[i] = FreeName(code[i].Passage.Name, taken);
+        if (code[i].FromTwee && taken.Add(code[i].Passage.Name)) names[i] = code[i].Passage.Name;
+      }
+      for (int i = 0; i < code.Count; i++)
+      {
+        if (code[i].FromTwee && names[i] == null) names[i] = FreeName(code[i].Passage.Name, taken);
       }
       for (int i = 0; i < code.Count; i++)
       {

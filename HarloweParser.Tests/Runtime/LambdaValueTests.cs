@@ -88,5 +88,42 @@ namespace Harlowe.Tests.Runtime
     [InlineData("(print: (altered: _x via _x * 2 where _x > 1, 1,2,3))", "1,4,6")]
     public void Altered_LeavesAnItemItsWhereClauseRejects(string source, string expected)
       => Assert.Equal(expected, Render(source));
+
+    [Theory]
+    [InlineData("(either: via it + 1)", "[A lambda]")]
+    [InlineData("(cond: true, via it + 1, 2)", "[A lambda]")]
+    [InlineData("(nth: 1, via it + 1)", "[A lambda]")]
+    [InlineData("(set: $f to via it + 1)(either: $f)", "[A lambda]")]
+    [InlineData("(set: $f to via it + 1)$f[hi]", "[A lambda]hi")]
+    public void ReturnedByAMacro_ShowsItsDescription(string source, string expected)
+      => Assert.Equal(expected, Render(source));
+
+    // `each _x` takes no clause, so a tighter operator can't follow it. Each
+    // is an error in 3.3.9 too, and nothing is stored.
+    [Theory]
+    [InlineData("(print: each _x is 1)", "!")]
+    [InlineData("(print: each _x is a lambda)", "!")]
+    [InlineData("(print: each _x is not 1)", "!")]
+    [InlineData("(print: each _x matches lambda)", "!")]
+    [InlineData("(print: each _x is in (a: 1))", "!")]
+    [InlineData("(set: $f to each _x is a lambda)(print: $f)", "!0")]
+    [InlineData("(put: each _x is 1 into $f)(print: $f)", "!0")]
+    public void Each_ThenATighterOperator_IsAnError(string source, string expected)
+      => Assert.Equal(expected, Shown(source));
+
+    // A passage played as a 3.3.9 story: an error shows as "!".
+    private static string Shown(string body)
+    {
+      var story = new HarloweStory { FormatVersion = "3.3.9" };
+      story.AddPassage(new HarlowePassage { Name = "test", RawBody = body });
+      story.StartNode = story.GetPassage("test").Pid;
+      var text = new System.Text.StringBuilder();
+      foreach (var entry in new StorySession(story).Render().Entries)
+      {
+        if (entry.Kind == BufferedRenderOutput.Kind.Text) text.Append(entry.Content);
+        else if (entry.Kind == BufferedRenderOutput.Kind.Error) text.Append("!");
+      }
+      return text.ToString();
+    }
   }
 }

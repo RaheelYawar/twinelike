@@ -1502,8 +1502,9 @@ namespace Harlowe.Runtime
               if (Ordinals.TryParseRange(id.Name, out double rangeFrom, out double rangeTo))
               {
                 // A slice reads as a copy and nothing is deleted through it:
-                // reference's delete hands the slice object itself to
-                // objectOrMapDelete, which removes nothing, so
+                // reference's delete() in ts/internaltypes/varref.ts asks
+                // canSet(), which refuses a range of positions, and (move:)
+                // ignores that error (ts/datatypes/assignmentrequest.ts), so
                 // `(move: $a's 1stto2nd into $b)` copies the slice and leaves
                 // $a whole, and so does a path that goes on into the slice.
                 child = Slice(container, rangeFrom, rangeTo);

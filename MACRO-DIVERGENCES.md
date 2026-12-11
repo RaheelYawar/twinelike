@@ -926,7 +926,7 @@ When a slot holds a save that can't be loaded, such as one that visited a passag
 
 ### 53. A `<script>` in a passage doesn't run (deliberate; found in the styles slice, 2026-12-09)
 
-3.3.9 runs a script element in passage prose. Here a story's JavaScript never runs, so a script can't change a variable or the page. Reference's spec "errors if a non-Harlowe value is assigned to a Harlowe variable" sets `$foo` to a JavaScript `Map` that way and expects printing it to error, so two of its checks fail under both profiles. They passed by accident until the element was taken whole, as 3.3.9's lexer takes it, because the script's text was read as Harlowe and errored.
+3.3.9 runs a script element in passage prose. Here a story's JavaScript never runs, so a script can't change a variable or the page. Reference's spec "errors if a non-Harlowe value is assigned to a Harlowe variable" sets `$foo` to a JavaScript `Map` that way and expects printing it to error, so two of its checks fail under both profiles. They passed by accident until the element was taken whole, as 3.3.9's lexer takes it, because the script's text was read as Harlowe and errored. The spec "errors if a Harlowe-only value is accessed from Javascript" fails the same way for a lambda, `(set: $foo to via it + 1)<script>window.foo = $foo</script>$foo`, which passed by accident while storing that lambda was an error.
 
 ### 55. String escapes differ (partly deliberate; found in the 2026-12-08 review)
 
@@ -954,7 +954,8 @@ Each is an in-prose error in 3.3.9, so no working story depends on it, but a sto
 - `(str-nth: 1.5)` is `1st` here; 3.3.9 wants a whole number.
 - `pos` in a `(for:)` hook prints the loop position here; 3.3.9 allows `pos` only in a lambda.
 - `(folded:)` given a lambda without `making` and one value returns the value here. With two or more values it's an error here too, because `LambdaInvoker.EvalFold` is where the check runs.
-- `(custom-command:)`, which only a save's restore can call, says it needs 3 values here instead of saying it doesn't exist, because `MacroRegistry.CheckCall` counts the values before the macro refuses.
+
+`(custom-command:)`, which only a save's restore can call, is an error in both, but given fewer than 3 values it says here that it needs 3 instead of that it doesn't exist, because `MacroRegistry.CheckCall` counts the values before the macro refuses.
 
 ---
 

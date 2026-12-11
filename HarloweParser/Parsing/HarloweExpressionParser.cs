@@ -318,13 +318,17 @@ namespace Harlowe.Parsing
       var first = cursor.Current;
       int start = first.Position;
       IExpressionNode left;
+      bool eachOperand = false;
       // A lambda that starts with its keyword (`each _x`, `where it > 1`,
       // `via it + 1`) is an operand wherever the lambda level is in reach: at
       // the top of an argument, and on either side of `to`/`into`, the one
       // looser row in reference's precedence table (ts/twinescript/runner.ts),
       // so `(set: $f to via it + 1)` and `(put: each _x into $f)` store one.
       if (maxOrder >= 15 && first.Type == TokenType.Operator && first.Value == "each")
+      {
         left = WithSource(ParseEachLambda(cursor), cursor, start);
+        eachOperand = true;
+      }
       else if (maxOrder >= 15 && first.Type == TokenType.Operator && LambdaClauseKeywords.Contains(first.Value))
         left = WithSource(ParseLambdaTail(cursor, leftAsParam: null), cursor, start);
       else
@@ -353,6 +357,12 @@ namespace Harlowe.Parsing
         }
         if (!BinaryOps.TryGetValue(t.Value, out int order)) break;
         if (order > maxOrder) break;
+        // `each _x` has no clause to take a tighter operator, so only `to` or
+        // `into` can follow it. Reference reads `each _x is 1` as `each` of
+        // `_x is 1`, an error, and so does this.
+        if (eachOperand && order < 15)
+          throw new HarloweParseException($"'{t.Value}' can't follow an 'each' lambda", t.Line, t.Column);
+        eachOperand = false;
 
         if (t.Value == "to" || t.Value == "into")
         {

@@ -76,6 +76,12 @@ namespace Harlowe.Tests.Runtime
     public void MovingThroughARange_CopiesAndDeletesNothing(string body, string expected)
       => Assert.Equal(expected, Shown(body));
 
+    // A position too large for a double is Infinity on every runtime, as in
+    // JavaScript, so the range runs to the end, as in 3.3.9.
+    [Fact]
+    public void ARangeToAHugePosition_RunsToTheEnd()
+      => Assert.Equal("1,2,3", Shown("(print: (a: 1, 2, 3)'s 1stto" + new string('9', 310) + "th)"));
+
     [Theory]
     [InlineData("(print: (dm: 1, \"a\")'s (1))", "a")]
     [InlineData("(print: (dm: 1, \"a\")'s 1)", "a")]

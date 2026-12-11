@@ -1931,6 +1931,7 @@ namespace Harlowe.Runtime
         case HarloweValueKind.CodeHook:
         case HarloweValueKind.CustomMacro:
         case HarloweValueKind.Command:
+        case HarloweValueKind.Lambda:
           EmitPrinted(result);
           return;
       }
