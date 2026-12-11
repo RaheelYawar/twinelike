@@ -604,6 +604,10 @@ namespace Harlowe.Runtime
     /// </summary>
     private HarloweValue Apply(string op, HarloweValue left, HarloweValue right)
     {
+      if ((left.Kind == HarloweValueKind.Determiner || right.Kind == HarloweValueKind.Determiner)
+          && ComparisonOperators.Contains(op))
+        return CompareDetermined(op, left, right);
+
       switch (op)
       {
         case "+": return OpAdd(left, right);
@@ -650,6 +654,103 @@ namespace Harlowe.Runtime
           return HarloweValue.OfError($"unsupported binary operator '{op}'");
       }
     }
+
+    /// <summary>
+    /// A comparison with a determiner on either side, 3.3.9's
+    /// <c>comparisonOp</c> wrapper in <c>twinescript/operations</c>
+    /// (<c>comparisonOp</c> in <c>ts/twinescript/operations.ts</c> on the
+    /// 4.0-unstable branch). <c>some of $a is 3</c> is true when any value
+    /// is 3, <c>all of $a is 3</c> when every one is, each value compared in
+    /// the determiner's place. Every value is compared even once the answer is
+    /// known, so an error from a later one still wins: <c>some of (a:1,"x") &gt; 0</c>
+    /// is an error. <c>start of $s is "ab"</c> is true when some run at the
+    /// start of <c>$s</c>, the empty one included, is "ab"; a negative
+    /// comparison is true only when no run makes it false. A string's runs
+    /// are cut by UTF-16 code unit as 3.3.9's <c>slice</c> cuts them, while
+    /// <c>some</c> and <c>all</c> go by code point.
+    /// </summary>
+    private HarloweValue CompareDetermined(string op, HarloweValue left, HarloweValue right)
+    {
+      bool onLeft = left.Kind == HarloweValueKind.Determiner;
+      if (!onLeft && right.Kind != HarloweValueKind.Determiner) return Apply(op, left, right);
+      var determiner = (onLeft ? left : right).AsDeterminer;
+      var other = onLeft ? right : left;
+
+      if (!determiner.IsStartOrEnd)
+      {
+        bool all = determiner.Determiner == "all";
+        bool result = all;
+        var items = determiner.Items;
+        for (int i = 0; i < items.Count; i++)
+        {
+          var compared = onLeft ? CompareDetermined(op, items[i], right) : CompareDetermined(op, left, items[i]);
+          if (compared.IsError) return compared;
+          result = all ? result && compared.AsBool : result || compared.AsBool;
+        }
+        return HarloweValue.OfBool(result);
+      }
+
+      string disallowed = DisallowedWithStartOrEnd(op);
+      if (disallowed != null)
+        return HarloweValue.OfError($"I can't use '{disallowed}' with the 'start' or 'end' of {determiner.Determined.ObjectName}.");
+
+      bool fromEnd = determiner.Determiner == "end";
+      if (other.Kind == HarloweValueKind.Determiner)
+      {
+        if (other.AsDeterminer.IsStartOrEnd)
+          return HarloweValue.OfError("I can't compare one value's 'start' or 'end' with another value's 'start' or 'end'.");
+        // 3.3.9 then cuts the runs from the other determiner's values, still
+        // from the start or the end, and compares each with this one, so
+        // `start of "abcdef" is some of "ag"` asks whether a run at the start
+        // of "ag" is `start of "abcdef"`.
+        determiner = other.AsDeterminer;
+        onLeft = !onLeft;
+      }
+
+      bool negative = IsNegativeComparison(op);
+      var determined = determiner.Determined;
+      // An empty string is false to 3.3.9's `i.string || i.array`, so its one
+      // run is an empty array, which no string is.
+      bool asText = determined.Kind == HarloweValueKind.String && determined.AsString.Length > 0;
+      int length = asText ? determined.AsString.Length : determiner.Items.Count;
+      for (int l = 0; l <= length; l++)
+      {
+        HarloweValue run;
+        if (asText)
+        {
+          string text = determined.AsString;
+          run = HarloweValue.OfString(fromEnd ? text.Substring(length - l) : text.Substring(0, l));
+        }
+        else
+          run = HarloweValue.OfArray(determiner.Items.GetRange(fromEnd ? length - l : 0, l));
+        var compared = onLeft ? CompareDetermined(op, run, right) : CompareDetermined(op, left, run);
+        if (compared.IsError) return compared;
+        if (compared.AsBool != negative) return compared;
+      }
+      return HarloweValue.OfBool(negative);
+    }
+
+    /// <summary>
+    /// The name 3.3.9 gives a comparison that can't take a <c>start</c> or
+    /// <c>end</c>, or null for one that can: <c>is</c>, <c>matches</c> and
+    /// their negations.
+    /// </summary>
+    private static string DisallowedWithStartOrEnd(string op)
+    {
+      switch (op)
+      {
+        case "is":
+        case "is not":
+        case "matches":
+        case "does not match":
+          return null;
+      }
+      return op;
+    }
+
+    /// <summary>The comparisons 3.3.9 builds by negating another, for which a determiner's answer starts true.</summary>
+    private static bool IsNegativeComparison(string op)
+      => op == "is not" || op == "does not contain" || op == "is not in" || op == "is not a" || op == "does not match";
 
     /// <summary>
     /// Builds the value of <c>type-type variable</c>, reference's
@@ -801,6 +902,7 @@ namespace Harlowe.Runtime
       {
         case HarloweValueKind.TypedVar:
         case HarloweValueKind.HookName:
+        case HarloweValueKind.Determiner:
           return value;
         case HarloweValueKind.Array:
           var items = value.AsArray;
@@ -1258,8 +1360,8 @@ namespace Harlowe.Runtime
       index = 0;
       if (accessor is IdentifierNode id)
       {
-        if (id.Name == "length")
-          return HarloweValue.OfError($"I can't forcibly alter the 'length' of the {containerNoun}.");
+        if (id.Name == "length" || IsDeterminerName(id.Name, ordered: true))
+          return HarloweValue.OfError($"I can't forcibly alter the '{id.Name}' of the {containerNoun}.");
         if (id.Name == "random")
         {
           if (count == 0)
@@ -2748,9 +2850,33 @@ namespace Harlowe.Runtime
       return ResolveValueAccessor(container, key);
     }
 
-    /// <summary>Reference's wording for reading anything but a dataset's length. Its <c>some</c> and <c>all</c> determiners aren't implemented here.</summary>
+    /// <summary>Reference's wording for reading anything from a dataset but its length or a determiner.</summary>
     private static HarloweValue DatasetPropertyError()
-      => HarloweValue.OfError("You can only access the 'length' of a dataset. You can't access specific individual data values from datasets.");
+      => HarloweValue.OfError("You can only access the 'length', 'some', 'any', and 'all' of a dataset. You can't access specific individual data values from datasets.");
+
+    /// <summary>
+    /// True when <paramref name="name"/> makes a determiner, reference's
+    /// <c>Determiner</c> in <c>ts/internaltypes/varref.ts</c>: <c>some</c>,
+    /// <c>all</c>, <c>start</c> or <c>end</c> of an array or string, and only
+    /// the first two of a dataset, which has no order. Names are
+    /// case-sensitive. <c>any</c> is <c>some</c> under Harlowe 3 and gone in
+    /// Harlowe 4 (<see cref="HarloweProfile.AnyDeterminer"/>).
+    /// </summary>
+    private bool IsDeterminerName(string name, bool ordered)
+    {
+      switch (name)
+      {
+        case "some":
+        case "all":
+          return true;
+        case "any":
+          return _profile.AnyDeterminer;
+        case "start":
+        case "end":
+          return ordered;
+      }
+      return false;
+    }
 
     private HarloweValue ResolveIdentifierAccessor(HarloweValue container, string name)
     {
@@ -2770,11 +2896,13 @@ namespace Harlowe.Runtime
           return HarloweValue.OfError($"a typed variable name has no property '{name}'");
         case HarloweValueKind.Dataset:
           if (name == "length") return HarloweValue.OfNumber(container.AsDataset.Count);
+          if (IsDeterminerName(name, ordered: false)) return HarloweValue.OfDeterminer(new DeterminerValue(name, container));
           return DatasetPropertyError();
         case HarloweValueKind.Datamap:
           return ReadDataName(container, HarloweValue.OfString(name));
         case HarloweValueKind.Array:
           if (name == "length") return HarloweValue.OfNumber(container.AsArray.Count);
+          if (IsDeterminerName(name, ordered: true)) return HarloweValue.OfDeterminer(new DeterminerValue(name, container));
           if (name == "random")
           {
             if (container.AsArray.Count == 0)
@@ -2795,6 +2923,7 @@ namespace Harlowe.Runtime
           // `[...str]`), so an astral character (surrogate pair) is one
           // character, not two.
           if (name == "length") return HarloweValue.OfNumber(CodePointCount(container.AsString));
+          if (IsDeterminerName(name, ordered: true)) return HarloweValue.OfDeterminer(new DeterminerValue(name, container));
           if (name == "random")
           {
             int chars = CodePointCount(container.AsString);

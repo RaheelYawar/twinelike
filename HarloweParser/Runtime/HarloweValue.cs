@@ -62,6 +62,7 @@ namespace Harlowe.Runtime
     public static HarloweValue OfTypedVar(TypedVarValue typedVar) => new HarloweValue(HarloweValueKind.TypedVar, typedVar ?? throw new ArgumentNullException(nameof(typedVar)));
     public static HarloweValue OfCustomMacro(CustomMacroValue macro) => new HarloweValue(HarloweValueKind.CustomMacro, macro ?? throw new ArgumentNullException(nameof(macro)));
     public static HarloweValue OfCommand(CommandValue command) => new HarloweValue(HarloweValueKind.Command, command ?? throw new ArgumentNullException(nameof(command)));
+    internal static HarloweValue OfDeterminer(DeterminerValue determiner) => new HarloweValue(HarloweValueKind.Determiner, determiner);
 
     /// <summary>A dataset of <paramref name="items"/>, with later duplicates removed. Keeps the given order, which is how it prints.</summary>
     public static HarloweValue OfDataset(List<HarloweValue> items) => new HarloweValue(HarloweValueKind.Dataset, Datasets.Unique(items ?? new List<HarloweValue>()));
@@ -103,6 +104,7 @@ namespace Harlowe.Runtime
     public CustomMacroValue AsCustomMacro => (CustomMacroValue)Raw;
     public CommandValue AsCommand => (CommandValue)Raw;
     public List<HarloweValue> AsDataset => (List<HarloweValue>)Raw;
+    public DeterminerValue AsDeterminer => (DeterminerValue)Raw;
 
     /// <summary>
     /// Harlowe truthiness: only <c>true</c> for a <see cref="HarloweValueKind.Bool"/>
@@ -174,6 +176,7 @@ namespace Harlowe.Runtime
           return ((CodeHookValue)raw).EqualsHook((CodeHookValue)other.Raw);
         case HarloweValueKind.TypedVar:
         case HarloweValueKind.CustomMacro:
+        case HarloweValueKind.Determiner:
           return ReferenceEquals(raw, other.Raw);
         case HarloweValueKind.Command:
           return ((CommandValue)raw).EqualsCommand((CommandValue)other.Raw);
@@ -230,6 +233,7 @@ namespace Harlowe.Runtime
         case HarloweValueKind.CodeHook: h = (h * 397) ^ ((CodeHookValue)Raw).GetHashCode(); break;
         case HarloweValueKind.TypedVar:
         case HarloweValueKind.CustomMacro:
+        case HarloweValueKind.Determiner:
           h = (h * 397) ^ System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(Raw);
           break;
         case HarloweValueKind.Command:
@@ -437,6 +441,8 @@ namespace Harlowe.Runtime
           return ((CustomMacroValue)Raw).ToSource(depth + 1);
         case HarloweValueKind.Command:
           return ((CommandValue)Raw).ToSource(depth + 1);
+        case HarloweValueKind.Determiner:
+          return ((DeterminerValue)Raw).ToSource(depth + 1);
         case HarloweValueKind.Error:
           return null;
       }
@@ -575,6 +581,8 @@ namespace Harlowe.Runtime
           return "[" + ((CustomMacroValue)Raw).ObjectName + "]";
         case HarloweValueKind.Command:
           return ((CommandValue)Raw).PrintedName;
+        case HarloweValueKind.Determiner:
+          return ((DeterminerValue)Raw).PrintedName;
       }
       return string.Empty;
     }
@@ -606,6 +614,7 @@ namespace Harlowe.Runtime
           case HarloweValueKind.TypedVar: return ((TypedVarValue)Raw).ObjectName;
           case HarloweValueKind.CustomMacro: return ((CustomMacroValue)Raw).ObjectName;
           case HarloweValueKind.Command: return ((CommandValue)Raw).ObjectName;
+          case HarloweValueKind.Determiner: return ((DeterminerValue)Raw).ObjectName;
           default: return "an error";
         }
       }

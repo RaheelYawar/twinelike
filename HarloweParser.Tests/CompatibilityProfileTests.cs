@@ -142,6 +142,7 @@ namespace Harlowe.Tests
       {
         { "CommentMarkup", p => RenderUnder(p, "it was -- and remains -- fine") },
         { "UnsetReadsAsZero", p => RenderUnder(p, "(print: $never + 1)") },
+        { "AnyDeterminer", p => RenderUnder(p, "(print: (a:1,2)'s any is 2)") },
       };
 
     /// <summary>
@@ -217,6 +218,18 @@ namespace Harlowe.Tests
       const string src = "(print: $never + 1)";
       Assert.Equal("1", RenderUnder(HarloweProfile.V3, src));
       Assert.Equal("", RenderUnder(HarloweProfile.V4, src));
+    }
+
+    [Fact]
+    public void AnyDeterminer_ConcreteValues_BothProfiles()
+    {
+      // `any` is `some` under 3.x and an unknown data name under 4.0, which
+      // kept `some`.
+      Assert.Equal("true", RenderUnder(HarloweProfile.V3, "(print: (a:1,2)'s any is 2)"));
+      Assert.Equal("", RenderUnder(HarloweProfile.V4, "(print: (a:1,2)'s any is 2)"));
+      Assert.Equal("true", RenderUnder(HarloweProfile.V3, "(print: any of (ds:1,2) is 2)"));
+      Assert.Equal("", RenderUnder(HarloweProfile.V4, "(print: any of (ds:1,2) is 2)"));
+      Assert.Equal("true", RenderUnder(HarloweProfile.V4, "(print: (a:1,2)'s some is 2)"));
     }
 
     // ----- The switch reaching real stories -----
