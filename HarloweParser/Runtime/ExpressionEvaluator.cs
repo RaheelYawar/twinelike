@@ -1020,7 +1020,41 @@ namespace Harlowe.Runtime
     /// </summary>
     private void FinishPropertyWrite(VariableRefNode root, List<WriteStep> steps, HarloweValue value)
     {
-      if (steps[steps.Count - 1].Kind == WriteKind.StringIndex)
+      var last = steps[steps.Count - 1];
+      if (last.Kind == WriteKind.StringPositions)
+      {
+        if (value.Kind != HarloweValueKind.String)
+        {
+          _result = HarloweValue.OfError($"I can't put this non-string value, {value.ObjectName}, in a string.");
+          return;
+        }
+        if (CodePointCount(value.AsString) != last.Indices.Count)
+        {
+          _result = HarloweValue.OfError($"{Capitalised(value.ObjectName)} is not the right length to fit into this string location.");
+          return;
+        }
+      }
+      else if (last.Kind == WriteKind.ArrayPositions || last.Kind == WriteKind.DatamapNames)
+      {
+        // 3.3.9 sets each position to the value's item at the same place. A
+        // value that isn't an array or string sets nothing there, and nor
+        // does it here. Where it has too few items 3.3.9 sets the rest to
+        // JavaScript's undefined, which prints "undefined"; here it's an error.
+        var items = SequenceItems(value);
+        if (items == null) { _result = value; return; }
+        int wanted = last.Kind == WriteKind.DatamapNames ? last.Keys.Count : last.Indices.Count;
+        if (items.Count < wanted)
+        {
+          _result = HarloweValue.OfError($"I can't set {wanted} positions or data names to {value.ObjectName}, because it has only {items.Count} value{(items.Count == 1 ? "" : "s")}.");
+          return;
+        }
+        if (last.Kind == WriteKind.ArrayPositions)
+        {
+          var holeError = LeftHole(last.Container.AsArray.Count, last.Indices);
+          if (holeError != null) { _result = holeError; return; }
+        }
+      }
+      else if (last.Kind == WriteKind.StringIndex)
       {
         if (value.Kind != HarloweValueKind.String)
         {
@@ -1056,9 +1090,61 @@ namespace Harlowe.Runtime
 
       /// <summary>For a (move:) source written from the end (<c>last</c> is 1, <c>2ndlast</c> is 2), which reference recounts against the container at delete time. Zero otherwise.</summary>
       public int FromEndOrdinal;
+
+      /// <summary>The 1-based positions of an array of positions, <c>$a's (a: 1, 3)</c>, in the order written.</summary>
+      public List<int> Indices;
+
+      /// <summary>Each of <see cref="Indices"/>' <see cref="FromEndOrdinal"/>, for a (move:) source.</summary>
+      public List<int> FromEndOrdinals;
+
+      /// <summary>The data names of an array of them, <c>$d's (a: "a", "b")</c>, in the order written.</summary>
+      public List<DataName> Keys;
     }
 
-    private enum WriteKind { DatamapKey, ArrayIndex, StringIndex }
+    /// <summary>
+    /// The kind of slot a <see cref="WriteStep"/> rebuilds. The last three are
+    /// an array of positions or data names, which take a value's items one
+    /// each, in order.
+    /// </summary>
+    private enum WriteKind { DatamapKey, ArrayIndex, StringIndex, ArrayPositions, StringPositions, DatamapNames }
+
+    /// <summary>
+    /// A value's items, for writing to several positions at once: an array's
+    /// values, or a string's characters. Null for any other value, which 3.3.9
+    /// writes to no position.
+    /// </summary>
+    private static List<HarloweValue> SequenceItems(HarloweValue value)
+    {
+      if (value.Kind == HarloweValueKind.Array) return value.AsArray;
+      if (value.Kind != HarloweValueKind.String) return null;
+      var characters = CodePoints.Split(value.AsString);
+      var items = new List<HarloweValue>(characters.Count);
+      for (int i = 0; i < characters.Count; i++) items.Add(HarloweValue.OfString(characters[i]));
+      return items;
+    }
+
+    /// <summary>
+    /// Writing <paramref name="indices"/> into an array of
+    /// <paramref name="count"/> values may lengthen it, in any order, but
+    /// must leave no empty position, the rule of
+    /// <c>MACRO-DIVERGENCES.md</c> #21. Returns the error, or null.
+    /// </summary>
+    private static HarloweValue LeftHole(int count, List<int> indices)
+    {
+      int highest = count;
+      var named = new HashSet<int>();
+      for (int i = 0; i < indices.Count; i++)
+      {
+        if (indices[i] > highest) highest = indices[i];
+        named.Add(indices[i]);
+      }
+      for (int position = count + 1; position <= highest; position++)
+      {
+        if (!named.Contains(position))
+          return HarloweValue.OfError($"array index {highest} is out of range (1..{position})");
+      }
+      return null;
+    }
 
     /// <summary>
     /// Walks a property-access chain down its container side to a variable
@@ -1120,6 +1206,12 @@ namespace Harlowe.Runtime
             var map = container.AsDatamap;
             var keyValue = accessor is IdentifierNode id ? HarloweValue.OfString(id.Name) : Evaluate(accessor);
             if (keyValue.IsError) return keyValue;
+            if (keyValue.Kind == HarloweValueKind.Array)
+            {
+              var namesError = ResolveWriteNames(container, keyValue.AsArray, isLast, ref step, out child);
+              if (namesError != null) return namesError;
+              break;
+            }
             var nameError = CheckDataName(container, keyValue, out var key);
             if (nameError != null) return nameError;
             bool exists = map.TryGetValue(key, out var existing);
@@ -1138,7 +1230,15 @@ namespace Harlowe.Runtime
           case HarloweValueKind.Array:
           {
             var arr = container.AsArray;
-            var indexError = ResolveWriteIndex(accessor, isLast, "array", arr.Count, out int index);
+            var arrayKey = accessor is IdentifierNode ? null : Evaluate(accessor);
+            if (arrayKey != null && arrayKey.IsError) return arrayKey;
+            if (arrayKey != null && arrayKey.Kind == HarloweValueKind.Array)
+            {
+              var positionsError = ResolveWritePositions(container, arrayKey.AsArray, isLast, ref step, out child);
+              if (positionsError != null) return positionsError;
+              break;
+            }
+            var indexError = ResolveWriteIndex(accessor, arrayKey, isLast, "array", arr.Count, out int index);
             if (indexError != null) return indexError;
             step.Kind = WriteKind.ArrayIndex;
             step.Index = index;
@@ -1161,7 +1261,15 @@ namespace Harlowe.Runtime
           {
             string s = container.AsString;
             int count = CodePointCount(s);
-            var indexError = ResolveWriteIndex(accessor, isLast, "string", count, out int index);
+            var stringKey = accessor is IdentifierNode ? null : Evaluate(accessor);
+            if (stringKey != null && stringKey.IsError) return stringKey;
+            if (stringKey != null && stringKey.Kind == HarloweValueKind.Array)
+            {
+              var positionsError = ResolveWritePositions(container, stringKey.AsArray, isLast, ref step, out child);
+              if (positionsError != null) return positionsError;
+              break;
+            }
+            var indexError = ResolveWriteIndex(accessor, stringKey, isLast, "string", count, out int index);
             if (indexError != null) return indexError;
             if (index < 1 || index > count)
               return HarloweValue.OfError($"string index {index} is out of range (1..{count})");
@@ -1197,45 +1305,127 @@ namespace Harlowe.Runtime
     /// <summary>
     /// Resolves one array/string write accessor to a 1-based index (from-end
     /// forms converted against <paramref name="count"/>; bounds NOT checked —
-    /// the caller applies its own replace/append rule). Returns the error to
-    /// surface, or null. <c>length</c> is unassignable at any level of a
-    /// write chain; <c>random</c> draws a fresh in-range position (reference
-    /// compiles it to a concrete index before canSet ever sees it, which is
-    /// why reference also allows assigning through it); a non-position name
-    /// gets reference's canSet wording when it is the slot being assigned,
-    /// the read path's unknown-property wording mid-chain.
+    /// the caller applies its own replace/append rule). <paramref name="key"/>
+    /// is the accessor's value when it's computed, null for a written name; a
+    /// computed string is read as a name, as reference's
+    /// <c>compilePropertyIndex</c> reads it. Returns the error to surface, or
+    /// null. <c>length</c> is unassignable at any level of a write chain;
+    /// <c>random</c> draws a fresh in-range position (reference compiles it to
+    /// a concrete index before canSet ever sees it, which is why reference
+    /// also allows assigning through it); a non-position name gets reference's
+    /// canSet wording when it is the slot being assigned, the read path's
+    /// unknown-property wording mid-chain. A negative number counts from the
+    /// end.
     /// </summary>
-    private HarloweValue ResolveWriteIndex(IExpressionNode accessor, bool isLast, string containerNoun, int count, out int index)
+    private HarloweValue ResolveWriteIndex(IExpressionNode accessor, HarloweValue key, bool isLast, string containerNoun, int count, out int index)
     {
       index = 0;
-      if (accessor is IdentifierNode id)
-      {
-        if (id.Name == "length" || IsDeterminerName(id.Name, ordered: true))
-          return HarloweValue.OfError($"I can't forcibly alter the '{id.Name}' of the {containerNoun}.");
-        if (id.Name == "random")
-        {
-          if (count == 0)
-            return EmptyRandomError(containerNoun);
-          index = RandomIndex(count);
-          return null;
-        }
-        if (!Ordinals.TryParse(id.Name, out int ordIdx, out bool fromEnd))
-          return isLast
-            ? HarloweValue.OfError($"the {containerNoun} can only have position data names ('3rd', '1st', (5), etc.), not '{id.Name}'.")
-            : HarloweValue.OfError($"{containerNoun} has no property '{id.Name}'");
-        index = fromEnd ? count - ordIdx + 1 : ordIdx;
-        return null;
-      }
-      var keyValue = Evaluate(accessor);
-      if (keyValue.IsError) return keyValue;
-      if (keyValue.Kind != HarloweValueKind.Number)
+      string name = accessor is IdentifierNode id ? id.Name : key.Kind == HarloweValueKind.String ? key.AsString : null;
+      if (name != null) return ResolveWriteName(name, isLast, containerNoun, count, out index);
+      if (key.Kind != HarloweValueKind.Number)
         return isLast
-          ? HarloweValue.OfError($"the {containerNoun} can only have position data names ('3rd', '1st', (5), etc.), not {DescribeKey(keyValue)}.")
-          : HarloweValue.OfError($"{containerNoun} index must be a Number, not a {keyValue.Kind}");
-      double n = keyValue.AsNumber;
+          ? HarloweValue.OfError($"the {containerNoun} can only have position data names ('3rd', '1st', (5), etc.), not {DescribeKey(key)}.")
+          : HarloweValue.OfError($"{containerNoun} index must be a Number, not a {key.Kind}");
+      double n = key.AsNumber;
       if (n != System.Math.Floor(n))
         return HarloweValue.OfError($"{containerNoun} index must be a whole number; got {HarloweValue.FormatNumber(n)}");
-      index = (int)n;
+      index = n < 0 && -n <= count ? count + (int)n + 1 : (int)n;
+      return null;
+    }
+
+    /// <summary>The name half of <see cref="ResolveWriteIndex"/>: <c>last</c>, <c>2nd</c>, <c>random</c> and the like.</summary>
+    private HarloweValue ResolveWriteName(string name, bool isLast, string containerNoun, int count, out int index)
+    {
+      index = 0;
+      if (name == "length" || IsDeterminerName(name, ordered: true))
+        return HarloweValue.OfError($"I can't forcibly alter the '{name}' of the {containerNoun}.");
+      if (name == "random")
+      {
+        if (count == 0)
+          return EmptyRandomError(containerNoun);
+        index = RandomIndex(count);
+        return null;
+      }
+      if (!Ordinals.TryParse(name, out int ordIdx, out bool fromEnd))
+        return isLast
+          ? HarloweValue.OfError($"the {containerNoun} can only have position data names ('3rd', '1st', (5), etc.), not '{name}'.")
+          : HarloweValue.OfError($"{containerNoun} has no property '{name}'");
+      index = fromEnd ? count - ordIdx + 1 : ordIdx;
+      return null;
+    }
+
+    /// <summary>
+    /// An array of positions as a write target, <c>(set: $a's (a: 1, 3) to (a: 8, 9))</c>:
+    /// each position is resolved as it would be alone, and
+    /// <paramref name="child"/> gets the values there now, as an array or a
+    /// string, or null when the last level adds a position. Mid-chain every
+    /// position must hold a value, since what's written below comes back up
+    /// through them, as reference's set() writes the changed values back.
+    /// </summary>
+    private HarloweValue ResolveWritePositions(HarloweValue container, List<HarloweValue> positions, bool isLast, ref WriteStep step, out HarloweValue child)
+    {
+      child = null;
+      bool isString = container.Kind == HarloweValueKind.String;
+      string noun = isString ? "string" : "array";
+      int count = isString ? CodePointCount(container.AsString) : container.AsArray.Count;
+      var indices = new List<int>(positions.Count);
+      bool allThere = true;
+      for (int i = 0; i < positions.Count; i++)
+      {
+        var position = positions[i];
+        if (position.Kind != HarloweValueKind.String && position.Kind != HarloweValueKind.Number)
+          return PositionNameError(container, position);
+        var indexError = ResolveWriteIndex(null, position, true, noun, count, out int index);
+        if (indexError != null) return indexError;
+        if (index < 1 || (index > count && (isString || !isLast)))
+          return HarloweValue.OfError($"{noun} index {index} is out of range (1..{count})");
+        if (index > count) allThere = false;
+        indices.Add(index);
+      }
+      step.Kind = isString ? WriteKind.StringPositions : WriteKind.ArrayPositions;
+      step.Indices = indices;
+      if (!allThere) return null;
+      if (isString)
+      {
+        var characters = CodePoints.Split(container.AsString);
+        var text = new System.Text.StringBuilder();
+        for (int i = 0; i < indices.Count; i++) text.Append(characters[indices[i] - 1]);
+        child = HarloweValue.OfString(text.ToString());
+      }
+      else
+      {
+        var values = new List<HarloweValue>(indices.Count);
+        for (int i = 0; i < indices.Count; i++) values.Add(container.AsArray[indices[i] - 1]);
+        child = HarloweValue.OfArray(values);
+      }
+      return null;
+    }
+
+    /// <summary>
+    /// An array of data names as a write target, <c>(set: $d's (a: "a", "b") to (a: 8, 9))</c>:
+    /// each must be a string, and the last level may add one. <paramref name="child"/>
+    /// gets the values there now, or null when a name is new.
+    /// </summary>
+    private HarloweValue ResolveWriteNames(HarloweValue container, List<HarloweValue> names, bool isLast, ref WriteStep step, out HarloweValue child)
+    {
+      child = null;
+      var map = container.AsDatamap;
+      var keys = new List<DataName>(names.Count);
+      var values = new List<HarloweValue>(names.Count);
+      for (int i = 0; i < names.Count; i++)
+      {
+        var nameError = CheckDataName(container, names[i], out var key);
+        if (nameError != null) return nameError;
+        bool exists = map.TryGetValue(key, out var existing);
+        if (!exists && !isLast) return MissingDataName(key);
+        if (key.IsNumber)
+          return HarloweValue.OfError($"{Capitalised(container.ObjectName)} can only have string data names, not {names[i].ObjectName}.");
+        keys.Add(key);
+        if (exists) values.Add(existing);
+      }
+      step.Kind = WriteKind.DatamapNames;
+      step.Keys = keys;
+      if (values.Count == keys.Count) child = HarloweValue.OfArray(values);
       return null;
     }
 
@@ -1273,6 +1463,39 @@ namespace Harlowe.Runtime
             if (step.IsAppend) arr.Add(child);
             else arr[step.Index - 1] = child;
             child = HarloweValue.OfArray(arr);
+            break;
+          }
+          case WriteKind.ArrayPositions:
+          {
+            // Each position takes the item at its place in the value, which
+            // FinishPropertyWrite has checked has enough of them and leaves no
+            // empty position. Mid-chain, the value is what was read through
+            // these positions, changed below.
+            var arr = new List<HarloweValue>(step.Container.AsArray);
+            var items = SequenceItems(child);
+            for (int j = 0; j < step.Indices.Count; j++)
+            {
+              int index = step.Indices[j];
+              while (arr.Count < index) arr.Add(null);
+              arr[index - 1] = items[j];
+            }
+            child = HarloweValue.OfArray(arr);
+            break;
+          }
+          case WriteKind.StringPositions:
+          {
+            var characters = CodePoints.Split(step.Container.AsString);
+            var replacements = CodePoints.Split(child.AsString);
+            for (int j = 0; j < step.Indices.Count; j++) characters[step.Indices[j] - 1] = replacements[j];
+            child = HarloweValue.OfString(string.Concat(characters));
+            break;
+          }
+          case WriteKind.DatamapNames:
+          {
+            var map = new Dictionary<DataName, HarloweValue>(step.Container.AsDatamap);
+            var items = SequenceItems(child);
+            for (int j = 0; j < step.Keys.Count; j++) map[step.Keys[j]] = items[j];
+            child = HarloweValue.OfDatamap(map);
             break;
           }
           default:
@@ -1893,6 +2116,32 @@ namespace Harlowe.Runtime
             var map = container.AsDatamap;
             var keyValue = accessor is IdentifierNode id ? HarloweValue.OfString(id.Name) : Evaluate(accessor);
             if (keyValue.IsError) return keyValue;
+            if (keyValue.Kind == HarloweValueKind.Array)
+            {
+              // Several names: their values, as an array. Mid-chain the move
+              // only copies, as in 3.3.9, which can't delete through them.
+              var names = keyValue.AsArray;
+              var keys = new List<DataName>(names.Count);
+              var values = new List<HarloweValue>(names.Count);
+              for (int n = 0; n < names.Count; n++)
+              {
+                var namesError = CheckDataName(container, names[n], out var each);
+                if (namesError != null) return namesError;
+                if (!map.TryGetValue(each, out var eachValue)) return MissingDataName(each);
+                keys.Add(each);
+                values.Add(eachValue);
+              }
+              child = HarloweValue.OfArray(values);
+              if (!isLast)
+              {
+                deletable = false;
+                container = child;
+                continue;
+              }
+              step.Kind = WriteKind.DatamapNames;
+              step.Keys = keys;
+              break;
+            }
             var nameError = CheckDataName(container, keyValue, out var key);
             if (nameError != null) return nameError;
             if (!map.TryGetValue(key, out child))
@@ -1909,9 +2158,31 @@ namespace Harlowe.Runtime
             int count = isString ? CodePointCount(container.AsString) : container.AsArray.Count;
             int index;
             int fromEndOrdinal = 0;
-            if (accessor is IdentifierNode id)
+            string name = accessor is IdentifierNode id ? id.Name : null;
+            HarloweValue keyValue = null;
+            if (name == null)
             {
-              if (id.Name == "length")
+              keyValue = Evaluate(accessor);
+              if (keyValue.IsError) return keyValue;
+              if (keyValue.Kind == HarloweValueKind.String) name = keyValue.AsString;
+            }
+            if (keyValue != null && keyValue.Kind == HarloweValueKind.Array)
+            {
+              var positionsError = ResolveSourcePositions(container, keyValue.AsArray, ref step, out child, out bool canDelete);
+              if (positionsError != null) return positionsError;
+              if (!canDelete || !isLast) deletable = false;
+              if (isLast)
+              {
+                value = child;
+                if (deletable) frozen.Add(step);
+                return null;
+              }
+              container = child;
+              continue;
+            }
+            if (name != null)
+            {
+              if (name == "length")
               {
                 // Reads fine; can never be deleted. That only matters when
                 // this is the slot being moved — mid-chain, the next level
@@ -1926,7 +2197,7 @@ namespace Harlowe.Runtime
                 container = child;
                 continue;
               }
-              if (Ordinals.TryParseRange(id.Name, out double rangeFrom, out double rangeTo))
+              if (Ordinals.TryParseRange(name, out double rangeFrom, out double rangeTo))
               {
                 // A slice reads as a copy and nothing is deleted through it:
                 // reference's delete() in ts/internaltypes/varref.ts asks
@@ -1945,7 +2216,7 @@ namespace Harlowe.Runtime
                 container = child;
                 continue;
               }
-              if (id.Name == "random")
+              if (name == "random")
               {
                 // Drawn once, here — the read and the later delete share the
                 // frozen index, reference's compile-once model behind
@@ -1954,8 +2225,8 @@ namespace Harlowe.Runtime
                   return EmptyRandomError(noun);
                 index = RandomIndex(count);
               }
-              else if (!Ordinals.TryParse(id.Name, out int ordIdx, out bool fromEnd))
-                return HarloweValue.OfError($"{noun} has no property '{id.Name}'");
+              else if (!Ordinals.TryParse(name, out int ordIdx, out bool fromEnd))
+                return PositionNameError(container, name);
               else
               {
                 index = fromEnd ? count - ordIdx + 1 : ordIdx;
@@ -1964,14 +2235,15 @@ namespace Harlowe.Runtime
             }
             else
             {
-              var keyValue = Evaluate(accessor);
-              if (keyValue.IsError) return keyValue;
               if (keyValue.Kind != HarloweValueKind.Number)
                 return HarloweValue.OfError($"{noun} index must be a Number, not a {keyValue.Kind}");
               double n = keyValue.AsNumber;
               if (n != System.Math.Floor(n))
                 return HarloweValue.OfError($"{noun} index must be a whole number; got {HarloweValue.FormatNumber(n)}");
-              index = (int)n;
+              // A negative position counts from the end, recounted at delete
+              // time as a written one is.
+              index = n < 0 && -n <= count ? count + (int)n + 1 : (int)n;
+              if (n < 0) fromEndOrdinal = (int)-n;
             }
             if (index < 1 || index > count)
               return HarloweValue.OfError($"{noun} index {index} is out of range (1..{count})");
@@ -2034,6 +2306,89 @@ namespace Harlowe.Runtime
     }
 
     /// <summary>
+    /// An array of positions as a (move:) source, <c>(move: $a's (a: 3, 1) into $b)</c>:
+    /// <paramref name="child"/> gets the values, as <see cref="ResolvePositions"/>
+    /// reads them, and <paramref name="step"/> the positions to delete, each
+    /// with its from-end count for the recount at delete time. A
+    /// <c>random</c> is drawn once, for both. <c>length</c> and a range read
+    /// fine but can't be deleted, so <paramref name="canDelete"/> is then
+    /// false and the move only copies, as 3.3.9's does.
+    /// </summary>
+    private HarloweValue ResolveSourcePositions(HarloweValue container, List<HarloweValue> positions, ref WriteStep step,
+        out HarloweValue child, out bool canDelete)
+    {
+      child = null;
+      canDelete = true;
+      bool isString = container.Kind == HarloweValueKind.String;
+      string noun = isString ? "string" : "array";
+      var characters = isString ? CodePoints.Split(container.AsString) : null;
+      int count = isString ? characters.Count : container.AsArray.Count;
+      var indices = new List<int>(positions.Count);
+      var fromEnds = new List<int>(positions.Count);
+      var values = new List<HarloweValue>(positions.Count);
+      for (int i = 0; i < positions.Count; i++)
+      {
+        var position = positions[i];
+        int index;
+        int fromEnd = 0;
+        if (position.Kind == HarloweValueKind.String)
+        {
+          string name = position.AsString;
+          if (name == "length" || Ordinals.TryParseRange(name, out _, out _))
+          {
+            var whole = ResolveIdentifierAccessor(container, name);
+            if (whole.IsError) return whole;
+            canDelete = false;
+            values.Add(whole);
+            continue;
+          }
+          if (name == "random")
+          {
+            if (count == 0) return EmptyRandomError(noun);
+            index = RandomIndex(count);
+          }
+          else if (Ordinals.TryParse(name, out int ordinal, out bool fromTheEnd))
+          {
+            index = fromTheEnd ? count - ordinal + 1 : ordinal;
+            if (fromTheEnd) fromEnd = ordinal;
+          }
+          else
+          {
+            // A determiner, or no name at all: the read's error.
+            var read = ResolvePositions(container, new List<HarloweValue> { position });
+            return read.IsError ? read : PositionNameError(container, position);
+          }
+        }
+        else if (position.Kind == HarloweValueKind.Number)
+        {
+          double n = position.AsNumber;
+          if (n == 0) return ZerothError(container);
+          var at = NumberPosition(n, count);
+          if (at == null) return ResolveValueAccessor(container, position);
+          index = at.Value;
+          if (n < 0) fromEnd = (int)-n;
+        }
+        else return PositionNameError(container, position);
+        if (index < 1 || index > count)
+          return HarloweValue.OfError($"{noun} index {index} is out of range (1..{count})");
+        indices.Add(index);
+        fromEnds.Add(fromEnd);
+        values.Add(isString ? HarloweValue.OfString(characters[index - 1]) : container.AsArray[index - 1]);
+      }
+      if (isString)
+      {
+        var text = new System.Text.StringBuilder();
+        for (int i = 0; i < values.Count; i++) text.Append(values[i].Kind == HarloweValueKind.String ? values[i].AsString : values[i].ToHarloweString());
+        child = HarloweValue.OfString(text.ToString());
+      }
+      else child = HarloweValue.OfArray(values);
+      step.Kind = isString ? WriteKind.StringPositions : WriteKind.ArrayPositions;
+      step.Indices = indices;
+      step.FromEndOrdinals = fromEnds;
+      return null;
+    }
+
+    /// <summary>
     /// Re-fetches the containers along a frozen (move:) source path against
     /// the post-assignment store state — reference's delete() re-walks its
     /// compiled chain, so an overlapping destination write is honoured — while
@@ -2055,7 +2410,29 @@ namespace Harlowe.Runtime
         bool deepest = i == frozen.Count - 1;
         var step = new WriteStep { Container = container, Kind = frozen[i].Kind, Key = frozen[i].Key, Index = frozen[i].Index };
         HarloweValue child = null;
-        if (step.Kind == WriteKind.DatamapKey)
+        if (step.Kind == WriteKind.DatamapNames)
+        {
+          // Several names or positions only ever end a path; a pattern that
+          // reads on into their values copies them, as 3.3.9 does.
+          if (!deepest || container.Kind != HarloweValueKind.Datamap) return false;
+          for (int k = 0; k < frozen[i].Keys.Count; k++) if (frozen[i].Keys[k].IsNumber) return false;
+          step.Keys = frozen[i].Keys;
+        }
+        else if (step.Kind == WriteKind.ArrayPositions || step.Kind == WriteKind.StringPositions)
+        {
+          bool isString = container.Kind == HarloweValueKind.String;
+          if (!deepest || (!isString && container.Kind != HarloweValueKind.Array)) return false;
+          step.Kind = isString ? WriteKind.StringPositions : WriteKind.ArrayPositions;
+          int count = isString ? CodePointCount(container.AsString) : container.AsArray.Count;
+          var indices = new List<int>(frozen[i].Indices.Count);
+          for (int k = 0; k < frozen[i].Indices.Count; k++)
+          {
+            int fromEnd = frozen[i].FromEndOrdinals[k];
+            indices.Add(fromEnd > 0 ? count - fromEnd + 1 : frozen[i].Indices[k]);
+          }
+          step.Indices = indices;
+        }
+        else if (step.Kind == WriteKind.DatamapKey)
         {
           // Reference's delete() refuses a number name at any level, as its
           // set() does, and (move:) ignores the refusal.
@@ -2110,6 +2487,31 @@ namespace Harlowe.Runtime
             if (!deepest) arr[step.Index - 1] = child;
             else if (step.Index >= 1 && step.Index <= arr.Count) arr.RemoveAt(step.Index - 1);
             child = HarloweValue.OfArray(arr);
+            break;
+          }
+          case WriteKind.DatamapNames:
+          {
+            var map = new Dictionary<DataName, HarloweValue>(step.Container.AsDatamap);
+            for (int k = 0; k < step.Keys.Count; k++) map.Remove(step.Keys[k]);
+            child = HarloweValue.OfDatamap(map);
+            break;
+          }
+          case WriteKind.ArrayPositions:
+          {
+            var items = step.Container.AsArray;
+            var doomed = new HashSet<int>(step.Indices);
+            var arr = new List<HarloweValue>(items.Count);
+            for (int k = 0; k < items.Count; k++) if (!doomed.Contains(k + 1)) arr.Add(items[k]);
+            child = HarloweValue.OfArray(arr);
+            break;
+          }
+          case WriteKind.StringPositions:
+          {
+            var characters = CodePoints.Split(step.Container.AsString);
+            var doomed = new HashSet<int>(step.Indices);
+            var kept = new System.Text.StringBuilder();
+            for (int k = 0; k < characters.Count; k++) if (!doomed.Contains(k + 1)) kept.Append(characters[k]);
+            child = HarloweValue.OfString(kept.ToString());
             break;
           }
           default:
@@ -2696,11 +3098,102 @@ namespace Harlowe.Runtime
 
       var key = Evaluate(accessor);
       if (key.IsError) return key;
-      if (key.Kind == HarloweValueKind.String
-          && (container.Kind == HarloweValueKind.CustomMacro || container.Kind == HarloweValueKind.TypedVar
-              || container.Kind == HarloweValueKind.Dataset))
+      // A computed string names a position or property as a written name
+      // does: reference's compilePropertyIndex reads both the same way, so
+      // `$a's ("last")` is `$a's last` and `$a's $k` with $k set to
+      // "2ndtolast" is a range.
+      if (key.Kind == HarloweValueKind.String)
         return ResolveIdentifierAccessor(container, key.AsString);
+      if (key.Kind == HarloweValueKind.Array
+          && (container.Kind == HarloweValueKind.Array || container.Kind == HarloweValueKind.String
+              || container.Kind == HarloweValueKind.Datamap))
+        return ResolvePositions(container, key.AsArray);
       return ResolveValueAccessor(container, key);
+    }
+
+    /// <summary>
+    /// An array of positions or data names, <c>$a's (a: 1, 3)</c> or
+    /// <c>$d's (a: "a", "b")</c>: each is read as it would be alone, and the
+    /// values come back as an array, or joined into a string for a string.
+    /// 3.3.9 keeps each value whole, so <c>(a: (a: 1, 2), (a: 3, 4))'s (a: 1, 2)</c>
+    /// has two values and <c>(a: 5, 6)'s (a: 1)</c> is <c>(a: 5)</c>, not
+    /// 5; reference's <c>get()</c> in <c>ts/internaltypes/varref.ts</c> is the
+    /// same loop. A determiner can't be one of the values, since it can't be
+    /// stored.
+    /// </summary>
+    private HarloweValue ResolvePositions(HarloweValue container, List<HarloweValue> positions)
+    {
+      bool isString = container.Kind == HarloweValueKind.String;
+      var text = isString ? new System.Text.StringBuilder() : null;
+      var values = isString ? null : new List<HarloweValue>(positions.Count);
+      // Split once, so many positions in a long string don't each walk it.
+      var characters = isString ? CodePoints.Split(container.AsString) : null;
+      for (int i = 0; i < positions.Count; i++)
+      {
+        var position = positions[i];
+        int at = isString ? CharacterPosition(position, characters.Count) : 0;
+        if (at > 0)
+        {
+          text.Append(characters[at - 1]);
+          continue;
+        }
+        HarloweValue value;
+        if (container.Kind == HarloweValueKind.Datamap) value = ReadDataName(container, position);
+        else if (position.Kind == HarloweValueKind.String) value = ResolveIdentifierAccessor(container, position.AsString);
+        else if (position.Kind == HarloweValueKind.Number) value = ResolveValueAccessor(container, position);
+        else value = PositionNameError(container, position);
+        if (value.IsError) return value;
+        if (value.Kind == HarloweValueKind.Determiner)
+          return HarloweValue.OfError($"I can't use {value.ObjectName} as one of several values.");
+        if (isString) text.Append(value.AsString);
+        else values.Add(value);
+      }
+      return isString ? HarloweValue.OfString(text.ToString()) : HarloweValue.OfArray(values);
+    }
+
+    /// <summary>
+    /// The 1-based position a number or a single ordinal names among
+    /// <paramref name="count"/> characters, or 0 for anything else, a range,
+    /// <c>random</c> or a position out of range among them, which the
+    /// general path then reads or refuses.
+    /// </summary>
+    private static int CharacterPosition(HarloweValue position, int count)
+    {
+      if (position.Kind == HarloweValueKind.Number) return NumberPosition(position.AsNumber, count) ?? 0;
+      if (position.Kind != HarloweValueKind.String || !Ordinals.TryParse(position.AsString, out int ordinal, out bool fromEnd))
+        return 0;
+      int index = fromEnd ? count - ordinal + 1 : ordinal;
+      return index >= 1 && index <= count ? index : 0;
+    }
+
+    /// <summary>
+    /// Reference's error for a value that names no position of an array or
+    /// string, <c>youCanOnlyAccess</c> in <c>ts/internaltypes/varref.ts</c>.
+    /// </summary>
+    private static HarloweValue PositionNameError(HarloweValue container, HarloweValue position)
+      => position.Kind == HarloweValueKind.String
+        ? PositionNameError(container, position.AsString)
+        : PositionNameErrorText(container, position.ObjectName);
+
+    /// <summary>The same error for a name, quoted as reference's <c>toSource</c> quotes a string.</summary>
+    private static HarloweValue PositionNameError(HarloweValue container, string name)
+      => PositionNameErrorText(container, "\"" + name.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"");
+
+    private static HarloweValue PositionNameErrorText(HarloweValue container, string what)
+      => HarloweValue.OfError($"You can only access position strings/numbers ('4th', 'last', '2ndlast', (2), etc.), slices ('1stTo2ndlast', '3rdTo5th'), 'length', 'some', 'any', 'all', 'start', 'end', and 'random' of {container.ObjectName}, not {what}.");
+
+    /// <summary>
+    /// The 1-based position a number names in a sequence of
+    /// <paramref name="count"/>: a negative one counts from the end, so -1 is
+    /// the last, reference's <c>convertNegativeProp</c>. Null when the number
+    /// names no position there (0, a fraction, or past either end).
+    /// </summary>
+    private static int? NumberPosition(double n, int count)
+    {
+      if (n != System.Math.Floor(n) || n == 0) return null;
+      if (n < 0) n = count + n + 1;
+      if (n < 1 || n > count) return null;
+      return (int)n;
     }
 
     /// <summary>Reference's wording for reading anything from a dataset but its length or a determiner.</summary>
@@ -2769,7 +3262,7 @@ namespace Harlowe.Runtime
           }
           if (Ordinals.TryParseRange(name, out double aFrom, out double aTo))
             return Slice(container, aFrom, aTo);
-          return HarloweValue.OfError($"array has no property '{name}'");
+          return PositionNameError(container, name);
         case HarloweValueKind.String:
           // Strings count and index by Unicode code point, not UTF-16 code
           // unit — reference Harlowe spreads strings into code points (JS
@@ -2791,7 +3284,7 @@ namespace Harlowe.Runtime
           }
           if (Ordinals.TryParseRange(name, out double sFrom, out double sTo))
             return Slice(container, sFrom, sTo);
-          return HarloweValue.OfError($"string has no property '{name}'");
+          return PositionNameError(container, name);
         case HarloweValueKind.Colour:
         {
           // r/g/b/a plus derived h/s/l — reference colour.ts's getProperty.
@@ -2839,19 +3332,22 @@ namespace Harlowe.Runtime
         case HarloweValueKind.Datamap:
           return ReadDataName(container, key);
         case HarloweValueKind.Array:
-          if (key.Kind != HarloweValueKind.Number)
-            return HarloweValue.OfError($"array index must be a Number, not a {key.Kind}");
-          return IndexArray(container.AsArray, key.AsNumber);
+          if (key.Kind != HarloweValueKind.Number) return PositionNameError(container, key);
+          if (key.AsNumber == 0) return ZerothError(container);
+          return IndexArray(container.AsArray, NumberPosition(key.AsNumber, container.AsArray.Count) ?? key.AsNumber);
         case HarloweValueKind.String:
-          if (key.Kind != HarloweValueKind.Number)
-            return HarloweValue.OfError($"string index must be a Number, not a {key.Kind}");
-          return IndexString(container.AsString, key.AsNumber);
+          if (key.Kind != HarloweValueKind.Number) return PositionNameError(container, key);
+          if (key.AsNumber == 0) return ZerothError(container);
+          return IndexString(container.AsString, NumberPosition(key.AsNumber, CodePointCount(container.AsString)) ?? key.AsNumber);
         case HarloweValueKind.Dataset:
           return DatasetPropertyError();
         default:
           return HarloweValue.OfError($"a {container.Kind} has no properties");
       }
     }
+
+    private static HarloweValue ZerothError(HarloweValue container)
+      => HarloweValue.OfError($"You can't access elements at position 0 of {container.ObjectName}.");
 
     private static HarloweValue ReadDataName(HarloweValue map, HarloweValue key)
     {

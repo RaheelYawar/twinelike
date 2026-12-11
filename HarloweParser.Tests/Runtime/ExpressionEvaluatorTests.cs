@@ -1083,7 +1083,7 @@ namespace Harlowe.Tests.Runtime
     {
       var v = Eval("$arr's foo", StoreWith("arr", Numbers(1)));
       Assert.True(v.IsError);
-      Assert.Contains("no property 'foo'", v.ErrorMessage);
+      Assert.Contains("of an array, not \"foo\".", v.ErrorMessage);
     }
 
     [Fact]
@@ -1097,9 +1097,11 @@ namespace Harlowe.Tests.Runtime
     [Fact]
     public void StringComputedIndex_NonNumber_Errors()
     {
+      // Reference's compilePropertyIndex wording.
       var v = Eval("\"abc\"'s (true)");
       Assert.True(v.IsError);
-      Assert.Contains("string index must be a Number", v.ErrorMessage);
+      Assert.Contains("You can only access position strings/numbers", v.ErrorMessage);
+      Assert.Contains("not the boolean value 'true'.", v.ErrorMessage);
     }
 
     [Fact]

@@ -10,7 +10,7 @@ in `COMPATIBILITY.md`.
 
 - **High severity (0 active, 6 fixed)**: silent wrong result or breaks documented Harlowe idioms.
 - **Medium severity (0 active, 11 fixed, 1 reclassified)**: error-message divergence, missing feature an author would expect, or rare-case wrong result.
-- **Low severity (36 active, 7 fixed)**: documented as deliberate or marginal.
+- **Low severity (36 active, 8 fixed)**: documented as deliberate or marginal.
 
 **36 active, all low-severity**: #26 (deliberate: a printed array renders each
 item separately, so markup can't span items, and a datamap prints its names
@@ -43,8 +43,10 @@ custom macro made is an error), #50 (under the 4.0 profile, colours print and co
 escapes: an unknown escape keeps its backslash, `\0` is NUL, `\u{…}` isn't
 decoded), #56 (`(modulo:)` exists here and in no Harlowe), #57 (deliberate:
 `(lowerfirst:)` and `(upperfirst:)` change only the first letter), #58 (some
-calls 3.3.9 rejects work here), #59 (a position named by a string is an error),
-#62 (deliberate: a rest in an array pattern works on a variable's array).
+calls 3.3.9 rejects work here),
+#62 (deliberate: a rest in an array pattern works on a variable's array), #63
+(deliberate: writes to positions that 3.3.9 garbles, and a determiner among
+positions, differ).
 
 Each section lists its entries in number order; #27 was never used. "Reclassified" means the
 finding was real but misattributed — #7 recorded a Harlowe 4.0 behaviour as a
@@ -720,7 +722,9 @@ order. See the `StackedInteractions_*` tests. Original finding below.
   state in reference. Deliberate: holes aren't representable in
   `List<HarloweValue>` and reproduce a reference behaviour that's broken on
   its own terms. The append case (Count+1, reference's no-hole growth) is
-  reproduced exactly.
+  reproduced exactly. An array of positions may append several at once, in
+  any order, as long as together they leave no hole:
+  `(set: $arr's (a: 5, 4) to (a: 8, 9))` gives `1,2,3,9,8` in both.
 
 ### 22. `(set: … into …)` / `(put: … to …)` accept the wrong operator — ✅ FIXED (2026-07-18)
 
@@ -960,7 +964,9 @@ Each is an in-prose error in 3.3.9, so no working story depends on it, but a sto
 
 `(custom-command:)`, which only a save's restore can call, is an error in both, but given fewer than 3 values it says here that it needs 3 instead of that it doesn't exist, because `MacroRegistry.CheckCall` counts the values before the macro refuses.
 
-### 59. A position named by a string is an error (found in the 2026-12-10 review)
+### 59. A position named by a string is an error (found in the 2026-12-10 review) — ✅ FIXED (2026-12-11)
+
+**Resolved.** `ExpressionEvaluator.ResolveProperty` sends a computed string through `ResolveIdentifierAccessor`, the path a literal name takes, so `$a's ("last")`, `("1st") of $a`, `$a's ("length")` and `$a's $k` read as in 3.3.9, and `(set:)` and `(move:)` take one too. The same slice brought the rest of `compilePropertyIndex`: a negative number counts from the end (`$a's (-1)` is the last), and an array of positions reads, writes or moves several at once (`$a's (a: 1, 3)`, `(set: $a's (a: 1, 2) to (a: 8, 9))`, `(move: $a's (a: 3, 1) into $b)`). A name that names no position now gives reference's "You can only access position strings/numbers …" for a literal name and a computed one alike. See `PositionTests` and the bench's `positions` set. Two cases stay errors on purpose (#63). Original finding below.
 
 An array or string takes a position here only as a literal name, like `$a's last`, or a number, like `$a's (3)`: `ExpressionEvaluator.ResolveValueAccessor` refuses a string, and so do `(set:)` and `(move:)`. Reference's `compilePropertyIndex` (`ts/internaltypes/varref.ts`) reads a computed string with the same patterns as a literal name, so in 3.3.9 `$a's ("last")`, `("1st") of $a`, `$a's ("length")`, `(set: $a's ("1st") to 9)` and `$a's $k` with `$k` set to `"2ndtolast"` all work. A string that names no position, such as `"first"`, is an error in both.
 
@@ -981,6 +987,14 @@ An array or string takes a position here only as a literal name, like `$a's last
 ### 62. A rest in an array pattern works on a variable's array (deliberate; found in the lambdas slice, 2026-12-11)
 
 `(set: $s to (a: 1, 2, 3))(unpack: $s into (a: _a, ..._rest))` sets `_rest` to `(a: 2, 3)` here, and `(move: $s into (a: _a, ...num-type _rest))` also takes the values out of `$s`. In 3.3.9 both are errors, whatever the rest is: a typed rest, an untyped one or a bare `...num`. Its `destructure` names the rest's slice of a variable with a `{first, last}` property, which its `VarRef` then refuses ("You can only access position strings/numbers …"), so no story can depend on the error. 4.0-unstable's `VarRef` takes that property ("{first, last} properties are slices" in `ts/internaltypes/varref.ts`). A rest works in both when the source is not a variable, as in `(unpack: (a: 1, 2, 3) into (a: _a, ..._rest))`, and so does a pattern without a rest, or a datamap pattern with one.
+
+### 63. Writes to positions that 3.3.9 garbles, and a determiner among positions, differ (deliberate; found in the positions slice, 2026-12-11)
+
+- `(set: $a's (a: 1, 2) to (a: 8))` with `$a` set to `(a: 5, 6, 7)` gives `8,undefined,7` in 3.3.9: `ts/internaltypes/varref.ts` zips the values onto the positions and writes JavaScript's `undefined` where they run out, which is no Harlowe value and breaks later reads and saves. Here it's an error, "I can't set 2 positions or data names to an array, because it has only 1 value.", and `$a` is unchanged. Extra values are ignored in both, and a value that isn't a sequence (a number, datamap or dataset) writes nothing in both.
+- A string written into a string's positions is measured in characters here, as it is split. 3.3.9 measures it in UTF-16 code units (`value.length` in `varref.ts`'s string branch of `set()`, unchanged in 4.0-unstable) and then splits it by code point (`[...value]`), so a character outside the Basic Multilingual Plane counts twice. `(set: $s's 1st to "😀")` is "not the right length" there and works here; `(set: $s's (a: 1, 2) to "😀")` on `"abc"` gives `😀c` there, writing `undefined` into the second position, and is that error here.
+- `$a's (a: 1, "some")` puts the determiner object itself into the result in 3.3.9, where it prints as `["some values" of a data structure]`. Here it's an error, "I can't use … as one of several values." A determiner on its own, `$a's ("some")`, works in both.
+
+Each gives a value no working story can use, or an error, so no story depends on 3.3.9's result.
 
 ---
 
