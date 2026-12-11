@@ -53,25 +53,25 @@ namespace Harlowe.Runtime
 
     /// <summary>
     /// Called by the navigation layer at the start of every passage render.
-    /// Clears the temporary namespace; story-scoped variables and the
-    /// <c>it</c> slot are untouched.
+    /// Clears the temporary namespace and the <c>it</c> slot, which belongs to
+    /// the passage as reference's <c>section.Identifiers</c> does; story-scoped
+    /// variables are untouched.
     /// </summary>
     void BeginPassage();
 
     /// <summary>
-    /// The implicit <c>it</c> value, refreshed on every <see cref="Set"/>.
-    /// Returns null before any set has occurred. Read directly by
-    /// <see cref="ExpressionEvaluator"/> when it sees an
-    /// <see cref="Ast.Expression.IdentifierNode"/> with name <c>it</c>.
+    /// The implicit <c>it</c> value, or null when nothing in this passage has
+    /// set it. As in reference Harlowe, it's one slot that's never restored:
+    /// a comparison writes its left side, <c>to</c> its target's current
+    /// value, a lambda each item it runs on, and <c>(move:)</c> the value it
+    /// moves. <see cref="Set"/> leaves it alone.
     /// </summary>
     HarloweValue It { get; }
 
     /// <summary>
     /// Overwrite the implicit <c>it</c> slot without touching any variable.
-    /// Property assignment (<c>(set: $arr's 1st to 5)</c>) routes the rebuilt
-    /// root collection through <see cref="Set"/> — which would leave <c>it</c>
-    /// as the whole collection — then calls this so <c>it</c> ends as the
-    /// value the author assigned, consistent with bare-variable sets.
+    /// The value stays until something else writes it or the next passage
+    /// begins.
     /// </summary>
     void SetIt(HarloweValue value);
 
@@ -111,10 +111,9 @@ namespace Harlowe.Runtime
 
     /// <summary>
     /// Bind the implicit <c>it</c> slot to <paramref name="value"/> and
-    /// return a token that restores the prior <c>it</c> on dispose. Used by
-    /// <see cref="LambdaInvoker"/> for the implicit-parameter lambda form
-    /// (<c>where it &gt; 5</c>), where the clause body references <c>it</c>
-    /// rather than a named parameter.
+    /// return a token that restores the prior <c>it</c> on dispose. The
+    /// runtime no longer calls this, since reference Harlowe never restores
+    /// <c>it</c>; it stays for hosts that implement or call this interface.
     /// </summary>
     IDisposable PushItBinding(HarloweValue value);
 

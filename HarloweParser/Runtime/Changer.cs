@@ -388,6 +388,10 @@ namespace Harlowe.Runtime
     {
       var iter = d.Iteration;
       if (iter.Items == null) return;
+      // Reference runs the loop's lambda over every item before the hook
+      // renders, and each run sets `it` to its item, so the hook sees the
+      // last one throughout: `(for: each _x, 4, 5)[(print: it)]` shows 55.
+      if (iter.Items.Count > 0) ctx.Store.SetIt(iter.Items[iter.Items.Count - 1]);
       for (int i = 0; i < iter.Items.Count; i++)
       {
         // A custom macro's (output-data:) or a (goto:) in the loop ends it.
@@ -403,7 +407,6 @@ namespace Harlowe.Runtime
         // The iteration's own scope holds the loop variable, so a click armed
         // inside the loop still finds this iteration's value when it fires.
         using (ctx.Store.PushTempScope())
-        using (ctx.Store.PushItBinding(item))
         using (ctx.Store.PushPosBinding(i + 1))
         {
           // A temp loop variable just lives in that scope. A binding would take

@@ -76,8 +76,8 @@ namespace Harlowe.Runtime
     /// and return the result — the new accumulator value. Used by
     /// <c>(folded:)</c>. The lambda must carry both a <c>making</c> name and
     /// a <c>via</c> clause; anything else surfaces as an in-prose error.
-    /// <c>it</c> is bound to the item alongside the named parameter,
-    /// matching the predicate/transform discipline.
+    /// <c>it</c> becomes an error, because reference's <c>apply()</c> won't let
+    /// a <c>making</c> lambda use it, and stays one after the fold.
     ///
     /// <para>A <c>where</c> clause, when present, filters the fold: it is
     /// evaluated under the same bindings, and a false result returns
@@ -101,7 +101,7 @@ namespace Harlowe.Runtime
 
       var evaluator = new ExpressionEvaluator(ctx.Store, ctx.EvaluationContext, ctx.Invoker, ctx.Rng, ctx.Profile);
 
-      using (ctx.Store.PushItBinding(item))
+      ctx.Store.SetIt(HarloweValue.OfError($"I can't use 'it', or an implied 'it', in {Describe(node)}"));
       using (ctx.Store.PushPosBinding(pos))
       using (ctx.Store.PushBinding(node.MakingName, node.MakingIsTemporary, accumulator))
       using (node.ParameterName != null
@@ -134,12 +134,28 @@ namespace Harlowe.Runtime
     }
 
     /// <summary>
+    /// Reference's name for a lambda in messages, its <c>objectName</c> in
+    /// <c>ts/datatypes/lambda.ts</c>: the clauses it has, in a fixed order.
+    /// </summary>
+    internal static string Describe(LambdaNode node)
+    {
+      var sb = new System.Text.StringBuilder("a \"");
+      if (node.MakingName != null) sb.Append("making ... ");
+      if (node.IsEach) sb.Append("each ... ");
+      if (node.WhereClause != null) sb.Append("where ... ");
+      if (node.WhenClause != null) sb.Append("when ... ");
+      if (node.ViaClause != null) sb.Append("via ... ");
+      return sb.Append("\" lambda").ToString();
+    }
+
+    /// <summary>
     /// Shared binding-and-evaluation core for predicate and transform
-    /// clauses. Always push-binds <c>it</c> to the item and <c>pos</c> to the
-    /// iteration position per Harlowe spec (both are interchangeable with
-    /// the explicit parameter inside the clause body); layers the named
-    /// binding on top when the lambda has a parameter. Errors propagate
-    /// as-is — the caller layer adds clause-kind validation.
+    /// clauses. Sets <c>it</c> to the item, as reference's <c>apply()</c>
+    /// does, and never restores it, so after a macro runs a lambda <c>it</c>
+    /// is the last item it saw, or what a comparison in the clause left
+    /// there. <c>pos</c> is bound to the iteration position for the clause
+    /// only, and the named parameter on top when the lambda has one. Errors
+    /// propagate as-is — the caller layer adds clause-kind validation.
     /// </summary>
     private static HarloweValue EvaluateClause(LambdaValue lambda, HarloweValue item, int pos, MacroContext ctx, IExpressionNode clause)
     {
@@ -148,7 +164,7 @@ namespace Harlowe.Runtime
       var node = lambda.Node;
       var evaluator = new ExpressionEvaluator(ctx.Store, ctx.EvaluationContext, ctx.Invoker, ctx.Rng, ctx.Profile);
 
-      using (ctx.Store.PushItBinding(item))
+      ctx.Store.SetIt(item);
       using (ctx.Store.PushPosBinding(pos))
       {
         if (node.ParameterName == null)

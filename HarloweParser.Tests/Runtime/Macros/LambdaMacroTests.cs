@@ -65,17 +65,18 @@ namespace Harlowe.Tests.Runtime.Macros
     }
 
     [Fact]
-    public void EvalPredicate_ImplicitIt_BindsItAndRestores()
+    public void EvalPredicate_ImplicitIt_LeavesItAtTheItem()
     {
+      // Reference's apply() sets `it` to the item and never restores it:
+      // `(print: (find: where it > 5, 10))(print: it)` shows 1010 in 3.3.9.
       var (reg, ctx) = Setup();
-      ctx.Store.Set("anchor", false, HarloweValue.OfNumber(1)); // installs an `it`
-      var priorIt = ctx.Store.It;
+      ctx.Store.SetIt(HarloweValue.OfNumber(1));
       var lambda = ParseLambda("where it > 5");
 
       var verdict = LambdaInvoker.EvalPredicate(lambda, HarloweValue.OfNumber(10), 1, ctx);
 
       Assert.True(verdict.AsBool);
-      Assert.Same(priorIt, ctx.Store.It); // `it` restored
+      Assert.Equal(10, ctx.Store.It.AsNumber);
     }
 
     [Fact]
@@ -460,16 +461,27 @@ namespace Harlowe.Tests.Runtime.Macros
     }
 
     [Fact]
-    public void EvalFold_NoParameterName_BindsOnlyItAndAccumulator()
+    public void EvalFold_ItIsAnError()
     {
-      // The parser requires a parameter before `making`, but the AST is public —
-      // a hand-built parameterless fold lambda must still evaluate, with the
-      // item reachable through `it`.
+      // A `making` lambda can't use `it`, and `it` stays an error after it,
+      // with 3.3.9's wording.
       var (reg, ctx) = Setup();
       var lambda = ParseLambda("_item making _acc via _acc + it");
+      var v = LambdaInvoker.EvalFold(lambda, HarloweValue.OfNumber(10), HarloweValue.OfNumber(3), 2, ctx);
+      Assert.True(v.IsError);
+      Assert.Equal("I can't use 'it', or an implied 'it', in a \"making ... via ... \" lambda", ctx.Store.It.ErrorMessage);
+    }
+
+    [Fact]
+    public void EvalFold_NoParameterName_StillRuns()
+    {
+      // The parser requires a parameter before `making`, but the AST is public:
+      // a hand-built parameterless fold lambda still evaluates.
+      var (reg, ctx) = Setup();
+      var lambda = ParseLambda("_item making _acc via _acc + 1");
       lambda.Node.ParameterName = null;
       var v = LambdaInvoker.EvalFold(lambda, HarloweValue.OfNumber(10), HarloweValue.OfNumber(3), 2, ctx);
-      Assert.Equal(13, v.AsNumber);
+      Assert.Equal(11, v.AsNumber);
     }
 
     // --- (folded:) ---

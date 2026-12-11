@@ -270,6 +270,16 @@ namespace Harlowe.Runtime
       return op != "-type" || node.Left is BinaryOpNode;
     }
 
+    /// <summary>
+    /// The comparison operators, reference's <c>comparisonOpTypes</c> in
+    /// <c>ts/twinescript/runner.ts</c>, by the names the parser gives them.
+    /// </summary>
+    internal static readonly HashSet<string> ComparisonOperators = new HashSet<string>
+    {
+      "<", "<=", ">", ">=", "is", "is not", "contains", "does not contain",
+      "is in", "is not in", "is a", "is not a", "matches", "does not match",
+    };
+
     /// <summary>The value of <paramref name="node"/>, given its left side's.</summary>
     private HarloweValue Combine(BinaryOpNode node, HarloweValue left)
     {
@@ -281,6 +291,11 @@ namespace Harlowe.Runtime
 
       if (left.IsError) return left;
       var right = Evaluate(node.Right);
+      // A comparison sets `it` to its left side once both sides have run, as
+      // reference's runner does (`section.Identifiers.it = leftOp`), even when
+      // the right side is an error. So `(print: 2 < 3)(print: it)` shows true2,
+      // and `$a > 2 and it < 5` reads $a.
+      if (ComparisonOperators.Contains(node.Operator)) _store.SetIt(left);
       if (right.IsError) return right;
 
       switch (node.Operator)
@@ -374,14 +389,14 @@ namespace Harlowe.Runtime
       HarloweValue value;
       if (bindItToTarget)
       {
-        var current = ReadVariable(typed.Name, typed.IsTemporary)
-          ?? UnsetError(new VariableRefNode { Name = typed.Name, IsTemporary = typed.IsTemporary });
-        using (_store.PushItBinding(current))
-          value = Evaluate(valueNode);
+        _store.SetIt(ReadVariable(typed.Name, typed.IsTemporary)
+          ?? UnsetError(new VariableRefNode { Name = typed.Name, IsTemporary = typed.IsTemporary }));
+        value = Evaluate(valueNode);
       }
       else
       {
         value = Evaluate(valueNode);
+        SetItToVariableSource(valueNode, value);
       }
       if (value.IsError) { _result = value; return; }
       _result = StoreTyped(typed, value) ?? value;
@@ -418,7 +433,6 @@ namespace Harlowe.Runtime
         if (storable != null) return storable;
         var named = NamedForStorage(value, typed.VariableSource);
         _store.SetInCurrentScope(typed.Name, typed.IsTemporary, named);
-        _store.SetIt(named);
         return null;
       }
       return WriteVariable(typed.Name, typed.IsTemporary, value);
@@ -530,22 +544,34 @@ namespace Harlowe.Runtime
       HarloweValue value;
       if (bindItToTarget)
       {
-        // Reference binds `it` to the assignment target's CURRENT value before
-        // the right-hand side runs, so `(set: $x to it + 1)` reads $x rather
-        // than the globally last-set variable. A target with no value binds the
-        // read's error, which only surfaces if the RHS actually reads `it`. The
-        // binding is restored on dispose, then Set rebinds `it` to the new value
-        // as usual.
-        var current = ReadVariable(target.Name, target.IsTemporary) ?? UnsetError(target);
-        using (_store.PushItBinding(current))
-          value = Evaluate(valueNode);
+        // Reference sets `it` to the assignment target's CURRENT value before
+        // the right-hand side runs (`setIt` in runner.ts), so `(set: $x to it +
+        // 1)` reads $x. It's never restored: after the assignment `it` is still
+        // the old value, unless the right side wrote it again, as a comparison
+        // does. A target with no value sets the read's error, which only
+        // surfaces if something reads `it`.
+        _store.SetIt(ReadVariable(target.Name, target.IsTemporary) ?? UnsetError(target));
+        value = Evaluate(valueNode);
       }
       else
       {
         value = Evaluate(valueNode);
+        SetItToVariableSource(valueNode, value);
       }
       if (value.IsError) { _result = value; return; }
       _result = WriteVariable(target.Name, target.IsTemporary, value) ?? value;
+    }
+
+    /// <summary>
+    /// The <c>into</c> half of reference's <c>setIt</c>: when the source of a
+    /// <c>(put:)</c>, <c>(move:)</c> or <c>(unpack:)</c> is a variable, or a
+    /// data name of one, <c>it</c> becomes its value. Any other source, such
+    /// as <c>(put: 5 into $a)</c>, leaves <c>it</c> alone.
+    /// </summary>
+    private void SetItToVariableSource(IExpressionNode sourceNode, HarloweValue value)
+    {
+      if (value.IsError) return;
+      if (sourceNode is VariableRefNode || TryDecomposeAssignmentTarget(sourceNode, out _, out _)) _store.SetIt(value);
     }
 
     /// <summary>
@@ -572,18 +598,19 @@ namespace Harlowe.Runtime
       HarloweValue value;
       if (bindItToTarget)
       {
-        // As with bare variables, `it` is the destination's CURRENT value
-        // while the right-hand side runs (reference's setIt on the `to` arm),
+        // As with bare variables, `it` becomes the destination's CURRENT value
+        // before the right-hand side runs (reference's setIt on the `to` arm),
         // so `(set: $arr's 1st to it + 1)` increments the element. A new
-        // datamap key / append slot binds an error that only surfaces if the
-        // RHS actually reads it: unlike a variable, a missing slot has no
+        // datamap key / append slot sets an error that only surfaces if
+        // something reads it: unlike a variable, a missing slot has no
         // default under any profile.
-        using (_store.PushItBinding(oldValue ?? ItNotSetError()))
-          value = Evaluate(valueNode);
+        _store.SetIt(oldValue ?? ItNotSetError());
+        value = Evaluate(valueNode);
       }
       else
       {
         value = Evaluate(valueNode);
+        SetItToVariableSource(valueNode, value);
       }
       if (value.IsError) { _result = value; return; }
       FinishPropertyWrite(root, steps, value);
@@ -611,8 +638,8 @@ namespace Harlowe.Runtime
     /// <summary>
     /// The back half of a property write: the value-dependent string-slot
     /// checks (one string position takes exactly one code point — the string
-    /// branch of reference varref.ts's set()), the copy-on-write rebuild, the
-    /// root store write, and the `it` correction.
+    /// branch of reference varref.ts's set()), the copy-on-write rebuild and
+    /// the root store write. Like reference's, it leaves <c>it</c> alone.
     /// </summary>
     private void FinishPropertyWrite(VariableRefNode root, List<WriteStep> steps, HarloweValue value)
     {
@@ -631,7 +658,6 @@ namespace Harlowe.Runtime
       }
       var writeError = WriteVariable(root.Name, root.IsTemporary, ApplyWrite(steps, value));
       if (writeError != null) { _result = writeError; return; }
-      _store.SetIt(value);
       _result = value;
     }
 
@@ -1096,6 +1122,10 @@ namespace Harlowe.Runtime
         return;
       }
 
+      // `into` sets `it` to its source when the source is a variable
+      // (`setIt` in runner.ts), as a (move:)'s always is.
+      _store.SetIt(value);
+
       if (IsPatternShapedDest(node.Right))
       {
         // A pattern deletes one level deeper, from inside the collection, so
@@ -1160,6 +1190,7 @@ namespace Harlowe.Runtime
     {
       var source = Evaluate(node.Left);
       if (source.IsError) { _result = source; return; }
+      SetItToVariableSource(node.Left, source);
       ExecutePattern(node.Right, source, null, null);
     }
 
@@ -1191,8 +1222,7 @@ namespace Harlowe.Runtime
     /// the source lives in <paramref name="srcRoot"/> and the binding carries
     /// a slot path — deletes the source slot. A pattern that bound nothing
     /// (all positions were literals) is reference's "can't store" error.
-    /// <c>it</c> ends as the whole source value (reference's runner binds
-    /// <c>it</c> to the src of every <c>into</c> operation).
+    /// The caller has already set <c>it</c>, if the source is a variable.
     /// </summary>
     private void ExecutePattern(IExpressionNode pattern, HarloweValue source, VariableRefNode srcRoot, List<WriteStep> srcSteps)
     {
@@ -1231,7 +1261,6 @@ namespace Harlowe.Runtime
           if (deleteError != null) { _result = deleteError; return; }
         }
       }
-      _store.SetIt(source);
       _result = source;
     }
 

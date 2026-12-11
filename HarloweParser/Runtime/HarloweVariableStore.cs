@@ -87,7 +87,6 @@ namespace Harlowe.Runtime
       if (!isTemporary)
       {
         _story[name] = value;
-        _it = value;
         _dirtyStoryVars.Add(name);
         return;
       }
@@ -100,12 +99,10 @@ namespace Harlowe.Runtime
         if (_tempStack[i].ContainsKey(name))
         {
           _tempStack[i][name] = value;
-          _it = value;
           return;
         }
       }
       _tempStack[_tempStack.Count - 1][name] = value;
-      _it = value;
     }
 
     public void Delete(string name, bool isTemporary)
@@ -131,6 +128,7 @@ namespace Harlowe.Runtime
 
     public void BeginPassage()
     {
+      _it = null;
       _tempStack.Clear();
       _tempStack.Add(new Dictionary<string, HarloweValue>());
       _tempTypes = new List<Dictionary<string, HarloweValue>> { null };

@@ -52,12 +52,12 @@ namespace Harlowe.Tests.Runtime.Macros
     }
 
     [Fact]
-    public void For_UsesItInsideHook()
+    public void For_ItIsTheLastItemInsideTheHook()
     {
-      // Inside the hook, `it` should refer to the current item — same value
-      // as the named parameter — per Harlowe lambda semantics.
+      // Reference runs the lambda over every item before the hook renders, so
+      // `it` is the last item in every pass, as in 3.3.9.
       var h = Render("(for: each _x, 1, 2, 3)[(print: it) ]");
-      Assert.Equal("1 2 3 ", h.Buf.Text);
+      Assert.Equal("3 3 3 ", h.Buf.Text);
     }
 
     [Fact]
@@ -130,11 +130,11 @@ namespace Harlowe.Tests.Runtime.Macros
     }
 
     [Fact]
-    public void For_RestoresIt()
+    public void For_LeavesItAtTheLastItem()
     {
+      // `it` is never restored, as in 3.3.9.
       var h = Render("(set: $anchor to 42)(for: each _x, 1, 2)[_x ](print: it)");
-      // After the loop, `it` should restore to its prior value (set by $anchor).
-      Assert.Equal("1 2 42", h.Buf.Text);
+      Assert.Equal("1 2 2", h.Buf.Text);
     }
 
     // --- Error / arity ---

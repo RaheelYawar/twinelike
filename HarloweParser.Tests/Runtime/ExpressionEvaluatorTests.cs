@@ -93,7 +93,7 @@ namespace Harlowe.Tests.Runtime
     public void ItIdentifier_ResolvesFromStore()
     {
       var store = new HarloweVariableStore();
-      store.Set("a", false, HarloweValue.OfNumber(7));
+      store.SetIt(HarloweValue.OfNumber(7));
       Assert.Equal(7, Eval("it", store).AsNumber);
     }
 
@@ -461,11 +461,25 @@ namespace Harlowe.Tests.Runtime
     }
 
     [Fact]
-    public void To_UpdatesItSlot()
+    public void To_LeavesItAtTheOldValue()
     {
-      var store = new HarloweVariableStore();
+      // 3.3.9: `(set: $a to 2)(print: it)` shows 0, $a's value before.
+      var store = StoreWith("hp", HarloweValue.OfNumber(3));
       Eval("$hp to 10", store);
-      Assert.Equal(10, store.It.AsNumber);
+      Assert.Equal(3, store.It.AsNumber);
+    }
+
+    [Fact]
+    public void Into_SetsItOnlyFromAVariableSource()
+    {
+      // 3.3.9: `(put: 5 into $a)(print: it)` shows 0, but a variable source
+      // sets it, as `(move: $a into $b)` does.
+      var store = new HarloweVariableStore();
+      store.SetIt(HarloweValue.OfNumber(7));
+      Eval("5 into $hp", store);
+      Assert.Equal(7, store.It.AsNumber);
+      Eval("$hp into $mp", store);
+      Assert.Equal(5, store.It.AsNumber);
     }
 
     [Fact]
@@ -827,14 +841,15 @@ namespace Harlowe.Tests.Runtime
     public void Property_String_UnknownIdentifier_Errors()
       => Assert.True(EvalP("\"hello\"'s notalength").IsError);
 
-    // its shorthand — `its` reads from the store's `it` slot, which is
-    // updated by every Set. Seeding via `to` confirms the integration end-to-end.
+    // its shorthand — `its` reads from the store's `it` slot. Seeding via a
+    // comparison, which sets `it` to its left side, confirms the integration
+    // end-to-end.
 
     [Fact]
-    public void Property_Its_AfterTo()
+    public void Property_Its_AfterAComparison()
     {
       var store = new HarloweVariableStore();
-      EvalP("$x to (dm: \"name\", \"Bob\")", store);
+      EvalP("(dm: \"name\", \"Bob\") contains \"name\"", store);
       Assert.Equal("Bob", EvalP("its name", store).AsString);
     }
 
@@ -1444,11 +1459,12 @@ namespace Harlowe.Tests.Runtime
     }
 
     [Fact]
-    public void PropertyAssign_ItEndsAsAssignedValue()
+    public void PropertyAssign_ItEndsAsTheOldValue()
     {
+      // 3.3.9: `(set: $a's 1st to 5)(print: it)` shows the old 1st.
       var store = StoreWith("arr", Numbers(10, 20));
       EvalP("$arr's 1st to 99", store);
-      Assert.Equal(99, store.It.AsNumber);
+      Assert.Equal(10, store.It.AsNumber);
     }
 
     [Fact]
@@ -2088,12 +2104,15 @@ namespace Harlowe.Tests.Runtime
     }
 
     [Fact]
-    public void Unpack_ItEndsAsSourceValue()
+    public void Unpack_SetsItOnlyFromAVariableSource()
     {
+      // 3.3.9: `(unpack: (a: 1, 2) into (a: _p, _q))(print: it)` shows 0.
       var store = new HarloweVariableStore();
       EvalUnpackArg("(a: 1, 2) into (a: $x, $y)", store);
-      Assert.Equal(HarloweValueKind.Array, store.It.Kind);
-      Assert.Equal(2, store.It.AsArray.Count);
+      Assert.Null(store.It);
+      var source = StoreWith("src", Numbers(4, 5));
+      EvalUnpackArg("$src into (a: $x, $y)", source);
+      Assert.Equal(2, source.It.AsArray.Count);
     }
 
     [Fact]
