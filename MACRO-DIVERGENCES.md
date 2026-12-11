@@ -10,9 +10,9 @@ in `COMPATIBILITY.md`.
 
 - **High severity (0 active, 6 fixed)**: silent wrong result or breaks documented Harlowe idioms.
 - **Medium severity (1 active, 10 fixed, 1 reclassified)**: error-message divergence, missing feature an author would expect, or rare-case wrong result.
-- **Low severity (34 active, 5 fixed)**: documented as deliberate or marginal.
+- **Low severity (37 active, 5 fixed)**: documented as deliberate or marginal.
 
-**35 active, one medium-severity** — #54 (medium: `(for:)` rejects a `where`
+**38 active, one medium-severity** — #54 (medium: `(for:)` rejects a `where`
 lambda, which its own article uses). Low: #26 (deliberate: a printed array renders each
 item separately, so markup can't span items, and a datamap prints its names
 sorted), #17 (load-guard vs intra-turn `(goto:)`),
@@ -44,7 +44,9 @@ custom macro made is an error), #50 (under the 4.0 profile, colours print and co
 escapes: an unknown escape keeps its backslash, `\0` is NUL, `\u{…}` isn't
 decoded), #56 (`(modulo:)` exists here and in no Harlowe), #57 (deliberate:
 `(lowerfirst:)` and `(upperfirst:)` change only the first letter), #58 (some
-calls 3.3.9 rejects work here).
+calls 3.3.9 rejects work here), #59 (a position named by a string is an error),
+#60 (`(unpack:)` refuses an untyped spread variable), #61 (some lambdas 3.3.9
+accepts are errors here).
 
 Each section lists its entries in number order; #27 was never used. "Reclassified" means the
 finding was real but misattributed — #7 recorded a Harlowe 4.0 behaviour as a
@@ -947,15 +949,30 @@ A backslash ending a line inside a string is the same in both: it stays in the s
 
 `StringFnMacro`'s `CaseFirst` changes the case of the first letter or digit and leaves the rest alone, so names like `McDonald` survive. Reference's `values.ts` lowercases the rest of the first word (`word[0].toLowerCase() + …toLowerCase()`), so `(lowerfirst: "ABC")` is `abc` in 3.3.9 and `aBC` here, and `(upperfirst: "aBC")` is `Abc` there and `ABC` here. `TODO.md` also lists this.
 
-### 58. Some calls 3.3.9 rejects work here (found in the 2026-12-08 review)
+### 58. Some calls 3.3.9 rejects work here (found in the 2026-12-08 and 2026-12-10 reviews)
 
 Each is an in-prose error in 3.3.9, so no working story depends on it, but a story written here can fail there:
 
 - `(str-nth: 1.5)` is `1st` here; 3.3.9 wants a whole number.
 - `pos` in a `(for:)` hook prints the loop position here; 3.3.9 allows `pos` only in a lambda.
 - `(folded:)` given a lambda without `making` and one value returns the value here. With two or more values it's an error here too, because `LambdaInvoker.EvalFold` is where the check runs.
+- `(put: 1 into $f into $g)` puts 1 into both variables here, because `ExpressionEvaluator` runs the inner `1 into $f` as an assignment that gives its value. 3.3.9 says a `to` or `into` expression can't be stored. A second `to` in `(set:)`, or `into` in `(move:)`, is an error in both.
 
 `(custom-command:)`, which only a save's restore can call, is an error in both, but given fewer than 3 values it says here that it needs 3 instead of that it doesn't exist, because `MacroRegistry.CheckCall` counts the values before the macro refuses.
+
+### 59. A position named by a string is an error (found in the 2026-12-10 review)
+
+An array or string takes a position here only as a literal name, like `$a's last`, or a number, like `$a's (3)`: `ExpressionEvaluator.ResolveValueAccessor` refuses a string, and so do `(set:)` and `(move:)`. Reference's `compilePropertyIndex` (`ts/internaltypes/varref.ts`) reads a computed string with the same patterns as a literal name, so in 3.3.9 `$a's ("last")`, `("1st") of $a`, `$a's ("length")`, `(set: $a's ("1st") to 9)` and `$a's $k` with `$k` set to `"2ndtolast"` all work. A string that names no position, such as `"first"`, is an error in both.
+
+### 60. `(unpack:)` refuses an untyped spread variable (found in the 2026-12-10 review)
+
+`(unpack: (a: 1, 2, 3) into (a: _a, ..._rest))` sets `_rest` to `(a: 2, 3)` in 3.3.9. Here `ExpressionEvaluator.Destructure` takes a spread only of a datatype or a typed variable, so it's an error. The typed form, `...num-type _rest`, works in both and is the one the `(unpack:)` article uses. `TODO.md` also lists this.
+
+### 61. Some lambdas 3.3.9 accepts are errors here (found in the 2026-12-10 review)
+
+- A bare `each _x` given to `(find:)`, `(all-pass:)`, `(some-pass:)`, `(none-pass:)` or `(rotated-to:)`, because `LambdaInvoker.EvalPredicate` needs a `where` clause. `(passages:)` checks for one first, so it takes `each _p`. The Lambda article says `each _item` is equivalent to `_item where true`, so in 3.3.9 `(find: each _x, 1, 2)` is `1,2` and `(all-pass: each _x, 1)` is `true`.
+- `making` without an item variable, as in `(folded: making _n via _n + 1, 0, "a", "b")`, which counts the values after the first in 3.3.9. `ParseLambdaTail` wants `_item making _acc via …`, but 3.3.9 accepts it as long as the `via` clause doesn't use `it`.
+- `each _x` followed by a clause, as in `(find: each _x where _x > 1, 1, 2, 3)`, because `ParseEachLambda` takes no clause. `TODO.md` also lists this.
 
 ---
 
