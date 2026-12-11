@@ -74,6 +74,24 @@ namespace Harlowe.Tests.Runtime
       Assert.Equal(expected, result.Text);
     }
 
+    // Elided comparisons plan and combine the chain in loops too. The last
+    // alternates `or` and `and` with a comparison on every right, so each
+    // node is elided from the right and none of them evaluates its left side
+    // whole.
+    [Theory]
+    [InlineData("3 is 4", "or", "5", " or 3", "true")]
+    [InlineData("1", "and", "1", " < 2", "true")]
+    [InlineData("1 < 2", "and", "3", "", "true")]
+    [InlineData("1", "or 2 < 3 and", "2 < 3", "", "true")]
+    public void ALongElidedChain_RendersOnASmallStack(string first, string op, string operand, string last, string expected)
+    {
+      string body = "(print: " + Chain(first, op, operand, 10000) + last + ")";
+      RenderResult result = null;
+      OnASmallStack(() => result = new StorySession(Story(("Start", body))).Render());
+      Assert.Equal("", Errors(result));
+      Assert.Equal(expected, result.Text);
+    }
+
     [Fact]
     public void ALongStringChain_RendersOnASmallStack()
     {
