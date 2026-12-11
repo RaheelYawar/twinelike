@@ -7,6 +7,12 @@ namespace Harlowe.Runtime.Macros
   /// <c>via</c> clause once per item and returns an array of transformed
   /// values. The lambda must carry a <c>via</c> clause; a <c>where</c>-only
   /// lambda errors out in-prose. Zero items give an empty array.
+  ///
+  /// <para>A <c>where</c> clause alongside the <c>via</c> leaves each item it
+  /// rejects unchanged, so <c>(altered: via it * -1 where it is an odd,
+  /// 1,2,3)</c> is <c>-1,2,-3</c>: reference's <c>lambda.apply</c> yields null
+  /// for that item and <c>(altered:)</c> pushes the item itself
+  /// (<c>ts/macrolib/datastructures.ts</c>).</para>
   /// </summary>
   public class AlteredMacro : IMacro
   {
@@ -27,6 +33,16 @@ namespace Harlowe.Runtime.Macros
       {
         var item = items[i];
         if (item.IsError) return item;
+        if (lambda.Node?.WhereClause != null && lambda.Node.ViaClause != null)
+        {
+          var keep = LambdaInvoker.EvalPredicate(lambda, item, i + 1, context);
+          if (keep.IsError) return keep;
+          if (!keep.AsBool)
+          {
+            transformed.Add(item);
+            continue;
+          }
+        }
         var mapped = LambdaInvoker.EvalTransform(lambda, item, i + 1, context);
         if (mapped.IsError) return mapped;
         transformed.Add(mapped);

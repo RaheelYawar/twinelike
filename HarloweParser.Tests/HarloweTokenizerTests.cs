@@ -1057,6 +1057,26 @@ namespace Harlowe.Tests
         (TokenType.EndOfFile, ""));
     }
 
+    [Theory]
+    [InlineData("1stto2nd")]
+    [InlineData("2ndlasttolast")]
+    [InlineData("4thlastto2ndlast")]
+    [InlineData("1stTo5th")]
+    [InlineData("1ST")]
+    [InlineData("2ndLast")]
+    public void Ordinal_RangeAndAnyCase_TokenizedAsSingleIdentifier(string name)
+    {
+      // Reference reads a whole property word and matches it against
+      // case-insensitive patterns, so a range must reach the evaluator whole.
+      AssertSequence(Tokenize("(print: $arr's " + name + ")"),
+        (TokenType.MacroOpen, "print"),
+        (TokenType.Variable, "arr"),
+        (TokenType.Operator, "'s"),
+        (TokenType.Identifier, name),
+        (TokenType.MacroClose, ")"),
+        (TokenType.EndOfFile, ""));
+    }
+
     [Fact]
     public void Ordinal_BareLast_TokenizedAsIdentifier()
     {

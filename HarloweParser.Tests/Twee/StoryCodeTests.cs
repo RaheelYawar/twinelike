@@ -301,6 +301,46 @@ namespace Harlowe.Tests.Twee
       Assert.NotNull(again.GetPassage("Story JavaScript"));
     }
 
+    // A host can't see the code passages' names, so it can add or rename a
+    // story passage onto one. The written Twee must still read back.
+    [Fact]
+    public void RoundTrip_APassageAddedUnderACodeBlocksName_RenamesTheCodeBlock()
+    {
+      var story = Twee(":: StoryData", Data, "", ":: Start", "x", "", ":: X [script] {\"position\":\"5,5\"}", "c();");
+      story.AddPassage(new HarlowePassage { Name = "X", Body = "A passage." });
+      string written = Write(story);
+      Assert.Contains(":: X 2 [script] {\"position\":\"5,5\"}\nc();", written);
+      var again = new TweeReader().Read(written);
+      Assert.Equal("c();", again.StoryJavaScript);
+      Assert.Equal("A passage.", again.GetPassage("X").RawBody);
+      Assert.Equal(written, Write(again));
+    }
+
+    [Fact]
+    public void RoundTrip_APassageRenamedToACodeBlocksName_RenamesTheCodeBlock()
+    {
+      var story = Twee(":: StoryData", Data, "", ":: Start", "x", "", ":: Other", "y", "", ":: Y [stylesheet]", "p {}");
+      Assert.True(story.RenamePassage("Other", "Y"));
+      string written = Write(story);
+      Assert.Contains(":: Y 2 [stylesheet]\np {}", written);
+      var again = new TweeReader().Read(written);
+      Assert.Equal("p {}", again.StoryStylesheet);
+      Assert.Equal("y", again.GetPassage("Y").RawBody);
+    }
+
+    [Fact]
+    public void RoundTrip_ACodeBlocksNameWinsOverAMadeUpOne()
+    {
+      var story = Twee(":: StoryData", Data, "", ":: Start", "x", "", ":: Story Stylesheet [script]", "a();");
+      story.StoryStylesheet = "p {}";
+      string written = Write(story);
+      Assert.Contains(":: Story Stylesheet [script]\na();", written);
+      Assert.Contains(":: Story Stylesheet 2 [stylesheet]\np {}", written);
+      var again = new TweeReader().Read(written);
+      Assert.Equal("a();", again.StoryJavaScript);
+      Assert.Equal("p {}", again.StoryStylesheet);
+    }
+
     // ----- CountStoriesInHtml -----
 
     [Fact]

@@ -52,7 +52,7 @@ namespace Harlowe.Runtime.Macros
     /// while still matching reference's <c>(upperfirst:"4ever")→"4ever"</c> (a
     /// leading digit can't change case). <c>char.IsLetterOrDigit</c> is
     /// full-Unicode where reference's <c>anyRealLetter</c> is ASCII-Latin-centric
-    /// — a documented divergence (cf. <c>(sorted:)</c> ordinal ordering).
+    /// — both recorded as a divergence in <c>MACRO-DIVERGENCES.md</c>.
     /// </summary>
     public static string CaseFirst(string s, bool toUpper)
     {

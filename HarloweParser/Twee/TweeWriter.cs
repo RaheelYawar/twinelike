@@ -95,9 +95,12 @@ namespace Harlowe.Twee
       return sb.ToString();
     }
 
-    // The story's code passages, after StoryData. A name the writer makes up
-    // skips any a passage or a preserved code block already has, so the output
-    // reads back without a duplicate name.
+    // The story's code passages, after StoryData. Each keeps its name unless a
+    // story passage or an earlier code block already has it, because the
+    // reader refuses a duplicate name: a host can add or rename a story
+    // passage to the name a script or stylesheet passage read from Twee holds,
+    // and can't see that passage to avoid it. Names read from Twee are claimed
+    // before any the writer makes up.
     private static void AddCodeBlocks(HarloweStory story, List<string> blocks)
     {
       var code = story.CodePassages;
@@ -105,25 +108,43 @@ namespace Harlowe.Twee
 
       var taken = new HashSet<string>(StringComparer.Ordinal);
       foreach (var passage in story.Passages) taken.Add(passage.Name);
+      var names = new string[code.Count];
       for (int i = 0; i < code.Count; i++)
       {
-        if (code[i].FromTwee) taken.Add(code[i].Passage.Name);
+        if (code[i].FromTwee) names[i] = FreeName(code[i].Passage.Name, taken);
+      }
+      for (int i = 0; i < code.Count; i++)
+      {
+        if (!code[i].FromTwee && !string.IsNullOrWhiteSpace(code[i].Passage.RawBody))
+          names[i] = FreeName(code[i].Passage.Name, taken);
       }
 
       for (int i = 0; i < code.Count; i++)
       {
+        if (names[i] == null) continue;
         HarlowePassage passage = code[i].Passage;
-        if (code[i].FromTwee)
+        if (code[i].FromTwee && names[i] == passage.Name)
         {
           blocks.Add(BuildPassageBlock(passage));
           continue;
         }
-        if (string.IsNullOrWhiteSpace(passage.RawBody)) continue;
-        string name = passage.Name;
-        for (int n = 2; taken.Contains(name); n++) name = passage.Name + " " + n.ToString(CultureInfo.InvariantCulture);
-        taken.Add(name);
-        blocks.Add(BuildPassageBlock(new HarlowePassage { Name = name, Tags = passage.Tags, RawBody = passage.RawBody }));
+        blocks.Add(BuildPassageBlock(new HarlowePassage
+        {
+          Name = names[i],
+          Tags = passage.Tags,
+          Position = passage.Position,
+          RawBody = passage.RawBody
+        }));
       }
+    }
+
+    // The first of name, "name 2", "name 3", … that nothing has yet, claimed.
+    private static string FreeName(string name, HashSet<string> taken)
+    {
+      string free = name;
+      for (int n = 2; taken.Contains(free); n++) free = name + " " + n.ToString(CultureInfo.InvariantCulture);
+      taken.Add(free);
+      return free;
     }
 
     private static string BuildStoryTitleBlock(string title)

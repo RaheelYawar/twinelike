@@ -22,11 +22,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **`RenderResult.InPlace`**, true when a result is the page already shown, changed or not, and false when it renders a passage from its start. **For hosts:** use it after `DispatchEvent` and `Tick` to tell a reveal from a navigation, which can land on the passage already shown.
 - **`InteractiveRegion.WholePage` and `IsLink`.** `WholePage` marks a region whose target is `?page` or `?passage`, and `IsLink` a `(link:)`-family label. **For hosts:** Harlowe fires the outermost region of a kind around the point of an event, page-wide ones included, so a `(click: ?page)` takes clicks anywhere on the page, but a passage link or a `(link:)` label acts alone.
 - **`IReportingSaveStorage`**, an optional addition to `ISaveStorage` whose `LastError` says why a read, write or delete failed. A slot it can't read is reported as "the save in slot '…' can't be read: …", in `LastLoadError` and in `(load-game:)`'s error, rather than as an empty slot, and a failed write's reason is added to `LastSaveError`. `ISaveStorage` itself is unchanged. **For hosts:** implement it in a backend that can tell a damaged save from a missing one.
+- **Ranges of positions**, such as `$a's 2ndto4th`, `"Rags"'s 2ndlasttolast` and `$a's 1sttolast`, giving the items or characters between the two positions, as in 3.3.9. A range can be read and moved from, not set: `(move: $a's 1stto2nd into $b)` copies the items and leaves `$a` as it was, as real 3.3.9 does.
 
 ### Changed
 
 - **`(substring:)` takes whole-number positions, as Harlowe's do.** A fractional position is an error rather than being truncated, Infinity reaches the end, and a negative end that falls before a later start errors as 0, as in real 3.3.9.
 - **A dataset drops an array or datamap holding NaN**, as it drops NaN itself, since neither is equal to itself, as in real 3.3.9.
+- **`(sorted:)` sorts in natural order, as Harlowe's does.** Letters compare without regard to case, runs of digits compare as numbers and numbers sort among strings by their text, so `(sorted: "a10", "B", "a9", "a")` gives `a, a9, a10, B`, where it was `B, a, a10, a9`. A story that relied on the old order sorts differently.
+- **A printed lambda shows `[A lambda]`**, as in 3.3.9, where it showed nothing.
 
 ### Fixed
 
@@ -38,6 +41,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **A lambda that runs itself through a macro stops with an in-prose error**, as a recursive custom macro does, instead of overflowing the stack and crashing the host: `(set: $f to _x via (altered: $f, _x))(altered: $f, 1)`.
 - **Several interactions on one hook nest the first outermost**, as Harlowe's do, so a host that fires the outermost region fires them in passage order: `|a>[x](click: ?a)[ A](click: ?a)[ B]` shows `x A` on the first click.
 - **An infinite time passed to `Tick` counts as 0**, as NaN and a negative time do. It broke the clock for the session: `time` never read a finite number again, and from the next passage on, `(after:)` hooks never came due.
+- **A lambda can be stored with `(set:)` or `(put:)` when it starts with its keyword**, as in 3.3.9: `(set: $f to via it + 1)` and `(put: each _x into $f)` were errors, and `(put:)` failed on every lambda, so only the parenthesised form `(set: $f to (via it + 1))` worked.
+- **`(altered:)` with a lambda that has both `where` and `via` leaves the items `where` rejects unchanged**, as in 3.3.9: `(altered: where it > 1 via it * 2, 1, 2, 3)` gives `1, 4, 6`, not `2, 4, 6`.
+- **Positions ignore case**, as in 3.3.9: `$a's 1ST` and `$a's 2ndLAST` read the first and second-last items, where they were errors.
+- **Writing Twee renames a story code block whose name a passage took**, to `Story JavaScript 2` and so on: a passage added or renamed to `Story JavaScript`, or a code block from Twee and a generated one with the same name, made two passages with one name, so the file wouldn't load again: `TweeReader.Read` refuses a duplicate name.
 - **HtmlAgilityPack 1.13.1**, merged into `twinelike.dll`, no longer doubles the `#` when it decodes an invalid numeric entity in Twine HTML.
 
 ## [0.3.0] — 2026-11-26

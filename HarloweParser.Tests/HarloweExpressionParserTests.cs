@@ -669,8 +669,8 @@ namespace Harlowe.Tests
     [Fact]
     public void Lambda_UnsupportedClauseKeyword_GivesForwardCompatibleError()
     {
-      // v2.3 ships `where`, `via`, `making`; `when` is still deferred and
-      // should produce a clear error so the cursor doesn't run away.
+      // `where`, `via` and `making` are supported; `when` is still deferred
+      // and should produce a clear error so the cursor doesn't run away.
       var ex = Assert.Throws<HarloweParseException>(() => ParseExpr("_x when _x > 5"));
       Assert.Contains("when", ex.Message);
     }

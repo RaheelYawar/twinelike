@@ -1131,10 +1131,11 @@ namespace Harlowe.Tests.Runtime
     }
 
     [Fact]
-    public void Lambda_HasNoVisibleText_AndStableHash()
+    public void Lambda_PrintsAsALambda_AndStableHash()
     {
+      // Reference's print() in ts/datatypes/lambda.ts.
       var lambda = Eval("where it > 1");
-      Assert.Equal(string.Empty, lambda.ToHarloweString());
+      Assert.Equal("[A lambda]", lambda.ToHarloweString());
       Assert.Equal(lambda.GetHashCode(), lambda.GetHashCode());
     }
 
