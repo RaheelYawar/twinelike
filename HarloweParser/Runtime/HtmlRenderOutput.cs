@@ -48,6 +48,10 @@ namespace Harlowe.Runtime
   /// the time a value reaches this adapter the only escaping concern is HTML
   /// attribute context.</para>
   ///
+  /// <para>A <c>(text-size:)</c> arrives as a <c>font-size</c> in <c>rem</c>,
+  /// which the browser reads as a multiple of the root element's size, so a
+  /// page gives its root the story's base text size.</para>
+  ///
   /// <para><see cref="Error"/> messages may embed user-controlled strings
   /// (variable names, datamap keys, validator-rejected characters). They are
   /// HTML-escaped before being forwarded so a consumer that mirrors the

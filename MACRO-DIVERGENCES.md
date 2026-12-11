@@ -306,7 +306,7 @@ Original finding below.
 - **User-visible**: Reference flags the structural mistake. Ours hides the
   hook with no error, harder for the author to spot.
 
-### 7. `(text-size:) / (size:)` requires Number-then-em — ✅ NOT A DIVERGENCE (reclassified 2026-07-19)
+### 7. `(text-size:) / (size:)` requires Number-then-em — ✅ NOT A DIVERGENCE (reclassified 2026-07-19); sizes compounded — ✅ FIXED (2026-12-10)
 
 **Misfiled: this is a 3→4 language change, not a gap.** The original entry read
 its "Reference" behaviour off `ts/macrolib/stylechangers.ts` in the pinned
@@ -316,10 +316,8 @@ Additions → Coding and says the listed changers now accept it "in place of the
 former number-based values". In Harlowe 3, which is the version this library
 targets, `(text-size:)` takes a plain Number scale multiplier: the bundled
 `harlowe3Docs.html` gives the signature as `(text-size: Number)` and its own
-examples are `(change: ?passage, (text-size: 0.6))`. Ours takes a single Number
-and renders it as an `em` scale — which is that behaviour. So we match 3.3.9 on
-all three points the entry called out (Number-only, `em` scaling, no second
-argument).
+examples are `(change: ?passage, (text-size: 0.6))`. Ours takes a single Number,
+which is that behaviour.
 
 It is therefore a **compatibility switch, not work**: row 10 of
 `COMPATIBILITY.md`, to be implemented if and when V4 stories are supported —
@@ -330,10 +328,13 @@ dimension-declaring `w`/`h`, and measurements do arithmetic (`2em - 10px`,
 `50px * 2`), so it wants a real value type with operator support rather than
 string parsing.
 
-*Confidence caveat:* verified against the Harlowe 3 documentation (signature
-index + worked examples), not 3.x macro source — the pinned snapshot only
-carries 4.0 source. Confirm against a v3.3.9 snapshot when one is pinned (see
-`TODO.md`'s compatibility-profiles entry).
+**Sizes compounded, fixed 2026-12-10.** The 3.3.9 build, which the bench pins,
+doesn't scale by `em`: it types the number `nonNegativeNumber` and sets
+`font-size` to 24 × n px and `line-height` to 36 × n px, so a size inside
+another, a heading or a superscript doesn't compound (measured:
+`(text-size: 0.5)` inside `(text-size: 2)` is 12px). Ours sent `n em`, which
+compounded, and took a negative number. It now sends `n rem`, a multiple of the
+base size, and a negative number is 3.3.9's error.
 
 ### 8. `(dm:)` silently overwrites duplicate keys — ✅ FIXED (2026-06-01)
 

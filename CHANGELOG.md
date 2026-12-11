@@ -30,9 +30,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **`Changer.ApplyTo`, `ApplyToTarget` and `ApplyToNode` are gone.** They wrapped a target's children, where the enchantment pass now places each wrap around its target, among the target's other wraps.
 - **`(substring:)` takes whole-number positions, as Harlowe's do.** A fractional position is an error rather than being truncated, Infinity reaches the end, and a negative end that falls before a later start errors as 0, as in real 3.3.9.
 - **A dataset drops an array or datamap holding NaN**, as it drops NaN itself, since neither is equal to itself, as in real 3.3.9.
+- **`(text-size: n)` sends `n rem`, not `n em`**: n times the story's base text size, as 3.3.9 sets 24 × n pixels. In `em`, a size inside another, a heading or a superscript compounded, so `(text-size: 0.5)` inside `(text-size: 2)` came out at the base size, where 3.3.9 halves it. **For hosts:** read `rem` in `StyleSpec.FontSize` as a multiple of your base text size.
 
 ### Fixed
 
+- **`(text-size:)` with a negative number is an error**, as in 3.3.9.
 - **A save made without a name has an empty name**, as in Harlowe: after `(save-game: "A")`, `(saved-games:)'s "A"` is empty, as in real 3.3.9, not `A`. `StorySession.SaveGame(slot)` saves an empty name too. **For hosts:** a save menu that showed the name should show something else, such as the slot, when it's empty.
 - **A Twee passage tagged `script` or `stylesheet` is the story's code, not a passage**, as the Twee 3 spec, Tweego and Extwee have it. It was playable, counted by `(passages:)`, and checked for broken links and markup errors.
 - **Writing a story loaded from Twine HTML to Twee keeps its JavaScript and stylesheet**, as `Story JavaScript` and `Story Stylesheet` passages. They were lost.

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Globalization;
 using System.Threading;
 using Harlowe.Parsing;
@@ -205,24 +206,52 @@ namespace Harlowe.Tests.Runtime.Macros
     // --- (text-size:) ---
 
     [Fact]
-    public void TextSize_NumberMultiplier_StoredAsEm()
+    public void TextSize_IsAMultipleOfTheBaseSize_InRem()
     {
       var buf = RenderRaw("(text-size: 1.5)[hi]");
-      Assert.Equal("1.5em", FirstPushedStyle(buf).FontSize);
+      Assert.Equal("1.5rem", FirstPushedStyle(buf).FontSize);
     }
 
     [Fact]
     public void TextSize_SizeAlias_Works()
     {
       var buf = RenderRaw("(size: 2)[hi]");
-      Assert.Equal("2em", FirstPushedStyle(buf).FontSize);
+      Assert.Equal("2rem", FirstPushedStyle(buf).FontSize);
     }
 
-    [Fact]
-    public void TextSize_NonNumber_EmitsError()
+    // 3.3.9 sets 24 × n pixels, so (text-size: 0.5) inside (text-size: 2) is
+    // 12px, and of two added together the second wins (measured). Each layer
+    // keeps its own multiple of the base size.
+    [Theory]
+    [InlineData("(text-size: 2)[a(text-size: 0.5)[b]]", "2rem", "0.5rem")]
+    [InlineData("(text-size: 2)+(text-size: 3)[x]", "2rem", "3rem")]
+    public void TextSize_InsideAnother_KeepsItsOwnSize(string source, string outer, string inner)
     {
-      var buf = RenderRaw("(text-size: \"big\")[hi]");
-      AssertError(buf, "Number");
+      var sizes = new List<string>();
+      foreach (var e in RenderRaw(source).Entries)
+        if (e.Kind == BufferedRenderOutput.Kind.PushStyle) sizes.Add(e.Style.FontSize);
+      Assert.Equal(new[] { outer, inner }, sizes);
+    }
+
+    // As 3.3.9 writes it, -0 is 0, and isn't an error.
+    [Fact]
+    public void TextSize_NegativeZero_IsZero()
+    {
+      Assert.Equal("0rem", FirstPushedStyle(RenderRaw("(text-size: -0)[hi]")).FontSize);
+    }
+
+    // 3.3.9's messages, and it still shows the hook.
+    [Theory]
+    [InlineData("(text-size: \"big\")[hi]", "The (text-size:) macro's 1st value is the string \"big\", but should be a number between 0 and Infinity.")]
+    [InlineData("(size: -1)[hi]", "The (size:) macro's 1st value is the number -1, but should be a number between 0 and Infinity.")]
+    [InlineData("(text-size: -0.0001)[hi]", "The (text-size:) macro's 1st value is the number -0.0001, but should be a number between 0 and Infinity.")]
+    public void TextSize_ANegativeNumberOrNonNumber_IsAnError(string source, string message)
+    {
+      var buf = RenderRaw(source);
+      var err = buf.Entries.Find(e => e.Kind == BufferedRenderOutput.Kind.Error);
+      Assert.NotNull(err);
+      Assert.Equal(message, err.Content);
+      Assert.Contains(buf.Entries, e => e.Kind == BufferedRenderOutput.Kind.Text && e.Content == "hi");
     }
 
     // --- (opacity:) ---

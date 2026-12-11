@@ -56,7 +56,13 @@ namespace Harlowe.Runtime
     /// <summary>Font family name, e.g. <c>"Times New Roman"</c>.</summary>
     public string FontFamily;
 
-    /// <summary>Font size, typically a percentage (<c>"120%"</c>) or unit-bearing length (<c>"1.5em"</c>); kept as a string so unit choice is the macro's call, not the spec's.</summary>
+    /// <summary>
+    /// Font size as a CSS length, kept as a string so unit choice is the
+    /// macro's call, not the spec's. <c>(text-size: n)</c> gives <c>"n rem"</c>
+    /// (<c>"1.5rem"</c>): n times the story's base text size, whatever the size
+    /// around it, as Harlowe sets 24 × n pixels, 24 being its base. Read
+    /// <c>rem</c> as a multiple of your own base size.
+    /// </summary>
     public string FontSize;
 
     /// <summary>Opacity in the range 0..1, or <c>null</c> if unset. Set by <c>(opacity:)</c>.</summary>
