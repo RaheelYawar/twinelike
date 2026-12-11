@@ -95,7 +95,7 @@ namespace Harlowe.Tests.Runtime.Macros
       var lambda = ParseLambda("_x where _x + 1");
       var v = LambdaInvoker.EvalPredicate(lambda, HarloweValue.OfNumber(5), 1, ctx);
       Assert.True(v.IsError);
-      Assert.Contains("Bool", v.ErrorMessage);
+      Assert.Contains("must evaluate to true or false, not the number", v.ErrorMessage);
     }
 
     [Fact]
@@ -600,7 +600,7 @@ namespace Harlowe.Tests.Runtime.Macros
       var (reg, ctx) = Setup();
       var v = Eval(reg, ctx, "(folded: _item making _total via _total + _item where _item + 1, 0, 1)");
       Assert.True(v.IsError);
-      Assert.Contains("Bool", v.ErrorMessage);
+      Assert.Contains("must evaluate to true or false, not the number", v.ErrorMessage);
     }
 
     [Fact]

@@ -91,11 +91,11 @@ namespace Harlowe.Tests.Runtime.Macros
     [Fact]
     public void For_EachLambdaWithoutName_Errors()
     {
-      // The parser always names `each` parameters, but the AST is public — a
+      // The parser always names `each` variables, but the AST is public: a
       // hand-built each-lambda with no name must error, not bind nothing.
       var eachWithoutName = HarloweValue.OfLambda(
         new LambdaValue { Node = new Ast.Expression.LambdaNode { IsEach = true } });
-      Assert.Contains("iteration variable", ErrorOf("for", eachWithoutName, Five));
+      Assert.Contains("must refer to a temp variable", ErrorOf("for", eachWithoutName, Five));
     }
   }
 }

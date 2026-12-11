@@ -388,11 +388,33 @@ namespace Harlowe.Runtime
     {
       var iter = d.Iteration;
       if (iter.Items == null) return;
+      var items = iter.Items;
+      var node = iter.Lambda?.Node;
+      if (node != null && (node.WhereClause != null || node.ParameterDatatype != null))
+      {
+        // A `where` clause, or a typed variable, picks the items each time the
+        // changer is applied, as reference's (for:) filters with
+        // `lambda.filter`. An error there shows, and the hook renders once
+        // without the loop, as in 3.3.9.
+        items = new List<HarloweValue>(iter.Items.Count);
+        for (int i = 0; i < iter.Items.Count; i++)
+        {
+          var verdict = LambdaInvoker.EvalPredicate(iter.Lambda, iter.Items[i], i + 1, ctx);
+          if (verdict.IsError)
+          {
+            output.Error(verdict.ErrorMessage);
+            if (d.Revisions.Count > 0) RunRevision(d, output, renderHook, ctx);
+            else RunStyles(d.Styles, output, renderHook);
+            return;
+          }
+          if (verdict.AsBool) items.Add(iter.Items[i]);
+        }
+      }
       // Reference runs the loop's lambda over every item before the hook
       // renders, and each run sets `it` to its item, so the hook sees the
       // last one throughout: `(for: each _x, 4, 5)[(print: it)]` shows 55.
       if (iter.Items.Count > 0) ctx.Store.SetIt(iter.Items[iter.Items.Count - 1]);
-      for (int i = 0; i < iter.Items.Count; i++)
+      for (int i = 0; i < items.Count; i++)
       {
         // A custom macro's (output-data:) or a (goto:) in the loop ends it.
         if (ctx.RenderBlocked) return;
@@ -402,7 +424,7 @@ namespace Harlowe.Runtime
           output.Error(MacroContext.OverBudgetMessage);
           return;
         }
-        var item = iter.Items[i];
+        var item = items[i];
         if (item != null && item.IsError) { output.Error(item.ErrorMessage); continue; }
         // The iteration's own scope holds the loop variable, so a click armed
         // inside the loop still finds this iteration's value when it fires.

@@ -10,11 +10,17 @@ namespace Harlowe.Runtime.Macros
   /// the <c>it</c> slot) bound to that item.
   ///
   /// <para>
-  /// Requires an <c>each</c>-form lambda — <c>where</c>/<c>via</c>/<c>making</c>
-  /// lambdas error in-prose. Accepts zero or more items; with no items the hook
-  /// is simply not printed (matching reference: "if no extra values are given …
-  /// nothing will happen and the attached hook will not be printed at all"),
-  /// which lets authors loop over a possibly-empty array without guarding.
+  /// Takes a <c>where</c> lambda, of which <c>each _x</c> is the short form
+  /// (reference's <c>Lambda.TypeSignature('where')</c> in
+  /// <c>ts/macrolib/stylechangers.ts</c>), with a named variable:
+  /// <c>(for: _x where _x &gt; 1, 1, 2, 3)</c> repeats the hook for 2 and 3.
+  /// The <c>where</c> clause runs each time the changer is applied, as
+  /// reference's second function filters with <c>lambda.filter</c>, so it
+  /// reads variables as they are then. Accepts zero or more items; with none
+  /// the hook is simply not printed (matching reference: "if no extra values
+  /// are given … nothing will happen and the attached hook will not be
+  /// printed at all"), which lets authors loop over a possibly-empty array
+  /// without guarding.
   /// </para>
   ///
   /// <para>Registered under both <c>for</c> and <c>loop</c>.</para>
@@ -34,11 +40,11 @@ namespace Harlowe.Runtime.Macros
       if (args[0].Kind != HarloweValueKind.Lambda)
         return HarloweValue.OfError($"({_name}:) first argument must be a lambda");
 
+      var clauseError = LambdaArgs.CheckClauses(_name, args, 0, "where");
+      if (clauseError != null) return clauseError;
       var lambda = args[0].AsLambda;
-      if (lambda.Node == null || !lambda.Node.IsEach)
-        return HarloweValue.OfError($"({_name}:) requires an 'each _x' lambda");
-      if (string.IsNullOrEmpty(lambda.Node.ParameterName))
-        return HarloweValue.OfError($"({_name}:) lambda must name its iteration variable");
+      if (lambda.Node == null || string.IsNullOrEmpty(lambda.Node.ParameterName))
+        return HarloweValue.OfError($"The lambda provided to ({_name}:) must refer to a temp variable, not just 'it'.");
 
       var items = LambdaArgs.Items(args, startIndex: 1);
 
