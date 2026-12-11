@@ -28,7 +28,15 @@ namespace Harlowe.Runtime.Saving
     /// <summary>Adds type restrictions on story variables (<see cref="Moment.TypeDelta"/>). Written only when at least one saved turn defined one.</summary>
     public const int TypeRestrictions = 4;
 
+    /// <summary>
+    /// Adds seeds set by <c>(seed:)</c>: a turn's <c>seed</c> is the one in effect
+    /// at its end, and the root's <c>seed</c> the one the first turn started from,
+    /// when that turn changed it. Written only when a saved turn reseeded, because
+    /// an older build reads a turn's seed as the one it started from.
+    /// </summary>
+    public const int Seeds = 5;
+
     /// <summary>The newest blob format this build can read.</summary>
-    public const int Current = TypeRestrictions;
+    public const int Current = Seeds;
   }
 }

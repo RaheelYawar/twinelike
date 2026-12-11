@@ -72,8 +72,15 @@ namespace Harlowe.Runtime
     private readonly IRng _rng;
 
     // RNG position at the start of the live turn — lets FinalizePresent tell
-    // whether the present turn drew (and so whether to record its SeedIter).
+    // whether the present turn drew or reseeded (and so whether to record its
+    // SeedIter and Seed).
     private int _turnStartIter;
+    private string _turnStartSeed;
+
+    // The seed the first turn starts from, which RestoreRng falls back to when
+    // no earlier turn records one. The first Moment's Seed is the seed at the
+    // end of that turn, which a (seed:) in it replaces.
+    private string _initialSeed;
 
     // True when the live store/RNG sit at the present turn's START (set by undo/redo
     // restore, cleared once a render rebuilds the turn's end-state). Lets Goto tell
@@ -216,8 +223,10 @@ namespace Harlowe.Runtime
       var startName = startPassage != null ? startPassage.Name : string.Empty;
       // The first Moment carries the session's initial seed — the baseline the
       // save model and undo/redo reconstruct the RNG from.
+      _initialSeed = _rng.Seed;
       _present = new Moment { PassageName = startName, Seed = _rng.Seed };
       _turnStartIter = _rng.SeedIter;
+      _turnStartSeed = _rng.Seed;
       EnterPassage(startName);
     }
 
@@ -357,6 +366,7 @@ namespace Harlowe.Runtime
           _present.StoreDelta = null;
           _present.TypeDelta = null;
           _present.SeedIter = null;
+          _present.Seed = null;
         }
         FinalizePresent();
         _past.Add(_present);
@@ -383,6 +393,7 @@ namespace Harlowe.Runtime
       else
       {
         _turnStartIter = _rng.SeedIter;
+        _turnStartSeed = _rng.Seed;
       }
       EnterPassage(passageName);
       return RenderInternal(0);
@@ -620,7 +631,7 @@ namespace Harlowe.Runtime
       if (missing != null)
       { LastSaveError = $"this game visited the passage '{missing}', which no longer exists in the story"; return null; }
 
-      string blob = Saving.SaveSerializer.SerialiseTimeline(_past, _present);
+      string blob = Saving.SaveSerializer.SerialiseTimeline(_past, _present, _initialSeed);
       if (blob == null) LastSaveError = "the story state holds a value that can't be saved";
       return blob;
     }
@@ -648,7 +659,7 @@ namespace Harlowe.Runtime
     {
       var result = PrepareLoad(slot);
       if (!result.Ok) return false;
-      InstallTimeline(result.Past, result.Present);
+      InstallTimeline(result.Past, result.Present, result.InitialSeed);
       return true;
     }
 
@@ -667,7 +678,7 @@ namespace Harlowe.Runtime
       LastLoadError = null;
       var result = Saving.SaveSerializer.DeserialiseTimeline(save, _story, _registry, NewSaveContext());
       if (!result.Ok) { LastLoadError = result.Error; return false; }
-      InstallTimeline(result.Past, result.Present);
+      InstallTimeline(result.Past, result.Present, result.InitialSeed);
       return true;
     }
 
@@ -724,12 +735,18 @@ namespace Harlowe.Runtime
     /// the store, RNG, and passage from the loaded moments. Shared by
     /// <see cref="LoadGame"/> and (later) the <c>(load-game:)</c> macro.
     /// </summary>
-    private void InstallTimeline(List<Moment> past, Moment present)
+    private void InstallTimeline(List<Moment> past, Moment present, string initialSeed)
     {
       _past.Clear();
       if (past != null) _past.AddRange(past);
       _future.Clear();
       _present = present;
+      // Each turn's seed is the one at its end, so the seed the first turn
+      // started from is the first turn's own unless a (seed:) there changed it,
+      // when the save records it apart.
+      var first = _past.Count > 0 ? _past[0] : _present;
+      if (initialSeed != null) _initialSeed = initialSeed;
+      else if (first.Seed != null) _initialSeed = first.Seed;
       // A loaded game's past already holds what its startup passages did.
       _startupHasRun = true;
       RestoreToPresent();
@@ -806,11 +823,18 @@ namespace Harlowe.Runtime
       _present.PassageName = _currentPassage;
       _present.StoreDelta = _store.TakeStoryDelta();
       _present.TypeDelta = _store.TakeTypeDelta();
-      // Sparse RNG recording: stamp SeedIter only if the turn actually drew, so a
-      // no-draw turn stays compressible (SeedIter null). The shared stream's live
-      // position is this turn's end, since its draws are the most recent.
-      if (_rng.SeedIter != _turnStartIter)
+      // Sparse RNG recording: stamp SeedIter only if the turn drew or reseeded,
+      // so a turn that did neither stays compressible (SeedIter null). The
+      // shared stream's live position is this turn's end, since its draws are
+      // the most recent. Seed is the seed at the turn's end, reference's
+      // present.seed when the turn ends: set when a (seed:) changed it, and
+      // otherwise only on the first Moment, which holds the initial seed.
+      bool reseeded = _rng.Seed != _turnStartSeed;
+      if (reseeded || _rng.SeedIter != _turnStartIter)
         _present.SeedIter = _rng.SeedIter;
+      if (reseeded) _present.Seed = _rng.Seed;
+      else if (_past.Count == 0) _present.Seed = _turnStartSeed;
+      else _present.Seed = null;
     }
 
     /// <summary>
@@ -851,14 +875,14 @@ namespace Harlowe.Runtime
     /// Positions the RNG at the <em>start</em> of the turn now in the present slot
     /// — whether freshly entered (a <see cref="Goto"/>, whose new turn starts where
     /// the previous one ended) or restored by undo/redo (so a re-render reproduces
-    /// that turn's draws instead of advancing past them). <see cref="Moment.SeedIter"/>
-    /// is taken from the most recent turn recorded <em>strictly before</em> the
-    /// present (scanning <c>_past</c>; <c>0</c> when none drew) — i.e. the end of the
-    /// previous drawing turn. <see cref="Moment.Seed"/> is the most recent recorded
-    /// <em>at or before</em> the present (inclusive), which for this slice is always
-    /// the session-initial seed the first Moment holds. (Using the present's own
-    /// SeedIter — its end — would re-roll differently; the seed boundary is inclusive
-    /// so restoring to the first turn still finds the baseline seed.) Multi-passage
+    /// that turn's draws instead of advancing past them). <see cref="Moment.Seed"/>
+    /// and <see cref="Moment.SeedIter"/> are each taken from the most recent turn
+    /// recording one <em>strictly before</em> the present, the end of the previous
+    /// turn that reseeded or drew, as reference's <c>reconstruct()</c> flattens the
+    /// timeline before the present. With none, the stream starts at
+    /// <see cref="_initialSeed"/>, position 0. (The present's own values describe
+    /// its end, so using them would re-roll differently, and a <c>(seed:)</c>
+    /// during the turn would take effect before the draws ahead of it.) Multi-passage
     /// redirect turns reproduce too: <see cref="RestoreToPresent"/> restores to the
     /// entry passage, so the whole chain replays from this start position.
     /// </summary>
@@ -868,15 +892,14 @@ namespace Harlowe.Runtime
       for (int i = _past.Count - 1; i >= 0; i--)
         if (_past[i].SeedIter.HasValue) { seedIter = _past[i].SeedIter.Value; break; }
 
-      // The first Moment always carries the session-initial seed and is always in
-      // scope, so this resolves; SetSeed tolerates a null seed defensively anyway.
-      string seed = _present.Seed;
-      if (seed == null)
-        for (int i = _past.Count - 1; i >= 0; i--)
-          if (_past[i].Seed != null) { seed = _past[i].Seed; break; }
+      string seed = null;
+      for (int i = _past.Count - 1; i >= 0; i--)
+        if (_past[i].Seed != null) { seed = _past[i].Seed; break; }
+      if (seed == null) seed = _initialSeed;
 
       _rng.SetSeed(seed, seedIter);
       _turnStartIter = _rng.SeedIter;
+      _turnStartSeed = _rng.Seed;
     }
 
     /// <summary>
@@ -1022,7 +1045,7 @@ namespace Harlowe.Runtime
       {
         var loaded = ctx.PendingLoad;
         ctx.PendingLoad = null;
-        InstallTimeline(loaded.Past, loaded.Present);
+        InstallTimeline(loaded.Past, loaded.Present, loaded.InitialSeed);
         return RenderInternal(0);
       }
 
@@ -1252,7 +1275,7 @@ namespace Harlowe.Runtime
       {
         var loaded = _liveContext.PendingLoad;
         _liveContext.PendingLoad = null;
-        InstallTimeline(loaded.Past, loaded.Present);
+        InstallTimeline(loaded.Past, loaded.Present, loaded.InitialSeed);
         return RenderInternal(0);
       }
 
@@ -1366,7 +1389,7 @@ namespace Harlowe.Runtime
       {
         var loaded = _liveContext.PendingLoad;
         _liveContext.PendingLoad = null;
-        InstallTimeline(loaded.Past, loaded.Present);
+        InstallTimeline(loaded.Past, loaded.Present, loaded.InitialSeed);
         return RenderInternal(0);
       }
       if (_liveContext.PendingGoto != null)

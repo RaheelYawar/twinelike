@@ -33,6 +33,7 @@ namespace Harlowe.Runtime.Macros
       registry.Register(new DisplayMacro());
       registry.Register(new RandomMacro());
       registry.Register(new EitherMacro());
+      registry.Register(new SeedMacro());
       registry.Register(new AMacro());
       registry.Register(new AMacro("array"));
       registry.Register(new RangeMacro());

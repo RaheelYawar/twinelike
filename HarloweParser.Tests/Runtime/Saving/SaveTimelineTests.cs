@@ -32,6 +32,45 @@ namespace Harlowe.Tests.Runtime.Saving
     }
 
     [Fact]
+    public void InitialSeed_IsWrittenOnlyWhenTheFirstTurnReseeded()
+    {
+      var (reg, ctx) = Env();
+      var reseeded = new List<Moment> { new Moment { PassageName = "P1", Seed = "q", SeedIter = 0 } };
+      string blob = SaveSerializer.SerialiseTimeline(reseeded, new Moment { PassageName = "P2" }, "start");
+      Assert.Contains("\"version\":5", blob.Replace(" ", ""));
+      var r = SaveSerializer.DeserialiseTimeline(blob, Story("P1", "P2"), reg, ctx);
+      Assert.True(r.Ok, r.Error);
+      Assert.Equal("start", r.InitialSeed);
+      Assert.Equal("q", r.Past[0].Seed);
+
+      var plain = new List<Moment> { new Moment { PassageName = "P1", Seed = "start", SeedIter = 2 } };
+      string plainBlob = SaveSerializer.SerialiseTimeline(plain, new Moment { PassageName = "P2" }, "start");
+      Assert.Contains("\"version\":1", plainBlob.Replace(" ", ""));
+      Assert.Null(SaveSerializer.DeserialiseTimeline(plainBlob, Story("P1", "P2"), reg, ctx).InitialSeed);
+    }
+
+    [Fact]
+    public void ALaterTurnsSeed_StampsTheSeedsVersion()
+    {
+      var past = new List<Moment>
+      {
+        new Moment { PassageName = "P1", Seed = "start" },
+        new Moment { PassageName = "P2", Seed = "q", SeedIter = 0 },
+      };
+      string blob = SaveSerializer.SerialiseTimeline(past, new Moment { PassageName = "P1" });
+      Assert.Contains("\"version\":5", blob.Replace(" ", ""));
+    }
+
+    [Fact]
+    public void ANonStringInitialSeed_FailsTheLoad()
+    {
+      var (reg, ctx) = Env();
+      var r = SaveSerializer.DeserialiseTimeline("{\"version\":5,\"seed\":3,\"moments\":[\"P1\"]}", Story("P1"), reg, ctx);
+      Assert.False(r.Ok);
+      Assert.Contains("seed", r.Error);
+    }
+
+    [Fact]
     public void Timeline_RoundTrips_AllMomentFields()
     {
       var past = new List<Moment>
