@@ -203,7 +203,7 @@ A story keeps the semantics of the Harlowe major it declares. `format-version` s
 | `(if:)`, `(unless:)`, `(else-if:)`, `(else:)` | ✓ |
 | `(random:)`, `(either:)`, `(history:)` | ✓ |
 | `(save-game:)`, `(load-game:)`, `(saved-games:)` | ✓ |
-| `(undo:)`, `(forget-undos:)`, `(forget-visits:)`, `(seed:)`, `(mock-visits:)`, `(mock-turns:)`, `(icon-undo:)`, `(icon-redo:)` | ✗ |
+| `(undo:)`, `(forget-undos:)`, `(forget-visits:)`, `(mock-visits:)`, `(mock-turns:)`, `(icon-undo:)`, `(icon-redo:)` | ✗ |
 | `(a:)` / `(array:)`, `(dm:)` / `(datamap:)`, `(ds:)`, `(range:)`, `(text:)`, `(num:)`, `(cond:)` | ✓ |
 | `(modulo:)` — an extra of this library, in no Harlowe (use `%`; `MACRO-DIVERGENCES.md` #56) | ✓ |
 | `(dm-names:)`, `(dm-values:)`, `(dm-entries:)`, `(passage:)`, `(passages:)` | ✓ |
@@ -250,7 +250,7 @@ A story keeps the semantics of the Harlowe major it declares. `format-version` s
 | Parse-error report (`GetParseErrors()` — every passage that didn't parse, with line + column) | ✓ |
 | Lazy reserialization — clean passages round-trip byte-for-byte | ✓ |
 | Save / load via pluggable `ISaveStorage` backend (IFID-namespaced slots), or to a string the host keeps | ✓ |
-| Reproducible `(random:)`/`(either:)`/`(shuffled:)` across undo, redo, and save/load (seedable RNG) | ✓ |
+| Reproducible `(random:)`/`(either:)`/`(shuffled:)` across undo, redo, and save/load (seedable RNG), and `(seed:)` | ✓ |
 | Host per-turn data (`TurnData`) carried through undo, redo, and save/load; host variable reads (`TryGetVariable`) | ✓ |
 
 Story writers: a story that uses only ✓ features will play unchanged. ⚠ rows mean the macro is recognised but only a subset of arguments work. ✗ macros produce an in-prose error rather than crashing — surrounding content keeps rendering.

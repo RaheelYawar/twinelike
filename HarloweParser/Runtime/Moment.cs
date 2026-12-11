@@ -47,7 +47,14 @@ namespace Harlowe.Runtime
     /// </summary>
     public List<string> Visits;
 
-    /// <summary>PRNG seed string in effect for this turn. Set only on session start (the first Moment) and by the future <c>(seed:)</c> macro; null otherwise.</summary>
+    /// <summary>
+    /// PRNG seed string in effect at the end of this turn: set on the first Moment,
+    /// to the session's initial seed or to the one a <c>(seed:)</c> there set, and on
+    /// any later turn whose <c>(seed:)</c> changed it; null otherwise. A turn starts
+    /// from the most recent seed recorded before it, so a <c>(seed:)</c> takes effect
+    /// where it is when the turn is replayed. (Reference files the same value under
+    /// the next turn's Moment, its <c>present.seed</c> when the turn ends.)
+    /// </summary>
     public string Seed;
 
     /// <summary>PRNG draw position recorded for this turn — set only when the turn drew a random number, so a no-draw turn stays compressible (null). Restored as the next turn's <em>start</em> position on undo/redo.</summary>

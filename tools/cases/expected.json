@@ -4,8 +4,8 @@
     "compared": 103470
   },
   "macros": {
-    "matched": 2007,
-    "compared": 2065
+    "matched": 2030,
+    "compared": 2088
   },
   "custom": {
     "matched": 690,
@@ -28,8 +28,8 @@
     "compared": 138
   },
   "nav": {
-    "matched": 47,
-    "compared": 50
+    "matched": 58,
+    "compared": 61
   },
   "live": {
     "matched": 67,
@@ -64,11 +64,11 @@
     "compared": 6
   },
   "specs:3.3.9": {
-    "matched": 5673,
+    "matched": 5699,
     "compared": 7001
   },
   "specs:4.0.0": {
-    "matched": 5685,
+    "matched": 5711,
     "compared": 7001
   },
   "walks:early-in-the-morning": {
