@@ -124,6 +124,12 @@ namespace Harlowe.Tests.Runtime
     [InlineData("(print: (a:5,6)'s (a:\"0thlast\"))", "'0th' or '0thlast'")]
     [InlineData("(set: $a to (a: 5, 6))(move: $a's 0th into $b)", "'0th' or '0thlast'")]
     [InlineData("(set: $a to (a: 5, 6))(move: $a's (a: \"0thlast\") into $b)", "'0th' or '0thlast'")]
+    [InlineData("(set: $a to (a: 5, 6))(set: $a's (0) to 9)", "position 0")]
+    [InlineData("(set: $a to (a: 5, 6))(set: $a's (a: 0) to (a: 9))", "position 0")]
+    [InlineData("(set: $s to \"ab\")(set: $s's (0) to \"z\")", "position 0")]
+    [InlineData("(set: $a to (a: 5, 6))(move: $a's (0) into $b)", "position 0")]
+    // Deliberate (#63): 3.3.9 reads 00th as the last item.
+    [InlineData("(print: (a:5,6)'s (\"00th\"))", "'0th' or '0thlast'")]
     [InlineData("(print: (a:5,6)'s (1.5))", "")]
     [InlineData("(print: (a:5,6)'s (-1.5))", "")]
     [InlineData("(print: (a:5,6)'s (a:3))", "")]

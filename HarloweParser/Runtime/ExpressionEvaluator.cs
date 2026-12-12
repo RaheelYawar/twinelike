@@ -1547,6 +1547,7 @@ namespace Harlowe.Runtime
           ? HarloweValue.OfError($"the {containerNoun} can only have position data names ('3rd', '1st', (5), etc.), not {DescribeKey(key)}.")
           : HarloweValue.OfError($"{containerNoun} index must be a Number, not a {key.Kind}");
       double n = key.AsNumber;
+      if (n == 0) return ZerothError(container);
       if (n != System.Math.Floor(n))
         return HarloweValue.OfError($"{containerNoun} index must be a whole number; got {HarloweValue.FormatNumber(n)}");
       index = n < 0 && -n <= count ? count + (int)n + 1 : (int)n;
@@ -2487,6 +2488,7 @@ namespace Harlowe.Runtime
               if (keyValue.Kind != HarloweValueKind.Number)
                 return HarloweValue.OfError($"{noun} index must be a Number, not a {keyValue.Kind}");
               double n = keyValue.AsNumber;
+              if (n == 0) return ZerothError(container);
               if (n != System.Math.Floor(n))
                 return HarloweValue.OfError($"{noun} index must be a whole number; got {HarloweValue.FormatNumber(n)}");
               // A negative position counts from the end, recounted at delete
