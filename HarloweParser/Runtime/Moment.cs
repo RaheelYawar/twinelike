@@ -13,9 +13,11 @@ namespace Harlowe.Runtime
   /// <para>Public fields per the project's DTO style. The sparse <see cref="Seed"/>/
   /// <see cref="SeedIter"/> RNG state and the <see cref="Visits"/> redirect trail are
   /// recorded by the timeline; <c>visits</c>/<c>(history:)</c> are derived from the
-  /// trails rather than snapshotted. The debug-mode fields
-  /// (<c>(mock-visits:)</c>/<c>(forget-visits:)</c>) are deliberately left out
-  /// until their own slice rather than carried as dead scaffolding.</para>
+  /// trails rather than snapshotted, and <see cref="ForgetVisits"/> records a
+  /// <c>(forget-visits:)</c>. The debug-mode <c>(mock-visits:)</c> and
+  /// <c>(mock-turns:)</c> fields are left out until their own slice. Turns
+  /// <c>(forget-undos:)</c> erased leave the timeline for
+  /// <see cref="ForgottenTurns"/>.</para>
   /// </summary>
   public class Moment
   {
@@ -59,6 +61,15 @@ namespace Harlowe.Runtime
 
     /// <summary>PRNG draw position recorded for this turn — set only when the turn drew a random number, so a no-draw turn stays compressible (null). Restored as the next turn's <em>start</em> position on undo/redo.</summary>
     public int? SeedIter;
+
+    /// <summary>
+    /// How many turns from the start of the game have their visits forgotten,
+    /// as this turn's <c>(forget-visits:)</c> left it: reference's
+    /// <c>forgetVisits</c>. Null when the turn ran none. The count in effect is
+    /// the largest any turn so far recorded, so undoing the turn brings the
+    /// visits back.
+    /// </summary>
+    public int? ForgetVisits;
 
     /// <summary>
     /// Opaque host data attached to this turn through <see cref="StorySession.TurnData"/>,

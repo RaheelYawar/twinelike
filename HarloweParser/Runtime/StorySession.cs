@@ -82,6 +82,10 @@ namespace Harlowe.Runtime
     // end of that turn, which a (seed:) in it replaces.
     private string _initialSeed;
 
+    // The turns (forget-undos:) erased from the start of the timeline, flattened;
+    // null until it erases one. Everything derived from the timeline starts here.
+    private ForgottenTurns _forgotten;
+
     // True when the live store/RNG sit at the present turn's START (set by undo/redo
     // restore, cleared once a render rebuilds the turn's end-state). Lets Goto tell
     // whether an undo/redo happened with no intervening render and must therefore
@@ -239,15 +243,17 @@ namespace Harlowe.Runtime
     /// How many times the current passage has been entered this session, including
     /// the current visit. Derived by counting the passage across every turn's
     /// entered sequence (the resting passage, or the full redirect trail) — the
-    /// present plus all past turns.
+    /// present plus all past turns, those <c>(forget-undos:)</c> erased included,
+    /// but not those whose visits <c>(forget-visits:)</c> forgot.
     /// </summary>
     public HarloweValue Visits
     {
       get
       {
         if (string.IsNullOrEmpty(_currentPassage)) return HarloweValue.OfNumber(0);
-        int count = CountEntered(_present, _currentPassage);
-        for (int i = 0; i < _past.Count; i++) count += CountEntered(_past[i], _currentPassage);
+        var all = EnteredSinceForgetting();
+        int count = 0;
+        for (int i = 0; i < all.Count; i++) if (all[i] == _currentPassage) count++;
         return HarloweValue.OfNumber(count);
       }
     }
@@ -256,25 +262,25 @@ namespace Harlowe.Runtime
     /// Total number of turns this session, counting the current one. <c>_past</c>
     /// holds one Moment per completed turn (and excludes the redo <c>_future</c>),
     /// so the count plus the current-turn-is-live bit gives the total — it drops
-    /// after an <see cref="Undo"/>.
+    /// after an <see cref="Undo"/>. Turns <c>(forget-undos:)</c> erased still count.
     /// </summary>
     public HarloweValue Turns =>
-      HarloweValue.OfNumber(_past.Count + (string.IsNullOrEmpty(_currentPassage) ? 0 : 1));
+      HarloweValue.OfNumber(ForgottenCount + _past.Count + (string.IsNullOrEmpty(_currentPassage) ? 0 : 1));
 
     /// <summary>
     /// Passage names in visit order, oldest first, excluding the current passage.
     /// Backs the <c>(history:)</c> macro. Derived by flattening every turn's entered
     /// sequence — each turn contributes its resting passage, or its full
-    /// auto-<c>(goto:)</c> redirect trail — across <c>_past</c> then the present,
-    /// then dropping the final entry (the current passage).
+    /// auto-<c>(goto:)</c> redirect trail — across the turns <c>(forget-undos:)</c>
+    /// erased, <c>_past</c> and the present, then dropping the final entry (the
+    /// current passage). The turns whose visits <c>(forget-visits:)</c> forgot
+    /// are left out.
     /// </summary>
     public HarloweValue History
     {
       get
       {
-        var all = new List<string>();
-        for (int i = 0; i < _past.Count; i++) AppendEntered(all, _past[i]);
-        AppendEntered(all, _present);
+        var all = EnteredSinceForgetting();
         if (all.Count > 0) all.RemoveAt(all.Count - 1);   // exclude the current passage
         var list = new List<HarloweValue>(all.Count);
         for (int i = 0; i < all.Count; i++) list.Add(HarloweValue.OfString(all[i]));
@@ -451,6 +457,76 @@ namespace Harlowe.Runtime
     /// <see cref="Goto"/> since. Reading it changes nothing.
     /// </summary>
     public bool CanRedo => _future.Count > 0;
+
+    /// <summary>
+    /// <c>(forget-undos:)</c>: erases turns from the start of the timeline, so
+    /// they can't be undone to, as reference's <c>State.forgetUndos</c> does. A
+    /// positive <paramref name="count"/> erases that many, and a negative one
+    /// all but that many less one, counting the present: -1 erases every past
+    /// turn. The present is never erased. What the erased turns did stays, in
+    /// <see cref="_forgotten"/>. Does nothing in a turn that was undone to,
+    /// with a redo ahead, as in reference. Returns true when it erased the
+    /// last past turn, so nothing can be undone now.
+    /// </summary>
+    private bool ForgetUndos(double count)
+    {
+      if (_future.Count > 0) return false;
+      double index = count < 0 ? _past.Count + 1 + count : count;
+      int erase = index >= _past.Count ? _past.Count : index <= 0 ? 0 : (int)index;
+      if (erase == 0) return false;
+
+      var forgotten = _forgotten ?? new ForgottenTurns();
+      for (int i = 0; i < erase; i++)
+      {
+        var moment = _past[i];
+        if (moment.StoreDelta != null)
+          foreach (var kv in moment.StoreDelta)
+          {
+            if (kv.Value == null) forgotten.Store.Remove(kv.Key);
+            else forgotten.Store[kv.Key] = kv.Value;
+          }
+        if (moment.TypeDelta != null)
+          foreach (var kv in moment.TypeDelta) forgotten.Types[kv.Key] = kv.Value;
+        if (moment.Seed != null) forgotten.Seed = moment.Seed;
+        if (moment.SeedIter.HasValue) forgotten.SeedIter = moment.SeedIter;
+        if (moment.ForgetVisits > forgotten.ForgetVisits) forgotten.ForgetVisits = moment.ForgetVisits.Value;
+        var entered = new List<string>();
+        AppendEntered(entered, moment);
+        forgotten.Visits.Add(entered);
+        forgotten.Count++;
+      }
+      _past.RemoveRange(0, erase);
+      // Visits the erased turns had forgotten can't come back now.
+      int gone = forgotten.ForgetVisits - (forgotten.Count - forgotten.Visits.Count);
+      if (gone > 0) forgotten.Visits.RemoveRange(0, Math.Min(gone, forgotten.Visits.Count));
+      _forgotten = forgotten;
+      return _past.Count == 0;
+    }
+
+    /// <summary>
+    /// <c>(forget-visits:)</c>: forgets the visits of the turns before the one
+    /// <paramref name="count"/> names, as reference's <c>State.forgetVisits</c>
+    /// does. A positive count names that many turns from the start of the game,
+    /// and a negative one counts back from the end of the timeline that can still
+    /// be undone and redone: -1 forgets every turn before the present. It can't
+    /// forget the present turn's own visits or later ones, and never brings
+    /// forgotten visits back. Recorded on the present turn, so undoing that turn
+    /// undoes it.
+    /// </summary>
+    /// <remarks>
+    /// 3.3.9 compares against the current turn only once a <c>(forget-undos:)</c>
+    /// has run, because its <c>Current.turns</c> is undefined until then, so it
+    /// can forget the present turn's visits once that turn is over. 4.0 initialises
+    /// it, and this follows 4.0 under every profile (COMPATIBILITY.md, Non-switches).
+    /// </remarks>
+    private void ForgetVisits(double count)
+    {
+      double index = count < 0 ? _past.Count + 1 + _future.Count + count : count;
+      int pastTurns = ForgottenCount + _past.Count;
+      int forget = index >= pastTurns ? pastTurns : index <= 0 ? 0 : (int)index;
+      int effective = Math.Max(ForgetVisitsCount(), forget);
+      if (effective > 0) _present.ForgetVisits = effective;
+    }
 
     // ----- Host-facing state: turn data and variable reads -----
     //
@@ -631,7 +707,7 @@ namespace Harlowe.Runtime
       if (missing != null)
       { LastSaveError = $"this game visited the passage '{missing}', which no longer exists in the story"; return null; }
 
-      string blob = Saving.SaveSerializer.SerialiseTimeline(_past, _present, _initialSeed);
+      string blob = Saving.SaveSerializer.SerialiseTimeline(_past, _present, _initialSeed, _forgotten);
       if (blob == null) LastSaveError = "the story state holds a value that can't be saved";
       return blob;
     }
@@ -659,7 +735,7 @@ namespace Harlowe.Runtime
     {
       var result = PrepareLoad(slot);
       if (!result.Ok) return false;
-      InstallTimeline(result.Past, result.Present, result.InitialSeed);
+      InstallTimeline(result);
       return true;
     }
 
@@ -678,7 +754,7 @@ namespace Harlowe.Runtime
       LastLoadError = null;
       var result = Saving.SaveSerializer.DeserialiseTimeline(save, _story, _registry, NewSaveContext());
       if (!result.Ok) { LastLoadError = result.Error; return false; }
-      InstallTimeline(result.Past, result.Present, result.InitialSeed);
+      InstallTimeline(result);
       return true;
     }
 
@@ -735,12 +811,15 @@ namespace Harlowe.Runtime
     /// the store, RNG, and passage from the loaded moments. Shared by
     /// <see cref="LoadGame"/> and (later) the <c>(load-game:)</c> macro.
     /// </summary>
-    private void InstallTimeline(List<Moment> past, Moment present, string initialSeed)
+    private void InstallTimeline(Saving.DeserialiseResult loaded)
     {
+      var past = loaded.Past;
+      string initialSeed = loaded.InitialSeed;
       _past.Clear();
       if (past != null) _past.AddRange(past);
       _future.Clear();
-      _present = present;
+      _present = loaded.Present;
+      _forgotten = loaded.Forgotten;
       // Each turn's seed is the one at its end, so the seed the first turn
       // started from is the first turn's own unless a (seed:) there changed it,
       // when the save records it apart.
@@ -879,7 +958,8 @@ namespace Harlowe.Runtime
     /// and <see cref="Moment.SeedIter"/> are each taken from the most recent turn
     /// recording one <em>strictly before</em> the present, the end of the previous
     /// turn that reseeded or drew, as reference's <c>reconstruct()</c> flattens the
-    /// timeline before the present. With none, the stream starts at
+    /// timeline before the present. With none, the turns <c>(forget-undos:)</c>
+    /// erased supply them, and failing those the stream starts at
     /// <see cref="_initialSeed"/>, position 0. (The present's own values describe
     /// its end, so using them would re-roll differently, and a <c>(seed:)</c>
     /// during the turn would take effect before the draws ahead of it.) Multi-passage
@@ -888,16 +968,17 @@ namespace Harlowe.Runtime
     /// </summary>
     private void RestoreRng()
     {
-      int seedIter = 0;
+      int? seedIter = null;
       for (int i = _past.Count - 1; i >= 0; i--)
         if (_past[i].SeedIter.HasValue) { seedIter = _past[i].SeedIter.Value; break; }
+      if (seedIter == null) seedIter = _forgotten?.SeedIter ?? 0;
 
       string seed = null;
       for (int i = _past.Count - 1; i >= 0; i--)
         if (_past[i].Seed != null) { seed = _past[i].Seed; break; }
-      if (seed == null) seed = _initialSeed;
+      if (seed == null) seed = _forgotten?.Seed ?? _initialSeed;
 
-      _rng.SetSeed(seed, seedIter);
+      _rng.SetSeed(seed, seedIter.Value);
       _turnStartIter = _rng.SeedIter;
       _turnStartSeed = _rng.Seed;
     }
@@ -909,13 +990,16 @@ namespace Harlowe.Runtime
     /// <em>excluded</em> — the re-render re-runs that turn's <c>(set:)</c>s, so
     /// including it would double a relative set (<c>$x to $x + 1</c>) on undo. For a
     /// freshly-created present (a new <see cref="Goto"/> turn, delta still null) this
-    /// is exactly the previous turn's end. (The redo <c>_future</c> is excluded; it
+    /// is exactly the previous turn's end. It starts from what the turns
+    /// <c>(forget-undos:)</c> erased left. (The redo <c>_future</c> is excluded; it
     /// lies ahead of the present.) The returned dictionary holds references into the
     /// deltas; the caller deep-copies on install.
     /// </summary>
     private Dictionary<string, HarloweValue> FlattenStore()
     {
-      var flat = new Dictionary<string, HarloweValue>();
+      var flat = _forgotten == null
+        ? new Dictionary<string, HarloweValue>()
+        : new Dictionary<string, HarloweValue>(_forgotten.Store);
       for (int j = 0; j < _past.Count; j++)
       {
         var delta = _past[j].StoreDelta;
@@ -932,7 +1016,9 @@ namespace Harlowe.Runtime
     /// <summary>The story-variable type restrictions at the start of the present turn: every past turn's, as with <see cref="FlattenStore"/>.</summary>
     private Dictionary<string, HarloweValue> FlattenTypes()
     {
-      var flat = new Dictionary<string, HarloweValue>();
+      var flat = _forgotten == null
+        ? new Dictionary<string, HarloweValue>()
+        : new Dictionary<string, HarloweValue>(_forgotten.Types);
       for (int j = 0; j < _past.Count; j++)
       {
         var delta = _past[j].TypeDelta;
@@ -980,7 +1066,10 @@ namespace Harlowe.Runtime
           _replayFrom = null;
         }
         // From here the render rebuilds the present turn's end-state, so the live
-        // store/RNG are no longer at the turn start.
+        // store/RNG are no longer at the turn start. A restored turn's own
+        // (forget-visits:) count goes with it, as its variables do, until the
+        // render runs the macro again.
+        if (_liveAtTurnStart) _present.ForgetVisits = null;
         _liveAtTurnStart = false;
         // Snapshot the turn's entry so an aborted redirect chain can roll back.
         // Visits is copied — RecordRedirect appends to the live list in place.
@@ -1012,6 +1101,8 @@ namespace Harlowe.Runtime
       ctx.FindPassage = name => _story.GetPassage(name);
       ctx.AllPassages = () => _story.Passages;
       ctx.CanUndo = () => _past.Count > 0;
+      ctx.ForgetUndos = ForgetUndos;
+      ctx.ForgetVisits = ForgetVisits;
       ctx.SaveGame = (s, fn) => SaveGame(s, fn);
       ctx.SavedGames = SavedGames;
       ctx.PrepareLoad = PrepareLoad;
@@ -1045,7 +1136,7 @@ namespace Harlowe.Runtime
       {
         var loaded = ctx.PendingLoad;
         ctx.PendingLoad = null;
-        InstallTimeline(loaded.Past, loaded.Present, loaded.InitialSeed);
+        InstallTimeline(loaded);
         return RenderInternal(0);
       }
 
@@ -1284,7 +1375,7 @@ namespace Harlowe.Runtime
       {
         var loaded = _liveContext.PendingLoad;
         _liveContext.PendingLoad = null;
-        InstallTimeline(loaded.Past, loaded.Present, loaded.InitialSeed);
+        InstallTimeline(loaded);
         return RenderInternal(0);
       }
 
@@ -1405,7 +1496,7 @@ namespace Harlowe.Runtime
       {
         var loaded = _liveContext.PendingLoad;
         _liveContext.PendingLoad = null;
-        InstallTimeline(loaded.Past, loaded.Present, loaded.InitialSeed);
+        InstallTimeline(loaded);
         return RenderInternal(0);
       }
       if (_liveContext.PendingUndo)
@@ -1529,23 +1620,51 @@ namespace Harlowe.Runtime
       _present.Visits.Add(target);
     }
 
+    /// <summary>The number of turns <c>(forget-undos:)</c> erased.</summary>
+    private int ForgottenCount => _forgotten?.Count ?? 0;
+
+    /// <summary>
+    /// How many turns from the start of the game have their visits forgotten:
+    /// the largest count any turn up to the present recorded, as reference's
+    /// <c>flatten</c> takes the largest <c>forgetVisits</c>.
+    /// </summary>
+    private int ForgetVisitsCount()
+    {
+      int count = _forgotten?.ForgetVisits ?? 0;
+      for (int i = 0; i < _past.Count; i++)
+        if (_past[i].ForgetVisits > count) count = _past[i].ForgetVisits.Value;
+      if (_present.ForgetVisits > count) count = _present.ForgetVisits.Value;
+      return count;
+    }
+
+    /// <summary>
+    /// Every passage entered, oldest first, through the present, leaving out the
+    /// turns whose visits <c>(forget-visits:)</c> forgot. A turn's number counts
+    /// the erased turns first, and the erased turns whose visits are gone for
+    /// good have none left to leave out.
+    /// </summary>
+    private List<string> EnteredSinceForgetting()
+    {
+      int forget = ForgetVisitsCount();
+      var all = new List<string>();
+      int turn = 0;
+      if (_forgotten != null)
+      {
+        turn = _forgotten.Count - _forgotten.Visits.Count;
+        for (int i = 0; i < _forgotten.Visits.Count; i++, turn++)
+          if (turn >= forget) all.AddRange(_forgotten.Visits[i]);
+      }
+      for (int i = 0; i < _past.Count; i++, turn++)
+        if (turn >= forget) AppendEntered(all, _past[i]);
+      AppendEntered(all, _present);
+      return all;
+    }
+
     /// <summary>Appends a Moment's entered sequence — its <see cref="Moment.Visits"/> trail, or just its resting <see cref="Moment.PassageName"/> when single-passage — to <paramref name="dst"/>. Backs the derived <c>(history:)</c>.</summary>
     private static void AppendEntered(List<string> dst, Moment m)
     {
       if (m.Visits != null) dst.AddRange(m.Visits);
       else dst.Add(m.PassageName ?? string.Empty);
-    }
-
-    /// <summary>Counts how many times <paramref name="name"/> appears in a Moment's entered sequence. Backs the derived <c>visits</c> keyword.</summary>
-    private static int CountEntered(Moment m, string name)
-    {
-      if (m.Visits != null)
-      {
-        int c = 0;
-        for (int i = 0; i < m.Visits.Count; i++) if (m.Visits[i] == name) c++;
-        return c;
-      }
-      return (m.PassageName ?? string.Empty) == name ? 1 : 0;
     }
 
   }

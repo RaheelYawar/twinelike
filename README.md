@@ -203,8 +203,8 @@ A story keeps the semantics of the Harlowe major it declares. `format-version` s
 | `(if:)`, `(unless:)`, `(else-if:)`, `(else:)` | ✓ |
 | `(random:)`, `(either:)`, `(history:)` | ✓ |
 | `(save-game:)`, `(load-game:)`, `(saved-games:)` | ✓ |
-| `(undo:)` | ✓ |
-| `(forget-undos:)`, `(forget-visits:)`, `(mock-visits:)`, `(mock-turns:)`, `(icon-undo:)`, `(icon-redo:)` | ✗ |
+| `(undo:)`, `(forget-undos:)`, `(forget-visits:)` | ✓ |
+| `(mock-visits:)`, `(mock-turns:)`, `(icon-undo:)`, `(icon-redo:)` | ✗ |
 | `(a:)` / `(array:)`, `(dm:)` / `(datamap:)`, `(ds:)`, `(range:)`, `(text:)`, `(num:)`, `(cond:)` | ✓ |
 | `(modulo:)` — an extra of this library, in no Harlowe (use `%`; `MACRO-DIVERGENCES.md` #56) | ✓ |
 | `(dm-names:)`, `(dm-values:)`, `(dm-entries:)`, `(passage:)`, `(passages:)` | ✓ |

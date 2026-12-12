@@ -132,6 +132,17 @@ namespace Harlowe.Runtime.Saving
     /// when any later turn reseeded.
     /// </summary>
     public static string SerialiseTimeline(IReadOnlyList<Moment> past, Moment present, string initialSeed)
+      => SerialiseTimeline(past, present, initialSeed, null);
+
+    /// <summary>
+    /// <see cref="SerialiseTimeline(IReadOnlyList{Moment}, Moment, string)"/> for a
+    /// session whose <c>(forget-undos:)</c> erased <paramref name="forgotten"/> from
+    /// the start of its timeline. They are written at the root, under
+    /// <c>forgotten</c>, as <see cref="DeserialiseResult.Forgotten"/> reads them
+    /// back, and the blob is stamped <see cref="SaveBlobVersion.ForgottenTurns"/>,
+    /// as it is when a turn ran <c>(forget-visits:)</c>.
+    /// </summary>
+    public static string SerialiseTimeline(IReadOnlyList<Moment> past, Moment present, string initialSeed, ForgottenTurns forgotten)
     {
       var moments = new List<object>();
       bool hasTurnData = false;
@@ -166,7 +177,13 @@ namespace Harlowe.Runtime.Saving
         for (int i = 1; i < past.Count; i++) if (past[i].Seed != null) hasReseed = true;
       if (present != null && present != first && present.Seed != null) hasReseed = true;
 
-      int version = hasReseed ? SaveBlobVersion.Seeds
+      bool hasForgetting = forgotten != null && forgotten.Count > 0;
+      if (past != null)
+        for (int i = 0; i < past.Count; i++) if (past[i].ForgetVisits.HasValue) hasForgetting = true;
+      if (present != null && present.ForgetVisits.HasValue) hasForgetting = true;
+
+      int version = hasForgetting ? SaveBlobVersion.ForgottenTurns
+        : hasReseed ? SaveBlobVersion.Seeds
         : hasTypes ? SaveBlobVersion.TypeRestrictions
         : hasDeletion ? SaveBlobVersion.DeletedVariables
         : hasTurnData ? SaveBlobVersion.TurnData
@@ -177,7 +194,49 @@ namespace Harlowe.Runtime.Saving
         { "moments", moments },
       };
       if (writeInitialSeed) root["seed"] = initialSeed;
+      if (forgotten != null && forgotten.Count > 0)
+      {
+        var erased = SerialiseForgotten(forgotten);
+        if (erased == null) return null;
+        root["forgotten"] = erased;
+      }
       return new JsonWriter().Write(root);
+    }
+
+    /// <summary>The turns <c>(forget-undos:)</c> erased → an object; null if a value can't be serialised.</summary>
+    private static Dictionary<string, object> SerialiseForgotten(ForgottenTurns forgotten)
+    {
+      var obj = new Dictionary<string, object> { { "count", (long)forgotten.Count } };
+      var visits = new List<object>(forgotten.Visits.Count);
+      for (int i = 0; i < forgotten.Visits.Count; i++)
+      {
+        var turn = new List<object>(forgotten.Visits[i].Count);
+        for (int j = 0; j < forgotten.Visits[i].Count; j++) turn.Add(forgotten.Visits[i][j]);
+        visits.Add(turn);
+      }
+      obj["visits"] = visits;
+      if (forgotten.ForgetVisits > 0) obj["forgetVisits"] = (long)forgotten.ForgetVisits;
+      var vars = SerialiseValues(forgotten.Store);
+      var types = SerialiseValues(forgotten.Types);
+      if (vars == null || types == null) return null;
+      if (vars.Count > 0) obj["vars"] = vars;
+      if (types.Count > 0) obj["types"] = types;
+      if (forgotten.Seed != null) obj["seed"] = forgotten.Seed;
+      if (forgotten.SeedIter.HasValue) obj["seedIter"] = (long)forgotten.SeedIter.Value;
+      return obj;
+    }
+
+    /// <summary>Values by name → their source by name; null if one has no source form.</summary>
+    private static Dictionary<string, object> SerialiseValues(Dictionary<string, HarloweValue> values)
+    {
+      var result = new Dictionary<string, object>();
+      foreach (var kv in values)
+      {
+        string src = Serialise(kv.Value);
+        if (src == null) return null;
+        result[kv.Key] = src;
+      }
+      return result;
     }
 
     private static bool RemovesAVariable(Moment m)
@@ -197,8 +256,9 @@ namespace Harlowe.Runtime.Saving
       bool hasSeedIter = m.SeedIter.HasValue;
       bool hasTurnData = m.TurnData != null;
       bool hasTypes = m.TypeDelta != null && m.TypeDelta.Count > 0;
+      bool hasForgetVisits = m.ForgetVisits.HasValue;
 
-      if (!hasVars && !hasVisits && !hasSeed && !hasSeedIter && !hasTurnData && !hasTypes)
+      if (!hasVars && !hasVisits && !hasSeed && !hasSeedIter && !hasTurnData && !hasTypes && !hasForgetVisits)
         return m.PassageName ?? string.Empty;
 
       var obj = new Dictionary<string, object> { { "passage", m.PassageName ?? string.Empty } };
@@ -234,6 +294,7 @@ namespace Harlowe.Runtime.Saving
       if (hasSeed) obj["seed"] = m.Seed;
       if (hasSeedIter) obj["seedIter"] = (long)m.SeedIter.Value;
       if (hasTurnData) obj["turnData"] = m.TurnData;
+      if (hasForgetVisits) obj["forgetVisits"] = (long)m.ForgetVisits.Value;
       return obj;
     }
 
@@ -282,11 +343,18 @@ namespace Harlowe.Runtime.Saving
         if (!(seedObj is string seedText)) return Fail("save data's seed is not a string");
         initialSeed = seedText;
       }
+      ForgottenTurns forgotten = null;
+      if (dict.TryGetValue("forgotten", out var forgottenObj))
+      {
+        forgotten = DeserialiseForgotten(forgottenObj, story, registry, context, out string error);
+        if (error != null) return Fail(error);
+      }
       var result = new DeserialiseResult
       {
         Present = moments[moments.Count - 1],
         Past = new List<Moment>(moments.Count - 1),
         InitialSeed = initialSeed,
+        Forgotten = forgotten,
       };
       for (int i = 0; i < moments.Count - 1; i++) result.Past.Add(moments[i]);
       return result;
@@ -376,7 +444,83 @@ namespace Harlowe.Runtime.Saving
         moment.TurnData = turnData;
       }
 
+      if (obj.TryGetValue("forgetVisits", out var forgetObj))
+      {
+        if (!TryReadCount(forgetObj, out int forget)) { error = "moment forgotten visits are malformed"; return null; }
+        moment.ForgetVisits = forget;
+      }
+
       return moment;
+    }
+
+    /// <summary>A non-negative whole number that fits an int, as JSON gives it.</summary>
+    private static bool TryReadCount(object raw, out int count)
+    {
+      count = 0;
+      if (!(raw is double number) || number < 0 || number > int.MaxValue || number != System.Math.Floor(number)) return false;
+      count = (int)number;
+      return true;
+    }
+
+    /// <summary>The root's <c>forgotten</c> object → <see cref="ForgottenTurns"/>, or null with <paramref name="error"/> set.</summary>
+    private static ForgottenTurns DeserialiseForgotten(object raw, HarloweStory story, MacroRegistry registry, MacroContext context, out string error)
+    {
+      error = null;
+      const string malformed = "save data's forgotten turns are malformed";
+      if (!(raw is Dictionary<string, object> obj)) { error = malformed; return null; }
+      var forgotten = new ForgottenTurns();
+      if (!obj.TryGetValue("count", out var countObj) || !TryReadCount(countObj, out forgotten.Count))
+      { error = malformed; return null; }
+      if (!obj.TryGetValue("visits", out var visitsObj) || !(visitsObj is List<object> visits) || visits.Count > forgotten.Count)
+      { error = malformed; return null; }
+      for (int i = 0; i < visits.Count; i++)
+      {
+        if (!(visits[i] is List<object> turn) || turn.Count == 0) { error = malformed; return null; }
+        var entered = new List<string>(turn.Count);
+        for (int j = 0; j < turn.Count; j++)
+        {
+          if (!(turn[j] is string passage)) { error = malformed; return null; }
+          if (story.GetPassage(passage) == null) { error = $"saved passage '{passage}' no longer exists"; return null; }
+          entered.Add(passage);
+        }
+        forgotten.Visits.Add(entered);
+      }
+      if (obj.TryGetValue("forgetVisits", out var forgetObj) && !TryReadCount(forgetObj, out forgotten.ForgetVisits))
+      { error = malformed; return null; }
+      if (obj.TryGetValue("vars", out var varsObj))
+      {
+        if (!(varsObj is Dictionary<string, object> vars)) { error = malformed; return null; }
+        foreach (var kv in vars)
+        {
+          if (!(kv.Value is string src)) { error = $"variable '{kv.Key}' is not a source string"; return null; }
+          var value = Deserialise(src, registry, context);
+          if (value.IsError) { error = $"could not restore variable '{kv.Key}': {value.ErrorMessage}"; return null; }
+          if (value.Kind == HarloweValueKind.CustomMacro) value.AsCustomMacro.KnownName = "$" + kv.Key;
+          forgotten.Store[kv.Key] = value;
+        }
+      }
+      if (obj.TryGetValue("types", out var typesObj))
+      {
+        if (!(typesObj is Dictionary<string, object> types)) { error = malformed; return null; }
+        foreach (var kv in types)
+        {
+          if (!(kv.Value is string src)) { error = $"the type of variable '{kv.Key}' is not a source string"; return null; }
+          var type = Deserialise(src, registry, context);
+          if (type.IsError) { error = $"could not restore the type of variable '{kv.Key}': {type.ErrorMessage}"; return null; }
+          forgotten.Types[kv.Key] = type;
+        }
+      }
+      if (obj.TryGetValue("seed", out var seedObj))
+      {
+        if (!(seedObj is string seed)) { error = malformed; return null; }
+        forgotten.Seed = seed;
+      }
+      if (obj.TryGetValue("seedIter", out var iterObj))
+      {
+        if (!TryReadCount(iterObj, out int iter)) { error = malformed; return null; }
+        forgotten.SeedIter = iter;
+      }
+      return forgotten;
     }
 
     private static DeserialiseResult Fail(string error) => new DeserialiseResult { Error = error };

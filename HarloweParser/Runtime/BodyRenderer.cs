@@ -1999,6 +1999,21 @@ namespace Harlowe.Runtime
     }
 
     /// <summary>
+    /// Renders <paramref name="source"/> into <paramref name="output"/> as
+    /// <c>(print:)</c> renders a string, for a macro that shows markup somewhere
+    /// other than where it runs.
+    /// </summary>
+    internal static void PrintMarkup(string source, IRenderOutput output, MacroContext context)
+    {
+      if (!(context.Invoker is MacroRegistry registry))
+      {
+        output.Text(CharacterReferences.DecodePiece(source));
+        return;
+      }
+      new BodyRenderer(output, registry, context).RenderPrintedMarkup(source);
+    }
+
+    /// <summary>
     /// Parses a printed string and renders it in place, in its own temp-variable
     /// and conditional scope (reference's <c>renderInto</c> pushes a new stack
     /// frame). A variable can print itself, so this shares the nested-render

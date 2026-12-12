@@ -102,6 +102,16 @@ namespace Harlowe.Runtime
     public Func<bool> CanUndo;
 
     /// <summary>
+    /// Runs <c>(forget-undos:)</c> on the session's timeline, returning true when
+    /// it erased the last turn that could be undone. Null outside a session,
+    /// where there is no timeline and the macro does nothing.
+    /// </summary>
+    public Func<double, bool> ForgetUndos;
+
+    /// <summary>Runs <c>(forget-visits:)</c> on the session's timeline. Null outside a session, where the macro does nothing.</summary>
+    public Action<double> ForgetVisits;
+
+    /// <summary>
     /// The active body-position render sink. <see cref="BodyRenderer"/> sets
     /// this around each macro dispatch and clears it on the way out; the
     /// expression evaluator never sets it. Command macros like
