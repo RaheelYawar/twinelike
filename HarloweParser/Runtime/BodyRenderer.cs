@@ -549,7 +549,9 @@ namespace Harlowe.Runtime
               return;
             }
           }
-          adjacent.Attach(run);
+          // A command (output:) makes keeps the changer as written, as
+          // ApplyChangerHook's does.
+          adjacent.Attach(run.HasOutputPatch ? changer : run);
           RenderGapAndHook(GapOf(node), HookOf(node));
         });
         return;
@@ -1806,12 +1808,19 @@ namespace Harlowe.Runtime
           _output.Error(Changer.TooManyPatchesMessage);
           return;
         }
-        var composed = attached != null ? attached.Compose(command.Changer) : command.Changer;
         using (_context.Store.PushCapturedTemps(command.Temps))
         {
-          // The command's changer runs each time the command does, with the
-          // temp variables it captured in view.
-          var changer = ForRun(composed);
+          // The command's own changer runs each time the command does, with
+          // the temp variables it captured in view, and its first changer's
+          // error takes the command's place, as in reference's runCommand.
+          // An attached changer has run already.
+          var own = command.Changer.ForRun(_context, out string error);
+          if (error != null)
+          {
+            _output.Error(error);
+            return;
+          }
+          var changer = attached != null ? attached.Compose(own) : own;
           bool insideCollapse = CollapsesWhenRendered(changer);
           var hook = new HookNode { Children = ViewChildren(changer, command.Hook.ChildrenFor(_context.Profile), command.Hook.Source, later: RendersLater(changer)) };
           changer.Apply(_output, target => RenderHookInto(hook, target, insideCollapse), _context);

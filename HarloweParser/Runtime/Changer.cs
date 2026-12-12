@@ -212,6 +212,21 @@ namespace Harlowe.Runtime
     /// <summary>True for the <c>(link:)</c> family, whose label takes the attached hook's place.</summary>
     internal bool HasLinkInteraction => BuildDescriptor().Interaction?.LinkText != null;
 
+    /// <summary>
+    /// This changer without <c>(output:)</c>, for the command it makes, as
+    /// reference's <c>CustomCommand</c> constructor splices it out, so the
+    /// first changer left is the one whose error the command shows. The
+    /// source is kept, for saving the command.
+    /// </summary>
+    internal Changer WithoutOutputPatch()
+    {
+      if (!HasOutputPatch) return this;
+      var kept = new List<IChangerPatch>(_patches.Count);
+      for (int i = 0; i < _patches.Count; i++)
+        if (!(_patches[i] is OutputPatch)) kept.Add(_patches[i]);
+      return new Changer(kept) { Source = Source, Calls = Calls };
+    }
+
     /// <summary>True when <c>(output:)</c> is part of this changer, so an attached hook becomes a custom macro's output instead of rendering.</summary>
     internal bool HasOutputPatch
     {

@@ -216,6 +216,16 @@ namespace Harlowe.Tests.Runtime
     // can't join (output:) and (for:)).
     [InlineData("(set: $n to 0)(set: $m to (macro: [(output:) + (for: _x where _x > $n, 1, 2, 3)[_x]]))(set: $c to ($m:))(set: $n to 1)$c(set: $n to 2)$c", "233")]
     [InlineData("(set: $m to (macro: [(output:) + (for: each _x, 4, 5)[_x]]))(set: $c to ($m:))(set: $k to 9)(print: $k > 0)$c(print: it)", "true455")]
+    // The command keeps its changer without (output:), so a (for:) after it
+    // is the command's first changer, and its error takes the command's
+    // place, outside changers or not.
+    [InlineData("(set: $m to (macro: [(output:) + (for: _x where \"x\", 1)[a]]))($m:)b", "!b")]
+    [InlineData("(set: $n to 0)(set: $m to (macro: [(output:) + (for: _x where _x > $n, 1)[a]]))(set: $c to ($m:))(set: $n to \"x\")$c", "!")]
+    [InlineData("(set: $n to 0)(set: $m to (macro: [(for: _x where _x > $n, 1) + (output:)[a]]))(set: $c to ($m:))(set: $n to \"x\")$c", "!")]
+    [InlineData("(set: $n to 0)(set: $m to (macro: [(for: _x where _x > $n, 1) + (output:)[a]]))(set: $c to ($m:))(set: $n to \"x\")(text-style: \"bold\")$c", "!")]
+    [InlineData("(for: _x where \"x\", 1)+(live: 1s)(print: \"a\")b", "!b")]
+    // (output:) with a (for:), attached to a command, keeps the (for:) to run.
+    [InlineData("(set: $n to 0)(set: $inner to (macro: [(output:)[_x]]))(set: $outer to (macro: [(output:) + (for: _x where _x > $n, 1, 2, 3)($inner:)]))(set: $c to ($outer:))(set: $n to 1)$c(set: $n to 2)$c", "233")]
     // A disabled hook's (for:) still runs, setting `it`.
     [InlineData("(if: false)+(for: each _x, 4, 5)[a](print: it)", "5")]
     [InlineData("(for: each _x, 4, 5)+(hidden:)[a](print: it)", "5")]

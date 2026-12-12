@@ -81,7 +81,7 @@ namespace Harlowe.Runtime
       => new CommandValue(CommandKind.RaiseError, HarloweValue.OfString(message), null, null, null);
 
     internal static CommandValue ForHook(Changer changer, CodeHookValue hook, Dictionary<string, HarloweValue> temps)
-      => new CommandValue(CommandKind.Hook, null, changer, hook, temps);
+      => new CommandValue(CommandKind.Hook, null, changer.WithoutOutputPatch(), hook, temps);
 
     internal static CommandValue ForLink(string text, string target)
       => new CommandValue(CommandKind.Link, null, null, null, null, new Ast.Body.LinkNode { Text = text, Target = target });
