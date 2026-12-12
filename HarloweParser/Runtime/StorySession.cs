@@ -244,7 +244,8 @@ namespace Harlowe.Runtime
     /// the current visit. Derived by counting the passage across every turn's
     /// entered sequence (the resting passage, or the full redirect trail) — the
     /// present plus all past turns, those <c>(forget-undos:)</c> erased included,
-    /// but not those whose visits <c>(forget-visits:)</c> forgot.
+    /// but not those whose visits <c>(forget-visits:)</c> forgot, plus the
+    /// visits <c>(mock-visits:)</c> made up.
     /// </summary>
     public HarloweValue Visits
     {
@@ -254,6 +255,9 @@ namespace Harlowe.Runtime
         var all = EnteredSinceForgetting();
         int count = 0;
         for (int i = 0; i < all.Count; i++) if (all[i] == _currentPassage) count++;
+        var mock = CurrentMockVisits();
+        if (mock != null)
+          for (int i = 0; i < mock.Count; i++) if (mock[i] == _currentPassage) count++;
         return HarloweValue.OfNumber(count);
       }
     }
@@ -262,10 +266,11 @@ namespace Harlowe.Runtime
     /// Total number of turns this session, counting the current one. <c>_past</c>
     /// holds one Moment per completed turn (and excludes the redo <c>_future</c>),
     /// so the count plus the current-turn-is-live bit gives the total — it drops
-    /// after an <see cref="Undo"/>. Turns <c>(forget-undos:)</c> erased still count.
+    /// after an <see cref="Undo"/>. Turns <c>(forget-undos:)</c> erased still count,
+    /// and so do the turns <c>(mock-turns:)</c> made up.
     /// </summary>
     public HarloweValue Turns =>
-      HarloweValue.OfNumber(ForgottenCount + _past.Count + (string.IsNullOrEmpty(_currentPassage) ? 0 : 1));
+      HarloweValue.OfNumber(ForgottenCount + _past.Count + (string.IsNullOrEmpty(_currentPassage) ? 0 : 1) + CurrentMockTurns());
 
     /// <summary>
     /// Passage names in visit order, oldest first, excluding the current passage.
@@ -274,7 +279,8 @@ namespace Harlowe.Runtime
     /// auto-<c>(goto:)</c> redirect trail — across the turns <c>(forget-undos:)</c>
     /// erased, <c>_past</c> and the present, then dropping the final entry (the
     /// current passage). The turns whose visits <c>(forget-visits:)</c> forgot
-    /// are left out.
+    /// are left out, and the passages <c>(mock-visits:)</c> named come first, as
+    /// reference's <c>reconstructHistory</c> puts them.
     /// </summary>
     public HarloweValue History
     {
@@ -282,7 +288,10 @@ namespace Harlowe.Runtime
       {
         var all = EnteredSinceForgetting();
         if (all.Count > 0) all.RemoveAt(all.Count - 1);   // exclude the current passage
-        var list = new List<HarloweValue>(all.Count);
+        var mock = CurrentMockVisits();
+        var list = new List<HarloweValue>(all.Count + (mock?.Count ?? 0));
+        if (mock != null)
+          for (int i = 0; i < mock.Count; i++) list.Add(HarloweValue.OfString(mock[i]));
         for (int i = 0; i < all.Count; i++) list.Add(HarloweValue.OfString(all[i]));
         return HarloweValue.OfArray(list);
       }
@@ -459,6 +468,19 @@ namespace Harlowe.Runtime
     public bool CanRedo => _future.Count > 0;
 
     /// <summary>
+    /// Whether the story runs in debug mode, reference Harlowe's
+    /// <c>options.debug</c>, which Twine sets when it tests a story. Debug mode
+    /// lets <c>(mock-visits:)</c> and <c>(mock-turns:)</c> run; outside it they
+    /// are in-prose errors. False unless the host sets it, and it can change
+    /// between renders. Twine's test builds mark it with an <c>options="debug"</c>
+    /// attribute on <c>tw-storydata</c>, which the Twine 2 HTML spec doesn't
+    /// define and the loaders don't read, so a host that wants it sets it here.
+    /// What a mock call already did stays when debug mode is turned off, and a
+    /// save keeps it either way, as in reference.
+    /// </summary>
+    public bool DebugMode { get; set; }
+
+    /// <summary>
     /// <c>(forget-undos:)</c>: erases turns from the start of the timeline, so
     /// they can't be undone to, as reference's <c>State.forgetUndos</c> does. A
     /// positive <paramref name="count"/> erases that many, and a negative one
@@ -490,6 +512,8 @@ namespace Harlowe.Runtime
         if (moment.Seed != null) forgotten.Seed = moment.Seed;
         if (moment.SeedIter.HasValue) forgotten.SeedIter = moment.SeedIter;
         if (moment.ForgetVisits > forgotten.ForgetVisits) forgotten.ForgetVisits = moment.ForgetVisits.Value;
+        if (moment.MockVisits != null) forgotten.MockVisits = moment.MockVisits;
+        if (moment.MockTurns.HasValue) forgotten.MockTurns = moment.MockTurns;
         var entered = new List<string>();
         AppendEntered(entered, moment);
         forgotten.Visits.Add(entered);
@@ -1067,9 +1091,14 @@ namespace Harlowe.Runtime
         }
         // From here the render rebuilds the present turn's end-state, so the live
         // store/RNG are no longer at the turn start. A restored turn's own
-        // (forget-visits:) count goes with it, as its variables do, until the
-        // render runs the macro again.
-        if (_liveAtTurnStart) _present.ForgetVisits = null;
+        // (forget-visits:) count and mock calls go with it, as its variables do,
+        // until the render runs the macros again.
+        if (_liveAtTurnStart)
+        {
+          _present.ForgetVisits = null;
+          _present.MockVisits = null;
+          _present.MockTurns = null;
+        }
         _liveAtTurnStart = false;
         // Snapshot the turn's entry so an aborted redirect chain can roll back.
         // Visits is copied — RecordRedirect appends to the live list in place.
@@ -1103,6 +1132,9 @@ namespace Harlowe.Runtime
       ctx.CanUndo = () => _past.Count > 0;
       ctx.ForgetUndos = ForgetUndos;
       ctx.ForgetVisits = ForgetVisits;
+      ctx.DebugMode = () => DebugMode;
+      ctx.MockVisits = names => _present.MockVisits = names;
+      ctx.MockTurns = count => _present.MockTurns = count;
       ctx.SaveGame = (s, fn) => SaveGame(s, fn);
       ctx.SavedGames = SavedGames;
       ctx.PrepareLoad = PrepareLoad;
@@ -1635,6 +1667,28 @@ namespace Harlowe.Runtime
         if (_past[i].ForgetVisits > count) count = _past[i].ForgetVisits.Value;
       if (_present.ForgetVisits > count) count = _present.ForgetVisits.Value;
       return count;
+    }
+
+    /// <summary>
+    /// The passages the latest <c>(mock-visits:)</c> named, up to the present
+    /// turn, or null when none ran: reference's <c>flatten</c> lets the latest
+    /// turn's <c>mockVisits</c> stand.
+    /// </summary>
+    private List<string> CurrentMockVisits()
+    {
+      if (_present.MockVisits != null) return _present.MockVisits;
+      for (int i = _past.Count - 1; i >= 0; i--)
+        if (_past[i].MockVisits != null) return _past[i].MockVisits;
+      return _forgotten?.MockVisits;
+    }
+
+    /// <summary>The count the latest <c>(mock-turns:)</c> gave, up to the present turn, or 0 when none ran.</summary>
+    private double CurrentMockTurns()
+    {
+      if (_present.MockTurns.HasValue) return _present.MockTurns.Value;
+      for (int i = _past.Count - 1; i >= 0; i--)
+        if (_past[i].MockTurns.HasValue) return _past[i].MockTurns.Value;
+      return _forgotten?.MockTurns ?? 0;
     }
 
     /// <summary>

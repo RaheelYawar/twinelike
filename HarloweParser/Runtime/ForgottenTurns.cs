@@ -43,5 +43,11 @@ namespace Harlowe.Runtime
 
     /// <summary>The random stream's position at the end of the last erased turn that drew, or null.</summary>
     public int? SeedIter;
+
+    /// <summary>The passages the last erased turn to run <c>(mock-visits:)</c> named, or null.</summary>
+    public List<string> MockVisits;
+
+    /// <summary>The count the last erased turn to run <c>(mock-turns:)</c> gave, or null.</summary>
+    public double? MockTurns;
   }
 }
