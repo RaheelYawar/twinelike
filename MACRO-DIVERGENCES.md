@@ -10,9 +10,9 @@ in `COMPATIBILITY.md`.
 
 - **High severity (0 active, 6 fixed)**: silent wrong result or breaks documented Harlowe idioms.
 - **Medium severity (1 active, 10 fixed, 1 reclassified)**: error-message divergence, missing feature an author would expect, or rare-case wrong result.
-- **Low severity (37 active, 5 fixed)**: documented as deliberate or marginal.
+- **Low severity (38 active, 5 fixed)**: documented as deliberate or marginal.
 
-**38 active, one medium-severity** — #54 (medium: `(for:)` rejects a `where`
+**39 active, one medium-severity** — #54 (medium: `(for:)` rejects a `where`
 lambda, which its own article uses). Low: #26 (deliberate: a printed array renders each
 item separately, so markup can't span items, and a datamap prints its names
 sorted), #17 (load-guard vs intra-turn `(goto:)`),
@@ -46,7 +46,8 @@ decoded), #56 (`(modulo:)` exists here and in no Harlowe), #57 (deliberate:
 `(lowerfirst:)` and `(upperfirst:)` change only the first letter), #58 (some
 calls 3.3.9 rejects work here), #59 (a position named by a string is an error),
 #60 (`(unpack:)` refuses an untyped spread variable), #61 (some lambdas 3.3.9
-accepts are errors here).
+accepts are errors here), #65 (a spread parameter given a determiner before its
+last value is unset).
 
 Each section lists its entries in number order; #27 was never used. "Reclassified" means the
 finding was real but misattributed — #7 recorded a Harlowe 4.0 behaviour as a
@@ -855,7 +856,7 @@ Spreading a dataset, `(passages:)`, the order `startup` passages run in, `(sorte
 
 ### 35. Limits on `(for:)` passes, the length of `(range:)` and the array macros, print depth, live hooks and changer size (deliberate; found in the `(range:)` slice, 2026-11-23)
 
-One render can make a quarter of a million `(for:)` passes, one `(range:)` can hold 200,000 numbers, and so can a `(repeated:)`, `(interlaced:)` or `(split:)` array or a `(permutations:)` list, which rules out permutations of nine or more values, while those macros, `(count:)` and the string macros `(joined:)`, `(split:)`, `(trimmed:)` and `(str-replaced:)` stop when the render's work budget runs out, a value can print 256 levels deep, a passage can have 500 `(live:)` hooks running, and a changer can hold 1,024 parts, about one per changer joined into it, which is ten doublings of one added to itself. Past any of these it's an in-prose error. Real 3.3.9 sets no limit of its own: `(range:)` worked at 100,000 and failed with a JavaScript stack error at 150,000, printing managed 300 levels and failed at 5,000, and a 3,000 by 3,000 loop was still running when the test stopped it after 3 seconds. Here a stuck render or stack overflow would take the host game down with it.
+One render can make a quarter of a million `(for:)` passes, one `(range:)` can hold 200,000 numbers, and so can a `(repeated:)`, `(interlaced:)` or `(split:)` array or a `(permutations:)` list, which rules out permutations of nine or more values, while those macros, `(count:)` and the string macros `(joined:)`, `(split:)`, `(trimmed:)` and `(str-replaced:)` stop when the render's work budget runs out, a value can print 256 levels deep, a passage can have 500 `(live:)` hooks running, and a changer can hold 1,024 parts, about one per changer joined into it, which is ten doublings of one added to itself. A comparison with a determiner stops when the render's work budget runs out too, as `some of $a is some of $a` does when `$a` holds 20,000 values, 400 million comparisons. Past any of these it's an in-prose error. Real 3.3.9 sets no limit of its own: `(range:)` worked at 100,000 and failed with a JavaScript stack error at 150,000, printing managed 300 levels and failed at 5,000, and a 3,000 by 3,000 loop was still running when the test stopped it after 3 seconds. Here a stuck render or stack overflow would take the host game down with it.
 
 ### 36. A run of spaces in a hand-edited tags attribute adds no empty tags (found in the `(passage:)` review, 2026-11-23)
 
@@ -974,6 +975,10 @@ An array or string takes a position here only as a literal name, like `$a's last
 - A bare `each _x` given to `(find:)`, `(all-pass:)`, `(some-pass:)`, `(none-pass:)` or `(rotated-to:)`, because `LambdaInvoker.EvalPredicate` needs a `where` clause. `(passages:)` checks for one first, so it takes `each _p`. The Lambda article says `each _item` is equivalent to `_item where true`, so in 3.3.9 `(find: each _x, 1, 2)` is `1,2` and `(all-pass: each _x, 1)` is `true`.
 - `making` without an item variable, as in `(folded: making _n via _n + 1, 0, "a", "b")`, which counts the values after the first in 3.3.9. `ParseLambdaTail` wants `_item making _acc via …`, but 3.3.9 accepts it as long as the `via` clause doesn't use `it`.
 - `each _x` followed by a clause, as in `(find: each _x where _x > 1, 1, 2, 3)`, because `ParseEachLambda` takes no clause. `TODO.md` also lists this.
+
+### 65. A spread parameter given a determiner before its last value is unset (found in the 2026-12-11 review)
+
+3.3.9 fills a custom macro's spread parameter one value at a time, putting each but the last in place unchecked and storing the whole array when the last arrives, a store that fails without a word when a value can't be stored. So `(macro: ...any-type _x, …)` given `some of $a, 5` leaves `_x` an array holding the determiner, whose `length` is 1. Here `CustomMacroRunner.BindParameters` leaves `_x` unset, so reading it is an error, because no array holds a determiner, hook name or other value that can't be stored. Given `5, some of $a`, both keep `(a: 5)`, and given the determiner alone, both leave `_x` unset.
 
 ---
 
