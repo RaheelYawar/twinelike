@@ -88,8 +88,8 @@ namespace Harlowe.Runtime
     // rebuild the previous turn's end-state before starting a new turn.
     private bool _liveAtTurnStart;
 
-    // True from a load until the loaded present turn renders. A save holds that
-    // turn as its passage alone, and a render replays it, so a navigation that
+    // True from a load until the loaded present turn renders. A save usually holds
+    // that turn as its passage alone, and a render replays it, so a navigation that
     // comes first plays it to rebuild its end-state (PlayLoadedPresent).
     private bool _loadedPresentUnplayed;
 
@@ -963,13 +963,18 @@ namespace Harlowe.Runtime
 
     /// <summary>
     /// Renders a loaded present turn that hasn't rendered yet, discarding the
-    /// output, so leaving it records what it does. A save holds the present turn
-    /// as its passage alone (its sets and draws are made when it renders), so
-    /// without this a navigation straight after a load would lose them.
+    /// output, so leaving it records what it does. A save holds a live present
+    /// turn as its passage alone (its sets and draws are made when it renders),
+    /// so without this a navigation straight after a load would lose them. A
+    /// present saved after an undo keeps its record, which a navigation reads as
+    /// it does after an undo, so it isn't played: playing it would run its
+    /// <c>(save-game:)</c> and the like again.
     /// </summary>
     private void PlayLoadedPresent()
     {
-      if (_loadedPresentUnplayed) RenderInternal(0);
+      if (!_loadedPresentUnplayed) return;
+      _loadedPresentUnplayed = false;
+      if (_present.StoreDelta == null) RenderInternal(0);
     }
 
     private RenderResult RenderInternal(int depth)

@@ -1274,6 +1274,29 @@ namespace Harlowe.Tests.Runtime
       Assert.Equal("11", loaded.Goto("P3").Text);
     }
 
+    [Fact]
+    public void LoadOfASaveMadeAfterAnUndo_NavigatesWithoutReplaying()
+    {
+      // Saved after an undo, the present keeps its record, so navigating on
+      // reads that record rather than running the passage, and its
+      // (save-game:) doesn't run again.
+      var story = ThreePassages("(set: $x to 1)", "(save-game: \"A\")(set: $x to 2)", "$x");
+      var first = new StorySession(story, 5);
+      first.Render();
+      first.Goto("P2");
+      first.Goto("P3");
+      Assert.True(first.Undo());
+      string save = first.SaveGameToString();
+
+      var loaded = new StorySession(story, 6, (Harlowe.Runtime.Saving.ISaveStorage)null);
+      Assert.True(loaded.LoadGameFromString(save));
+      Assert.True(loaded.Undo());
+      Assert.Null(loaded.LastSaveError);
+      Assert.True(loaded.Redo());
+      Assert.Equal("2", loaded.Goto("P3").Text);
+      Assert.Null(loaded.LastSaveError);
+    }
+
     // A (link:) whose reveal sets a variable: the in-passage choice a player can
     // make differently after undoing back to the passage.
     private const string SwordChoice = "(set: $weapon to \"none\")(link: \"Take sword\")[(set: $weapon to \"sword\")]";

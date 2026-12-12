@@ -261,20 +261,6 @@ namespace Harlowe.Tests.Runtime.Macros
     }
 
     [Fact]
-    public void ProbeNoSeed()
-    {
-      var story = Story("(random:1,1000)", "(random:1,1000)", "(random:1,1000)");
-      var first = new StorySession(story, 5);
-      first.Render();
-      first.Goto("P2");
-      string save = first.SaveGameToString();
-      string third = first.Goto("P3").Text;
-      var loaded = new StorySession(story, 6, (Harlowe.Runtime.Saving.ISaveStorage)null);
-      Assert.True(loaded.LoadGameFromString(save));
-      Assert.Equal(third, loaded.Goto("P3").Text);
-    }
-
-    [Fact]
     public void ASaveWithoutAReseed_KeepsItsOlderVersion()
     {
       var session = new StorySession(Story("(random:1,1000)", "x"), 5);
