@@ -60,6 +60,13 @@ namespace Harlowe.Tests.Runtime.Macros
     [InlineData("(verbatim-source: (dm-altered: _e via (dm-altered: _f via _f's value + _e's value's x, _e's value), (dm: 'a', (dm: 'x', 1), 'b', (dm: 'x', 2))))", "(dm:\"a\",(dm:\"x\",2),\"b\",(dm:\"x\",4))")]
     [InlineData("(print: (altered: _dm via (dm-altered: _e via _e's value + 1, _dm), (dm: 'a', 1), (dm: 'a', 5))'s 2nd's a)", "6")]
     [InlineData("(set: $m to (dm: 'hp', 50, 'mp', 120))(set: $m to (dm-altered: _s via (min: 100, _s's value), $m))(print: $m's hp + $m's mp)", "150")]
+    // The via clause runs for an entry the where clause rejects, as reference's
+    // apply() does: it moves `it` and draws from the random stream, and only its
+    // result is dropped. Each draws as 3.3.9 does.
+    [InlineData("(seed: 'x')(set: $d to (dm-altered: _e where false via (random: 1, 100), (dm: 'a', 1, 'b', 2)))(random: 1, 100)", "47")]
+    [InlineData("(seed: 'x')(set: $d to (dm-altered: _e where _e's name is 'a' via (random: 1, 100), (dm: 'a', 1, 'b', 2)))(random: 1, 100)", "47")]
+    [InlineData("(set: $d to (dm-altered: _e where false via 3 < 4, (dm: 'a', 1)))(print: it)", "3")]
+    [InlineData("(print: (dm-altered: _e where false via _e + 1, (dm: 'a', 1)) is (dm: 'a', 1))", "true")]
     public void DmAltered_MatchesHarlowe(string source, string expected)
     {
       var buf = RenderRaw(source);

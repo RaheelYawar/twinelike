@@ -10,7 +10,9 @@ namespace Harlowe.Runtime.Macros
   /// rejects keeps its value. Reference's <c>dm-altered</c> in
   /// <c>ts/macrolib/datastructures.ts</c>: the entries run in the natural
   /// order of their names, the order <c>(dm-entries:)</c> uses, which is
-  /// what <c>pos</c> counts.
+  /// what <c>pos</c> counts, and each goes through the lambda's
+  /// <c>apply()</c>, so the <c>via</c> clause runs for a rejected entry too,
+  /// moving <c>it</c> and the random stream, and only its result is dropped.
   ///
   /// <para>A result that can't be stored, such as a hook name or a
   /// determiner, is an error, as 4.0-unstable's <c>unstorableValue</c> check
@@ -40,7 +42,6 @@ namespace Harlowe.Runtime.Macros
         return HarloweValue.OfError($"The ({_name}:) macro's 2nd value is {args[1].ObjectName}, but should be a datamap.");
 
       var lambda = args[0].AsLambda;
-      bool filters = lambda.Node != null && lambda.Node.WhereClause != null && lambda.Node.ViaClause != null;
       var map = args[1].AsDatamap;
       var names = NaturalOrder.DatamapNames(map, equalNamesReversed: true);
       var altered = new Dictionary<DataName, HarloweValue>(map.Count);
@@ -51,17 +52,12 @@ namespace Harlowe.Runtime.Macros
         entryMap[DataName.Of("name")] = name.ToValue();
         entryMap[DataName.Of("value")] = map[name];
         var entry = HarloweValue.OfDatamap(entryMap);
-        if (filters)
+        var value = LambdaInvoker.EvalWhereVia(lambda, entry, i + 1, context);
+        if (value == null)
         {
-          var keep = LambdaInvoker.EvalPredicate(lambda, entry, i + 1, context);
-          if (keep.IsError) return keep;
-          if (!keep.AsBool)
-          {
-            altered[name] = map[name];
-            continue;
-          }
+          altered[name] = map[name];
+          continue;
         }
-        var value = LambdaInvoker.EvalTransform(lambda, entry, i + 1, context);
         if (value.IsError) return value;
         var unstorable = ExpressionEvaluator.FindUnstorable(value);
         if (unstorable != null)
