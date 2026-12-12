@@ -534,7 +534,7 @@ namespace Harlowe.Runtime
       {
         Plan(index, () =>
         {
-          adjacent.Attach(changer);
+          adjacent.Attach(WritesIntoCutContent ? changer : ForRun(changer));
           RenderGapAndHook(GapOf(node), HookOf(node));
         });
         return;
@@ -1354,6 +1354,19 @@ namespace Harlowe.Runtime
     }
 
     /// <summary>
+    /// The changer as it runs here (<see cref="Changer.ForRun"/>), its (for:)
+    /// loops picking their values and the changers after a failing one left
+    /// out, so every part of the renderer sees what ran. A (for:) first in it
+    /// that failed shows its error here, where the changer is.
+    /// </summary>
+    private Changer ForRun(Changer changer)
+    {
+      var run = changer.ForRun(_context, out string error);
+      if (error != null) _output.Error(error);
+      return run;
+    }
+
+    /// <summary>
     /// Apply a changer to its hook and record the show/hide outcome.
     /// <paramref name="macroName"/> is the applying expression's front macro
     /// name, or null when it has none (a stored changer in a variable).
@@ -1367,6 +1380,7 @@ namespace Harlowe.Runtime
         hook.Accept(this);
         return;
       }
+      changer = ForRun(changer);
 
       if (changer.HasOutputPatch)
       {

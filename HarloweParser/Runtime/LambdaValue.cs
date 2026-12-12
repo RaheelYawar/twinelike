@@ -33,13 +33,13 @@ namespace Harlowe.Runtime
     public HarloweValue MakingType;
 
     /// <summary>
-    /// Reference equality on the underlying AST. Two parses of the same source
-    /// produce distinct nodes and are therefore not equal — Harlowe authors
-    /// rarely compare lambdas directly, so structural equality isn't worth the
-    /// AST-walk cost. Keeps <see cref="HarloweValue.Equals"/> cheap.
+    /// Identity, as reference's <c>is()</c> compares lambdas (<c>other === this</c>
+    /// in <c>ts/datatypes/lambda.ts</c>). Each evaluation makes a new lambda, so
+    /// one written once and evaluated twice, as in a loop, makes two that differ,
+    /// as their types may.
     /// </summary>
-    public override bool Equals(object obj) => obj is LambdaValue other && ReferenceEquals(Node, other.Node);
+    public override bool Equals(object obj) => ReferenceEquals(this, obj);
 
-    public override int GetHashCode() => Node == null ? 0 : Node.GetHashCode();
+    public override int GetHashCode() => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(this);
   }
 }

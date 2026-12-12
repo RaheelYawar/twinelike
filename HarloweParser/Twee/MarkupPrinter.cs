@@ -432,41 +432,37 @@ namespace Harlowe.Twee
     /// </summary>
     public void Visit(LambdaNode node)
     {
-      if (node.IsEach) _sb.Append("each ");
+      int start = _sb.Length;
+      if (node.IsEach) _sb.Append("each");
       if (node.ParameterName != null)
       {
+        if (_sb.Length > start) _sb.Append(' ');
         EmitLambdaVariable(node.ParameterDatatype, node.ParameterName, node.ParameterIsTemporary);
-        if (node.MakingName == null && node.WhereClause == null && node.ViaClause == null) return;
-        _sb.Append(' ');
       }
       if (node.MakingName != null)
       {
+        if (_sb.Length > start) _sb.Append(' ');
         _sb.Append("making ");
         EmitLambdaVariable(node.MakingDatatype, node.MakingName, node.MakingIsTemporary);
-        _sb.Append(' ');
       }
 
-      // Clause order must reparse. A fold lambda requires `via` directly
-      // after `making _acc`, so its `where` trails (the (folded:) filter
-      // idiom, `… making _t via _t + _i where _i > 0`); non-fold lambdas
-      // keep the `where … via …` filter-then-transform order.
+      // Clauses reparse in any order, as reference's Lambda.create adds each
+      // to the lambda on its left. A fold keeps its `where` last, the
+      // (folded:) filter idiom (`… making _t via _t + _i where _i > 0`), and
+      // other lambdas filter, then transform (`where … via …`).
       bool viaFirst = node.MakingName != null;
-      if (!viaFirst && node.WhereClause != null)
-      {
-        _sb.Append("where ");
-        node.WhereClause.Accept(this);
-      }
-      if (node.ViaClause != null)
-      {
-        if (!viaFirst && node.WhereClause != null) _sb.Append(' ');
-        _sb.Append("via ");
-        node.ViaClause.Accept(this);
-      }
-      if (viaFirst && node.WhereClause != null)
-      {
-        _sb.Append(" where ");
-        node.WhereClause.Accept(this);
-      }
+      if (!viaFirst) EmitLambdaClause(start, "where", node.WhereClause);
+      EmitLambdaClause(start, "via", node.ViaClause);
+      if (viaFirst) EmitLambdaClause(start, "where", node.WhereClause);
+    }
+
+    /// <summary>One of a lambda's clauses, after a space when the lambda that began at <paramref name="start"/> has something before it.</summary>
+    private void EmitLambdaClause(int start, string keyword, IExpressionNode clause)
+    {
+      if (clause == null) return;
+      if (_sb.Length > start) _sb.Append(' ');
+      _sb.Append(keyword).Append(' ');
+      clause.Accept(this);
     }
 
     /// <summary>A lambda's variable, <c>_x</c>, or <c>num-type _x</c> when it has a type.</summary>

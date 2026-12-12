@@ -10,9 +10,9 @@ in `COMPATIBILITY.md`.
 
 - **High severity (0 active, 6 fixed)**: silent wrong result or breaks documented Harlowe idioms.
 - **Medium severity (0 active, 11 fixed, 1 reclassified)**: error-message divergence, missing feature an author would expect, or rare-case wrong result.
-- **Low severity (37 active, 7 fixed)**: documented as deliberate or marginal.
+- **Low severity (38 active, 7 fixed)**: documented as deliberate or marginal.
 
-**37 active, all low-severity**: #26 (deliberate: a printed array renders each
+**38 active, all low-severity**: #26 (deliberate: a printed array renders each
 item separately, so markup can't span items, and a datamap prints its names
 sorted), #17 (load-guard vs intra-turn `(goto:)`),
 #21 (deliberate: out-of-range array sets
@@ -45,7 +45,8 @@ decoded), #56 (`(modulo:)` exists here and in no Harlowe), #57 (deliberate:
 `(lowerfirst:)` and `(upperfirst:)` change only the first letter), #58 (some
 calls 3.3.9 rejects work here), #59 (a position named by a string is an error),
 #62 (deliberate: a rest in an array pattern works on a variable's array), #65 (a
-spread parameter given a determiner before its last value is unset).
+spread parameter given a determiner before its last value is unset), #66 (a
+lambda a data-structure macro copies still `is` the original).
 
 Each section lists its entries in number order; #27 was never used. "Reclassified" means the
 finding was real but misattributed — #7 recorded a Harlowe 4.0 behaviour as a
@@ -986,6 +987,10 @@ An array or string takes a position here only as a literal name, like `$a's last
 ### 65. A spread parameter given a determiner before its last value is unset (found in the 2026-12-11 review)
 
 3.3.9 fills a custom macro's spread parameter one value at a time, putting each but the last in place unchecked and storing the whole array when the last arrives, a store that fails without a word when a value can't be stored. So `(macro: ...any-type _x, …)` given `some of $a, 5` leaves `_x` an array holding the determiner, whose `length` is 1. Here `CustomMacroRunner.BindParameters` leaves `_x` unset, so reading it is an error, because no array holds a determiner, hook name or other value that can't be stored. Given `5, some of $a`, both keep `(a: 5)`, and given the determiner alone, both leave `_x` unset.
+
+### 66. A lambda a data-structure macro copies still `is` the original (found in the PR #31 review, 2026-12-12)
+
+Lambdas compare by identity, as reference's `is()` does (`other === this` in `ts/datatypes/lambda.ts`). But most of reference's data-structure macros in `ts/macrolib/datastructures.ts` clone what they store, and a lambda's `clone()` makes a new object. So `(set: $f to _x where true)(set: $d to (dm: "a", $f))(print: $d's a is $f)` is false in 3.3.9 and true here, and the same goes for `(ds:)`, `(reversed:)`, `(shuffled:)` and the others that clone. `(a:)`, `(set:)` and `(put:)` keep the lambda itself, so `(a: $f) contains $f` is true in both. Matching would mean copying a lambda in each of those macros, for a comparison no story needs.
 
 ---
 

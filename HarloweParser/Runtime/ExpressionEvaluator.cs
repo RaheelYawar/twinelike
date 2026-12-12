@@ -2455,12 +2455,8 @@ namespace Harlowe.Runtime
     }
 
     /// <summary>
-    /// Lambdas are opaque at construction time — no scope work happens here.
-    /// The runtime wrapper just pins the AST so <see cref="LambdaInvoker"/> can
-    /// bind parameters and re-enter the evaluator when a consuming macro fires.
-    /// </summary>
-    /// <summary>
-    /// Makes a lambda. A typed variable's type is read now, once, as 3.3.9
+    /// Makes a lambda, which <see cref="LambdaInvoker"/> runs when a macro
+    /// takes it. A typed variable's type is read now, once, as 3.3.9
     /// makes the variable's <c>TypedVar</c> when it makes the lambda, so
     /// <c>$t-type _x where …</c> keeps the type <c>$t</c> had. A type that
     /// errors, or can't be stored, makes the lambda that error.

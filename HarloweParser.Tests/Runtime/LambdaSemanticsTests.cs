@@ -189,6 +189,53 @@ namespace Harlowe.Tests.Runtime
     }
 
     [Fact]
+    public void ALoopFilterFailingBeforeAStyle_RendersThePlainHook()
+    {
+      // The (for:) ends the changer, so the style after it never applies.
+      var buf = RenderRaw("(for: _x where \"x\", 1)+(text-style: \"bold\")[a]");
+      Assert.Single(Errors(buf));
+      Assert.Equal("a", buf.Text);
+      Assert.DoesNotContain(buf.Entries, e => e.Kind == BufferedRenderOutput.Kind.PushStyle);
+    }
+
+    [Theory]
+    // Measured on 3.3.9: what the renderer reads from the changer comes from
+    // what ran, so none of these applies after a failing (for:).
+    [InlineData("(for: _x where \"x\", 1)+(live: 1s)[a]b", "!ab")]
+    [InlineData("(for: _x where \"x\", 1)+(verbatim:)[(print: 1 + 1)]", "!2")]
+    [InlineData("(for: _x where \"x\", 1)+(collapse:)[a   b]", "!a   b")]
+    [InlineData("(for: _x where \"x\", 1)+(hook: \"h\")[a](replace: ?h)[b]", "!a")]
+    [InlineData("(for: _x where \"x\", 1)+(link: \"go\")[a]b", "!ab")]
+    // A disabled hook's (for:) still runs, setting `it`.
+    [InlineData("(if: false)+(for: each _x, 4, 5)[a](print: it)", "5")]
+    [InlineData("(for: each _x, 4, 5)+(hidden:)[a](print: it)", "5")]
+    public void ALoopFilterFailing_EndsTheChangerForTheRenderer(string source, string expected)
+    {
+      var story = new HarloweStory { FormatVersion = "3.3.9" };
+      story.AddPassage(new HarlowePassage { Name = "test", RawBody = source });
+      story.StartNode = story.GetPassage("test").Pid;
+      var shown = new System.Text.StringBuilder();
+      foreach (var entry in new StorySession(story).Render().Entries)
+        if (entry.Kind == BufferedRenderOutput.Kind.Text || entry.Kind == BufferedRenderOutput.Kind.Link) shown.Append(entry.Content);
+        else if (entry.Kind == BufferedRenderOutput.Kind.Error) shown.Append('!');
+      Assert.Equal(expected, shown.ToString());
+    }
+
+    [Theory]
+    // Lambdas compare by identity, as in 3.3.9.
+    [InlineData("(set: $f to _x where true)(print: $f is $f)", "true")]
+    [InlineData("(set: $l to (a:))(for: each _i, 1, 2)[(set: $l to it + (a: _x where _x > _i))](print: $l's 1st is $l's 2nd)", "false")]
+    [InlineData("(set: $a to (a:))(for: each _t, num, str)[(set: $a to it + (a: _t-type _x where true))](print: (ds: $a's 1st, $a's 2nd)'s length)", "2")]
+    [InlineData("(print: (_x where true) is (_x where true))", "false")]
+    [InlineData("(set: $f to _x where true)(set: $c to (for: $f, 1))(set: $d to (for: $f, 1))(print: $c is $d)", "true")]
+    public void Lambdas_CompareByIdentity(string source, string expected)
+    {
+      var buf = RenderRaw(source);
+      Assert.Empty(Errors(buf));
+      Assert.Equal(expected, buf.Text);
+    }
+
+    [Fact]
     public void ALoopFilterFailingAfterAStyle_KeepsTheStyle()
     {
       // The style ran before the (for:), so the hook is bold, once, with no
