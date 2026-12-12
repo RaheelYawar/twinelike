@@ -19,7 +19,7 @@ namespace Harlowe.Runtime
   /// <c>(none-pass:)</c>), <see cref="EvalTransform"/> for <c>via</c>-clause
   /// lambdas (<c>(sorted:)</c>), <see cref="EvalWhereVia"/> for a
   /// <c>via</c> lambda that may also have a <c>where</c> clause
-  /// (<c>(altered:)</c>), and <see cref="EvalFold"/> for
+  /// (<c>(altered:)</c>, <c>(dm-altered:)</c>), and <see cref="EvalFold"/> for
   /// <c>making</c>+<c>via</c> fold lambdas (<c>(folded:)</c>). <c>(for:)</c>
   /// filters its items through <see cref="EvalPredicate"/> when its lambda
   /// has a <c>where</c> clause or a typed variable, and binds the loop
@@ -85,7 +85,7 @@ namespace Harlowe.Runtime
 
     /// <summary>
     /// Run a <c>via</c> lambda that may also have a <c>where</c> clause on
-    /// one item, as reference's <c>apply()</c> does for <c>(altered:)</c>:
+    /// one item, as reference's <c>apply()</c> does for <c>(altered:)</c> and <c>(dm-altered:)</c>:
     /// the <c>where</c> clause runs, then the <c>via</c> clause runs even when
     /// the item was rejected, so whatever the <c>via</c> clause does to
     /// <c>it</c> or the random stream happens all the same:

@@ -60,8 +60,9 @@ namespace Harlowe.Runtime.Macros
         }
         if (value.IsError) return value;
         var unstorable = ExpressionEvaluator.FindUnstorable(value);
+        // Reference names the macro (dm-altered:) here whichever name was called.
         if (unstorable != null)
-          return HarloweValue.OfError($"({_name}:)'s 'via' lambda produced {unstorable.ObjectName}, which can't be stored in datamaps.");
+          return HarloweValue.OfError($"(dm-altered:)'s 'via' lambda produced {unstorable.ObjectName}, which can't be stored in datamaps.");
         altered[name] = value;
       }
       return HarloweValue.OfDatamap(altered);

@@ -80,12 +80,12 @@ namespace Harlowe.Tests.Runtime.Macros
     [InlineData("(print: (dm-altered: (dm: 'a', 1), (dm: 'b', 1)))", "The (dm-altered:) macro's 1st value is a datamap, but should be a \"via ...\" lambda or a \"where ...via ...\" lambda.")]
     [InlineData("(print: (dm-altered: _e via 1, (a: 1)))", "The (dm-altered:) macro's 2nd value is an array, but should be a datamap.")]
     [InlineData("(print: (datamap-altered: _e via 1, 2))", "The (datamap-altered:) macro's 2nd value is the number 2, but should be a datamap.")]
-    [InlineData("(print: (dm-altered: _e via _e's value + 'x', (dm: 'a', 1)))", "")]
+    [InlineData("(print: (dm-altered: _e via _e's value + 'x', (dm: 'a', 1)))", "+ does not apply to Number and String")]
     [InlineData("(print: (dm-altered: _e via _e's value where 1, (dm: 'a', 1)))", "This lambda's 'where' clause must evaluate to true or false, not the number 1.")]
     [InlineData("(print: (dm-altered: num-type _e via 1, (dm: 'a', 1)))", "num-type")]
-    [InlineData("(print: (dm-altered: _e via _e's name + 'z', (dm: 1, 'one', 2, 'two')))", "")]
-    [InlineData("(print: (dm-altered: _e via 1))", "")]
-    [InlineData("(print: (dm-altered: _e via 1, (dm: 'a', 1), (dm: 'b', 2)))", "")]
+    [InlineData("(print: (dm-altered: _e via _e's name + 'z', (dm: 1, 'one', 2, 'two')))", "+ does not apply to Number and String")]
+    [InlineData("(print: (dm-altered: _e via 1))", "macro 'dm-altered' requires at least 2 argument(s); got 1")]
+    [InlineData("(print: (dm-altered: _e via 1, (dm: 'a', 1), (dm: 'b', 2)))", "macro 'dm-altered' accepts at most 2 argument(s); got 3")]
     public void Errors_AsInHarlowe(string source, string message)
     {
       var errors = Errors(RenderRaw(source));
@@ -97,7 +97,8 @@ namespace Harlowe.Tests.Runtime.Macros
     // Deliberate: 3.3.9 stores these and prints junk; 4.0-unstable refuses them.
     [InlineData("|a>[x](print: (dm-altered: _e via ?a, (dm: 'a', 1)))", "the hook name ?a")]
     [InlineData("(print: (dm-altered: _e via some of (a: 1), (dm: 'a', 1)))", "\"some values\"")]
-    [InlineData("(print: (dm-altered: _e via num-type _z, (dm: 'a', 1)))", "")]
+    [InlineData("(print: (dm-altered: _e via num-type _z, (dm: 'a', 1)))", "the num-typed variable name, _z")]
+    [InlineData("|a>[x](print: (datamap-altered: _e via ?a, (dm: 'a', 1)))", "the hook name ?a")]
     public void AnUnstorableResult_Errors(string source, string what)
     {
       var errors = Errors(RenderRaw(source));
