@@ -81,6 +81,21 @@ namespace Harlowe.Tests.Runtime
     [InlineData("(print: 3 and 4 matches num)", "true")]
     [InlineData("(print: \"a\" or \"b\" is \"b\")", "true")]
     [InlineData("(print: \"x\" and true and 4 < 5)", "true")]
+    [InlineData("(print: 6 and 7 > 5)", "true")]
+    [InlineData("(print: 4 and 7 > 5)", "false")]
+    [InlineData("(print: 1 and 2 >= 1)", "true")]
+    [InlineData("(print: 1 and 2 <= 1)", "false")]
+    [InlineData("(print: (a:1) and (a:2) does not contain 3)", "true")]
+    // Swapped, a negated inequality is negated again, as in reference, but
+    // the operands on the left aren't: 5 > 4 and 5 <= 10.
+    [InlineData("(print: 10 and 4 is not < 5)(print: it)", "true5")]
+    [InlineData("(print: 1 and 4 is not < 5)", "false")]
+    [InlineData("(print: 10 or 4 is not < 5)", "true")]
+    [InlineData("(print: 3 and 6 is not > 5)", "true")]
+    [InlineData("(print: 3 and 4 is not > 5)", "false")]
+    [InlineData("(print: 3 and 4 is not >= 5)(print: it)", "false5")]
+    [InlineData("(print: 5 and 6 is not <= 5)", "false")]
+    [InlineData("(print: 9 and 8 is is not < 5)", "false")]
     // Comparisons on both sides, or none, are ordinary.
     [InlineData("(print: 1 < 2 and 3 < 4)", "true")]
     [InlineData("(print: 5 > 3 and < 4)(print: it)", "false5")]
@@ -101,6 +116,10 @@ namespace Harlowe.Tests.Runtime
     [InlineData("(print: 3 is > 2 and < 4)", "true")]
     [InlineData("(print: 3 is < 4)(print: it)", "true3")]
     [InlineData("(print: 3 is not < 4 and 5)", "false")]
+    [InlineData("(print: 4 is not < 5 and 10)", "false")]
+    [InlineData("(print: 1 is not > 5 or 7)", "true")]
+    [InlineData("(print: 3 is not is < 5)", "false")]
+    [InlineData("(print: 3 is not (< 4))", "true")]
     // An operand that is itself a comparison elsewhere in the chain.
     [InlineData("(print: (a:3,4,5)'s 1st > 2 and < 4)", "true")]
     [InlineData("(print: (cond: 1 < 2 and 3, \"y\", \"n\"))", "y")]
@@ -119,6 +138,8 @@ namespace Harlowe.Tests.Runtime
     [InlineData("(print: 5 is not a num or str)", "This use of \"is not\" and \"or\" is grammatically ambiguous.")]
     [InlineData("(print: 3 and 4 is not 5)", "This use of \"is not\" and \"and\" is grammatically ambiguous.")]
     [InlineData("(print: 3 is not 4 and true)", "This use of \"is not\" and \"and\" is grammatically ambiguous.")]
+    [InlineData("(print: 1 and 2 and 3 is not 4)", "This use of \"is not\" and \"and\" is grammatically ambiguous.")]
+    [InlineData("(print: 3 is not 4 and 5 or true)", "This use of \"is not\" and \"and\" is grammatically ambiguous.")]
     // `is a` can't be swapped: `typifies` has no precedence in reference.
     [InlineData("(print: 5 and 6 is a num)", "This use of \"is a\" and \"and\" can't be inferred")]
     [InlineData("(print: 3 or 4 is an str)", "This use of \"is an\" and \"or\" can't be inferred")]
@@ -135,6 +156,12 @@ namespace Harlowe.Tests.Runtime
     // The elided comparison fails like any other.
     [InlineData("(print: 2 > 1 and \"a\")", "> does not apply to a String")]
     [InlineData("(print: 3 < 4 and \"x\" and true)", "< does not apply to a String")]
+    [InlineData("(print: \"x\" and 3 and 4 < 5)", "> does not apply to a String")]
+    [InlineData("(print: 3 and (4 < 5))", "and does not apply to a Number")]
+    [InlineData("(print: (3 and 4) and 5 < 6)", "and does not apply to a Number")]
+    // 3.3.9 reads a missing right side of + as 0, so this is 1 < 4 there,
+    // as for `2 +`; 4.0-unstable's error, under every profile.
+    [InlineData("(print: 1 + < 4)", "parse error")]
     // 3.3.9 compares a missing right side as 0; 4.0 errors, and so do we.
     [InlineData("(print: 3 and < 4)", "I need usable code to be right of <.")]
     [InlineData("(set: $a to 20)(print: $a > 1 and < 5 or > 10)", "I need usable code to be right of >.")]
@@ -179,6 +206,8 @@ namespace Harlowe.Tests.Runtime
     [InlineData("$a is  not   <= 5", "is not <=")]
     [InlineData("$a is is > 5", "is is >")]
     [InlineData("$a is not is < 5", "is not is <")]
+    [InlineData("$a is not > 5", "is not >")]
+    [InlineData("$a is is is not is < 5", "is is is not is <")]
     public void IsBeforeAnInequality_LexesAsOneToken(string expression, string spelling)
     {
       var tokens = new HarloweTokenizer(HarloweProfile.V3).Tokenize("(print: " + expression + ")");
@@ -244,6 +273,10 @@ namespace Harlowe.Tests.Runtime
     [InlineData("(print: 3 is (< 4))")]
     [InlineData("(print: (find: _x where _x > 1 and < 3, 1, 2, 3))")]
     [InlineData("(print: 3 < 4 and 5)")]
+    [InlineData("(print: 3 and (4 < 5))")]
+    [InlineData("(print: (3 and 4) and 5 < 6)")]
+    [InlineData("(print: 3 is not (< 4))")]
+    [InlineData("(print: 10 and 4 is not < 5)")]
     public void ThePrinter_KeepsWhatElisionDependsOn(string source)
     {
       var body = new HarloweBodyParser().Parse(new HarloweTokenizer(HarloweProfile.V3).Tokenize(source));

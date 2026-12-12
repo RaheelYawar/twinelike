@@ -470,7 +470,34 @@ namespace Harlowe.Runtime
       string reversed = ReverseComparison(comparison.Operator);
       if (reversed == "typifies" || reversed == "untypifies")
         return HarloweValue.OfError($"This use of \"{written}\" and \"{logical}\" can't be inferred, so write \"__ {written} __ {logical} __ {written} __\".");
+      // Reference swaps a copy of the comparison's token with the reversed
+      // operator, and the copy keeps the token's `negate`, so a negated
+      // inequality is negated again: `10 and 4 is not < 5` compares `5 > 4`
+      // and is true in 3.3.9 and 4.0-unstable alike. The operands on the left
+      // are compared without it, `5 <= 10`.
+      if (IsNegatedInequality(comparison)) reversed = NegateInequality(reversed);
       return Evaluate(new BinaryOpNode { Operator = reversed, Left = comparison.Right, Right = comparison.Left });
+    }
+
+    /// <summary>True for an inequality written with a <c>not</c>, such as <c>is not &lt;</c>.</summary>
+    private static bool IsNegatedInequality(BinaryOpNode comparison)
+    {
+      string op = comparison.Operator;
+      return (op == "<" || op == "<=" || op == ">" || op == ">=")
+        && comparison.SourceOperator != null
+        && comparison.SourceOperator.IndexOf(" not ", System.StringComparison.Ordinal) >= 0;
+    }
+
+    /// <summary>Reference's <c>inequalityNegator</c> in <c>ts/twinescript/runner.ts</c>.</summary>
+    private static string NegateInequality(string op)
+    {
+      switch (op)
+      {
+        case ">": return "<=";
+        case "<": return ">=";
+        case ">=": return "<";
+        default: return ">";
+      }
     }
 
     /// <summary>

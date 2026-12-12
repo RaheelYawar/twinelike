@@ -25,6 +25,11 @@ namespace Harlowe.Tokens
 
     private bool _hasVerbatim;
 
+    // The last run of `is` and `is not` that ended in no inequality sign, from
+    // just past its first `is` to where it stopped. See TryFusePrefixedInequality.
+    private int _unfusedFrom;
+    private int _unfusedTo;
+
     private readonly HarloweProfile _profile;
 
     /// <summary>
@@ -91,6 +96,8 @@ namespace Harlowe.Tokens
       _inLink = false;
       _fronts = new MarkupFronts();
       _hasVerbatim = false;
+      _unfusedFrom = 0;
+      _unfusedTo = 0;
       _wholeEnds = null;
 
       while (_pos < _src.Length)
@@ -1461,29 +1468,57 @@ namespace Harlowe.Tokens
     /// </summary>
     private bool TryFusePrefixedInequality(int startPos, int startLine, int startCol)
     {
-      // Built only once the run goes past a lone `is`, which most don't.
-      StringBuilder spelling = null;
-      int p = _pos;
+      // Every `is` in a run that ends in no sign scans the same rest of the run
+      // to the same end, so the run is remembered rather than scanned again
+      // from each of its words, which took quadratic time on a long run.
+      if (_pos >= _unfusedFrom && _pos < _unfusedTo) return false;
+      int end = ScanPrefixedInequality(_pos, null, out int stop);
+      if (end < 0)
+      {
+        _unfusedFrom = _pos;
+        _unfusedTo = stop;
+        return false;
+      }
+      // A second pass spells the token, so a run that fails, such as most
+      // `is not`s, allocates nothing.
+      var spelling = new StringBuilder("is");
+      ScanPrefixedInequality(_pos, spelling, out _);
+      AdvanceTo(end);
+      Emit(TokenType.Operator, spelling.ToString(), startPos, startLine, startCol);
+      return true;
+    }
+
+    /// <summary>
+    /// Walks a run of <c>is</c> and <c>is not</c> from <paramref name="p"/>,
+    /// just past an <c>is</c>, to an inequality sign. Returns the position
+    /// after the sign, or -1 when the run ends without one, with
+    /// <paramref name="stop"/> where it ended. Appends the run's later words and
+    /// the sign to <paramref name="spelling"/>, when there is one.
+    /// </summary>
+    private int ScanPrefixedInequality(int p, StringBuilder spelling, out int stop)
+    {
       while (true)
       {
         int q = SkipMarkupSpace(p);
         if (q > p && WordAt(q, "not"))
         {
-          (spelling ?? (spelling = new StringBuilder("is"))).Append(" not");
+          spelling?.Append(" not");
           p = q + 3;
           q = SkipMarkupSpace(p);
         }
         if (q < _src.Length && (_src[q] == '<' || _src[q] == '>'))
         {
-          bool orEqual = q + 1 < _src.Length && _src[q + 1] == '=';
-          (spelling ?? (spelling = new StringBuilder("is"))).Append(' ').Append(_src[q]);
-          if (orEqual) spelling.Append('=');
-          AdvanceTo(q + (orEqual ? 2 : 1));
-          Emit(TokenType.Operator, spelling.ToString(), startPos, startLine, startCol);
-          return true;
+          int end = q + (q + 1 < _src.Length && _src[q + 1] == '=' ? 2 : 1);
+          spelling?.Append(' ').Append(_src, q, end - q);
+          stop = q;
+          return end;
         }
-        if (!WordAt(q, "is")) return false;
-        (spelling ?? (spelling = new StringBuilder("is"))).Append(" is");
+        if (!WordAt(q, "is"))
+        {
+          stop = q;
+          return -1;
+        }
+        spelling?.Append(" is");
         p = q + 2;
       }
     }
