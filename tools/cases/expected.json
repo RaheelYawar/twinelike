@@ -4,8 +4,8 @@
     "compared": 103470
   },
   "macros": {
-    "matched": 2030,
-    "compared": 2088
+    "matched": 2065,
+    "compared": 2123
   },
   "custom": {
     "matched": 690,
@@ -64,11 +64,11 @@
     "compared": 6
   },
   "specs:3.3.9": {
-    "matched": 5699,
+    "matched": 5705,
     "compared": 7001
   },
   "specs:4.0.0": {
-    "matched": 5711,
+    "matched": 5717,
     "compared": 7001
   },
   "walks:early-in-the-morning": {
