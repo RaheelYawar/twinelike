@@ -91,6 +91,7 @@ namespace Harlowe.Tests.Twee
       Assert.Equal("$a's (it)", PrintExpr("$a's (it)"));
       Assert.Equal("(it) of $a", PrintExpr("(it) of $a"));
       Assert.Equal("$a's it", PrintExpr("$a's it"));
+      Assert.Equal("its (it)", PrintExpr("its (it)"));
     }
 
     // ----- Body round-trips -----

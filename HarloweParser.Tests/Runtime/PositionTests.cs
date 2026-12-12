@@ -70,6 +70,14 @@ namespace Harlowe.Tests.Runtime
     [InlineData("(print: (\"2nd\") of \"abc\")", "b")]
     [InlineData("(print: (a:5,6)'s (\"length\") + 1)", "3")]
     [InlineData("(print: (a:5,6,7)'s (range:1,2)'s 2nd)", "6")]
+    // A name giving a number joins a string's characters as text, and any
+    // value with properties takes an array of names.
+    [InlineData("(print: \"abc\"'s (a: \"length\"))", "3")]
+    [InlineData("(print: \"abc\"'s (a: 1, \"length\"))", "a3")]
+    [InlineData("(print: red's (a: \"r\", \"g\"))", "230,25")]
+    [InlineData("(print: (ds: 1, 2)'s (a: \"length\", \"length\"))", "2,2")]
+    [InlineData("(print: (num-type _a)'s (a: \"name\", \"datatype\"))", "a,[the num datatype]")]
+    [InlineData("(print: (a: 2, 1) is (a: 2, 1))(print: its (it))", "true1,2")]
     public void Read_MatchesHarlowe(string source, string expected)
     {
       var buf = RenderRaw(source);
@@ -171,6 +179,18 @@ namespace Harlowe.Tests.Runtime
     [InlineData("(set: $a to (a:5,6,7))(set: $a's (\"last\") to 0)(print: $a)", "5,6,0")]
     [InlineData("(set: $a to (a:5,6,7))(set: $a's (\"1ST\") to 0)(print: $a)", "0,6,7")]
     [InlineData("(set: $a to (a:5,6,7))(set: $a's (-1) to 0)(print: $a)", "5,6,0")]
+    // A value that isn't an array or string goes whole into an array's one
+    // position, and sets nothing at several, or at a datamap's names.
+    [InlineData("(set: $a to (a: 5, 6))(set: $a's (a: 1) to 0)(print: $a)", "0,6")]
+    [InlineData("(set: $a to (a: 5, 6))(set: $a's (a: \"last\") to 0)(print: $a)", "5,0")]
+    [InlineData("(set: $a to (a: 5, 6))(set: $a's (a: 3) to 0)(print: $a)", "5,6,0")]
+    [InlineData("(set: $a to (a: (a: 5, 6)))(set: $a's 1st's (a: 1) to 0)(print: $a)", "0,6")]
+    [InlineData("(set: $a to (a: 5, 6))(put: 0 into $a's (a: 2))(print: $a)", "5,0")]
+    [InlineData("(set: $a to (a: 5, 6, 7))(set: $a's (a: 1, 2) to 0)(print: $a)", "5,6,7")]
+    [InlineData("(set: $d to (dm: \"a\", 1))(set: $d's (a: \"a\") to 0)(print: $d's a)", "1")]
+    [InlineData("(set: $s to \"abc\")(set: $s's (a: 1, 2)'s 1st to \"z\")(print: $s)", "zbc")]
+    [InlineData("(set: $d to (dm: \"a\", (a: 1), \"b\", (a: 2)))(set: $d's (a: \"a\", \"b\")'s 1st to 9)(print: $d's a)", "9")]
+    [InlineData("(set: $d to (dm: \"it\", 1, \"x\", 2))(print: \"x\" is \"x\")(set: $d's (it) to 9)(print: $d's x)", "true9")]
     public void Write_MatchesHarlowe(string source, string expected)
     {
       var buf = RenderRaw(source);
@@ -192,6 +212,15 @@ namespace Harlowe.Tests.Runtime
     // position, and leaves a hole for a position past the end.
     [InlineData("(set: $a to (a:5,6,7))(set: $a's (a:1,2) to (a:8))(print: $a)", "because it has only 1 value", "5,6,7")]
     [InlineData("(set: $a to (a:5,6,7))(set: $a's (a:5) to (a:8))(print: $a)", "out of range", "5,6,7")]
+    [InlineData("(set: $a to (a: 5, 6))(set: $a's (a: 4) to 0)(print: $a)", "out of range", "5,6")]
+    // A write that changes nothing still refuses a constant and an
+    // unstorable value, and 0thlast names no position.
+    [InlineData("(set: const-type $a to (a: 5, 6, 7))(set: $a's (a: 1, 2) to 0)(print: $a)", "restricted to a constant value", "5,6,7")]
+    [InlineData("(set: const-type $d to (dm: \"a\", 1))(set: $d's (a: \"a\") to 0)(print: $d's a)", "restricted to a constant value", "1")]
+    [InlineData("(set: $a to (a: 5, 6, 7))(set: $a's (a: 1, 2) to $a's some)(print: $a)", "can't be stored", "5,6,7")]
+    [InlineData("(set: $a to (a: 5, 6, 7))(set: $a's (\"0thlast\") to 9)(print: $a)", "position 0", "5,6,7")]
+    [InlineData("(set: $a to (a: 5, 6, 7))(set: $a's (a: \"0thlast\") to (a: 9))(print: $a)", "position 0", "5,6,7")]
+    [InlineData("(set: $a to (a: 5, 6, 7))(set: $a's 0thlast to 9)(print: $a)", "position 0", "5,6,7")]
     public void Write_Errors(string source, string message, string expected)
     {
       var buf = RenderRaw(source);
@@ -202,8 +231,8 @@ namespace Harlowe.Tests.Runtime
     }
 
     [Theory]
-    // Moving positions deletes each distinct one, highest first, and the
-    // destination gets every value in the order asked.
+    // Moving positions deletes each distinct one, as reference's delete()
+    // does, and the destination gets every value in the order asked.
     [InlineData("(set: $a to (a:5,6,7))(move: $a's (a:3,1) into $b)(print: $a)/(print: $b)", "6/7,5")]
     [InlineData("(set: $a to (a:5,6,7))(move: $a's (a:1,1) into $b)(print: $a)/(print: $b)", "6,7/5,5")]
     [InlineData("(set: $a to (a:5,6,7))(move: $a's (a:-1,1) into $b)(print: $a)/(print: $b)", "6/7,5")]
@@ -215,6 +244,18 @@ namespace Harlowe.Tests.Runtime
     [InlineData("(set: $a to (a:(a:1,2),(a:3,4)))(move: $a's 1st's (a:1) into $b)(print: $a)/(print: $b)", "2,3,4/1")]
     [InlineData("(set: $a to (a:5,6,7))(move: $a's (-1) into $b)(print: $a)/(print: $b)", "5,6/7")]
     [InlineData("(set: $a to (a:5,6,7))(move: $a's (\"last\") into $b)(print: $a)/(print: $b)", "5,6/7")]
+    // Reference sorts the positions once, then counts each from-end one
+    // against what's left.
+    [InlineData("(set: $a to (a: 5, 6, 7))(move: $a's (a: -1, -2) into $b)(print: $a)/(print: $b)", "6/7,6")]
+    [InlineData("(set: $a to (a: 5, 6, 7))(move: $a's (a: 3, -1) into $b)(print: $a)/(print: $b)", "5/7,7")]
+    [InlineData("(set: $a to (a: 5, 6, 7))(move: $a's (a: -3, 1) into $b)(print: $a)/(print: $b)", "7/5,5")]
+    [InlineData("(set: $a to \"abcd\")(move: $a's (a: \"last\", \"2ndlast\") into $b)(print: $a)/(print: $b)", "ac/dc")]
+    [InlineData("(set: $a to \"abcde\")(move: $a's (a: -1, -2, -3) into $b)(print: $a)/(print: $b)", "bd/edc")]
+    [InlineData("(set: $a to (a: 5, 6, 7))(move: $a's (a: -1, 1) into $a's 4th)(print: $a)", "6,7")]
+    [InlineData("(set: $c to red)(move: $c's (\"r\") into $x)(print: $x)", "230")]
+    [InlineData("(set: $c to red)(move: $c's (a: \"r\", \"g\") into $x)(print: $x)", "230,25")]
+    [InlineData("(set: $c to red)(print: \"r\" is \"r\")(move: $c's (it) into $x)(print: $x)", "true230")]
+    [InlineData("(set: $d to (dm: \"it\", 1, \"x\", 2))(print: \"x\" is \"x\")(move: $d's (it) into $b)(print: $b)", "true2")]
     // These only copy: a length, a range, positions mid-chain, or a
     // destructuring pattern.
     [InlineData("(set: $a to (a:5,6,7))(move: $a's (a:\"length\") into $b)(print: $a)/(print: $b)", "5,6,7/3")]
@@ -286,6 +327,14 @@ namespace Harlowe.Tests.Runtime
       var buf = RenderRaw("(set: $s to (str-repeated: 20000, \"ab\"))(move: $s's (range: 1, 40000) into $b)(print: $b's length)/(print: $s's length)");
       Assert.Empty(Errors(buf));
       Assert.Equal("40000/0", buf.Text);
+    }
+
+    [Fact]
+    public void ManyRandomPositions_InALongString()
+    {
+      var buf = RenderRaw("(set: $s to (str-repeated: 20000, \"ab\"))(print: ($s's (repeated: 20000, \"random\"))'s length)");
+      Assert.Empty(Errors(buf));
+      Assert.Equal("20000", buf.Text);
     }
 
     [Fact]

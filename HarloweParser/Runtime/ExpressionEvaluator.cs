@@ -163,7 +163,8 @@ namespace Harlowe.Runtime
     {
       // Dispatch on operator first so `its` can hold onto the operand's AST
       // shape — `its name` needs to see IdentifierNode("name") as a key, not
-      // evaluate it into an "unknown identifier" error.
+      // evaluate it into an "unknown identifier" error, and `its (it)`
+      // evaluates its bracketed one.
       switch (node.Operator)
       {
         case "its":
@@ -582,7 +583,7 @@ namespace Harlowe.Runtime
     {
       // Property access keeps the accessor side as a node, so an
       // IdentifierNode is a key or property name rather than evaluated as an
-      // unknown identifier.
+      // unknown identifier, unless it's in brackets.
       if (node.Operator == "'s") return ResolveProperty(left, node.Right);
       if (node.Operator == "-type") return TypedVar(node, left, isRest: false);
 
@@ -896,25 +897,27 @@ namespace Harlowe.Runtime
     /// </summary>
     private HarloweValue WriteVariable(string name, bool isTemporary, HarloweValue value)
     {
-      var storable = UnstorableError(value);
-      if (storable != null) return storable;
-
-      var restriction = _store.GetTypeRestriction(name, isTemporary);
-      if (restriction != null)
-      {
-        string variable = (isTemporary ? "_" : "$") + name;
-        if (restriction.Kind == HarloweValueKind.Datatype && restriction.AsDatatype.Name == "const")
-        {
-          if (_store.Get(name, isTemporary) != null)
-            return HarloweValue.OfError($"I can't alter {variable} because it's been restricted to a constant value.");
-        }
-        else if (!Matches(value, restriction, _registry?.Context))
-        {
-          return HarloweValue.OfError($"I can't set {variable} to {value.ObjectName} because it's been restricted to {restriction.ToSource()}-type data.");
-        }
-      }
+      var refusal = UnstorableError(value) ?? RestrictionError(name, isTemporary, value);
+      if (refusal != null) return refusal;
       _store.Set(name, isTemporary, NamedForStorage(value, (isTemporary ? "_" : "$") + name));
       return null;
+    }
+
+    /// <summary>The variable's type restriction refusing <paramref name="value"/>, or null.</summary>
+    private HarloweValue RestrictionError(string name, bool isTemporary, HarloweValue value)
+    {
+      var restriction = _store.GetTypeRestriction(name, isTemporary);
+      if (restriction == null) return null;
+      string variable = (isTemporary ? "_" : "$") + name;
+      if (restriction.Kind == HarloweValueKind.Datatype && restriction.AsDatatype.Name == "const")
+      {
+        return _store.Get(name, isTemporary) != null
+          ? HarloweValue.OfError($"I can't alter {variable} because it's been restricted to a constant value.")
+          : null;
+      }
+      return Matches(value, restriction, _registry?.Context)
+        ? null
+        : HarloweValue.OfError($"I can't set {variable} to {value.ObjectName} because it's been restricted to {restriction.ToSource()}-type data.");
     }
 
     /// <summary>
@@ -1076,7 +1079,7 @@ namespace Harlowe.Runtime
       var result = ResolveProperty(container, accessor, out var key);
       if (key != null && key.IsError) madeRef = false;
       else madeRef = !result.IsError
-        || NameCompiles(container, key ?? HarloweValue.OfString(((IdentifierNode)accessor).Name));
+        || NameCompiles(container, key ?? HarloweValue.OfString(WrittenName(accessor)));
       return result;
     }
 
@@ -1238,11 +1241,19 @@ namespace Harlowe.Runtime
       else if (last.Kind == WriteKind.ArrayPositions || last.Kind == WriteKind.DatamapNames)
       {
         // 3.3.9 sets each position to the value's item at the same place. A
-        // value that isn't an array or string sets nothing there, and nor
-        // does it here. Where it has too few items 3.3.9 sets the rest to
-        // JavaScript's undefined, which prints "undefined"; here it's an error.
-        var items = SequenceItems(value);
-        if (items == null) { _result = value; return; }
+        // value that isn't an array or string it sets at a JavaScript key
+        // made of the positions, which for one array position is that
+        // position, so the value goes there whole, and otherwise names none.
+        // Where it has too few items 3.3.9 sets the rest to JavaScript's
+        // undefined, which prints "undefined"; here it's an error.
+        var items = SingleOrSequenceItems(last, value);
+        if (items == null)
+        {
+          // Nothing changes, but reference's set() still refuses what can't
+          // be stored, and a constant.
+          _result = UnstorableError(value) ?? RestrictionError(root.Name, root.IsTemporary, steps[0].Container) ?? value;
+          return;
+        }
         int wanted = last.Kind == WriteKind.DatamapNames ? last.Keys.Count : last.Indices.Count;
         if (items.Count < wanted)
         {
@@ -1314,6 +1325,15 @@ namespace Harlowe.Runtime
     /// values, or a string's characters. Null for any other value, which 3.3.9
     /// writes to no position.
     /// </summary>
+    /// <summary>
+    /// The values an array-of-positions <paramref name="step"/> writes:
+    /// <see cref="SequenceItems"/>, or <paramref name="value"/> whole at an
+    /// array's one position.
+    /// </summary>
+    private static List<HarloweValue> SingleOrSequenceItems(WriteStep step, HarloweValue value)
+      => SequenceItems(value)
+        ?? (step.Kind == WriteKind.ArrayPositions && step.Indices.Count == 1 ? new List<HarloweValue> { value } : null);
+
     private static List<HarloweValue> SequenceItems(HarloweValue value)
     {
       if (value.Kind == HarloweValueKind.Array) return value.AsArray;
@@ -1551,6 +1571,10 @@ namespace Harlowe.Runtime
         return isLast
           ? HarloweValue.OfError($"the {containerNoun} can only have position data names ('3rd', '1st', (5), etc.), not '{name}'.")
           : HarloweValue.OfError($"{containerNoun} has no property '{name}'");
+      // Reference's compilePropertyIndex refuses 0th and 0thlast alike, so
+      // 0thlast can't name the slot past the end.
+      if (ordIdx == 0)
+        return HarloweValue.OfError($"You can't access elements at position 0 of the {containerNoun}.");
       index = fromEnd ? count - ordIdx + 1 : ordIdx;
       return null;
     }
@@ -1673,7 +1697,7 @@ namespace Harlowe.Runtime
             // empty position. Mid-chain, the value is what was read through
             // these positions, changed below.
             var arr = new List<HarloweValue>(step.Container.AsArray);
-            var items = SequenceItems(child);
+            var items = SingleOrSequenceItems(step, child);
             for (int j = 0; j < step.Indices.Count; j++)
             {
               int index = step.Indices[j];
@@ -2507,22 +2531,38 @@ namespace Harlowe.Runtime
           }
           case HarloweValueKind.Colour:
           {
-            if (WrittenName(accessor) is string written)
+            string name;
+            HarloweValue prop;
+            if (WrittenName(accessor) is string written) name = written;
+            else
             {
-              var prop = container.AsColour.GetProperty(written);
-              if (prop == null)
-                return HarloweValue.OfError($"a colour has no property '{written}'");
-              // Readable, never deletable (reference's canSet catch-all).
-              if (isLast)
+              var keyValue = Evaluate(accessor);
+              if (keyValue.IsError) return keyValue;
+              if (keyValue.Kind == HarloweValueKind.Array)
               {
+                prop = ResolvePositions(container, keyValue.AsArray);
+                if (prop.IsError) return prop;
                 deletable = false;
-                value = prop;
-                return null;
+                if (isLast) { value = prop; return null; }
+                container = prop;
+                continue;
               }
-              container = prop;
-              continue;
+              if (keyValue.Kind != HarloweValueKind.String)
+                return HarloweValue.OfError($"a colour has no property {DescribeKey(keyValue)}");
+              name = keyValue.AsString;
             }
-            return HarloweValue.OfError($"a {container.Kind} has no properties");
+            prop = container.AsColour.GetProperty(name);
+            if (prop == null)
+              return HarloweValue.OfError($"a colour has no property '{name}'");
+            // Readable, never deletable (reference's canSet catch-all).
+            if (isLast)
+            {
+              deletable = false;
+              value = prop;
+              return null;
+            }
+            container = prop;
+            continue;
           }
           default:
             return HarloweValue.OfError($"a {container.Kind} has no properties");
@@ -2653,14 +2693,9 @@ namespace Harlowe.Runtime
           bool isString = container.Kind == HarloweValueKind.String;
           if (!deepest || (!isString && container.Kind != HarloweValueKind.Array)) return false;
           step.Kind = isString ? WriteKind.StringPositions : WriteKind.ArrayPositions;
-          int count = isString ? CodePointCount(container.AsString) : container.AsArray.Count;
-          var indices = new List<int>(frozen[i].Indices.Count);
-          for (int k = 0; k < frozen[i].Indices.Count; k++)
-          {
-            int fromEnd = frozen[i].FromEndOrdinals[k];
-            indices.Add(fromEnd > 0 ? count - fromEnd + 1 : frozen[i].Indices[k]);
-          }
-          step.Indices = indices;
+          // ApplyDelete counts the from-end ones against the container.
+          step.Indices = frozen[i].Indices;
+          step.FromEndOrdinals = frozen[i].FromEndOrdinals;
         }
         else if (step.Kind == WriteKind.DatamapKey)
         {
@@ -2728,20 +2763,16 @@ namespace Harlowe.Runtime
           }
           case WriteKind.ArrayPositions:
           {
-            var items = step.Container.AsArray;
-            var doomed = new HashSet<int>(step.Indices);
-            var arr = new List<HarloweValue>(items.Count);
-            for (int k = 0; k < items.Count; k++) if (!doomed.Contains(k + 1)) arr.Add(items[k]);
+            var arr = new List<HarloweValue>(step.Container.AsArray);
+            RemovePositions(arr, step.Indices, step.FromEndOrdinals);
             child = HarloweValue.OfArray(arr);
             break;
           }
           case WriteKind.StringPositions:
           {
             var characters = CodePoints.Split(step.Container.AsString);
-            var doomed = new HashSet<int>(step.Indices);
-            var kept = new System.Text.StringBuilder();
-            for (int k = 0; k < characters.Count; k++) if (!doomed.Contains(k + 1)) kept.Append(characters[k]);
-            child = HarloweValue.OfString(kept.ToString());
+            RemovePositions(characters, step.Indices, step.FromEndOrdinals);
+            child = HarloweValue.OfString(string.Concat(characters));
             break;
           }
           default:
@@ -2758,6 +2789,45 @@ namespace Harlowe.Runtime
       }
       return child;
     }
+
+    /// <summary>
+    /// Removes several positions as reference's <c>delete()</c> in
+    /// <c>ts/internaltypes/varref.ts</c> does: the distinct positions, a
+    /// from-end one kept as written, are sorted once from the highest down,
+    /// then each is removed in turn, and <c>objectOrMapDelete</c> counts a
+    /// from-end one against what's left. So
+    /// <c>(move: $a's (a: -1, -2) into $b)</c> on <c>(a: 5, 6, 7)</c> leaves
+    /// <c>(a: 6)</c>, as in 3.3.9, and a from-end position past the
+    /// shrunk start removes nothing.
+    /// </summary>
+    private static void RemovePositions<T>(List<T> items, List<int> indices, List<int> fromEnds)
+    {
+      // Reference's compiled keys: 0-based from the start, negative from the end.
+      var keys = new List<int>(indices.Count);
+      var seen = new HashSet<int>();
+      for (int k = 0; k < indices.Count; k++)
+      {
+        int key = fromEnds[k] > 0 ? -fromEnds[k] : indices[k] - 1;
+        if (seen.Add(key)) keys.Add(key);
+      }
+      int count = items.Count;
+      var order = new List<int>(keys.Count);
+      for (int k = 0; k < keys.Count; k++) order.Add(k);
+      // JavaScript's sort is stable, so ties keep their written order.
+      order.Sort((a, b) =>
+      {
+        int byPosition = Counted(keys[b], count).CompareTo(Counted(keys[a], count));
+        return byPosition != 0 ? byPosition : a.CompareTo(b);
+      });
+      for (int k = 0; k < order.Count; k++)
+      {
+        int at = Counted(keys[order[k]], items.Count);
+        if (at >= 0 && at < items.Count) items.RemoveAt(at);
+      }
+    }
+
+    /// <summary>Reference's <c>convertNegativeProp</c>: a from-end key in range counted from the start.</summary>
+    private static int Counted(int key, int count) => key < 0 && -key <= count ? count + key : key;
 
     public void Visit(MacroCallNode node)
     {
@@ -3347,8 +3417,8 @@ namespace Harlowe.Runtime
     /// Resolve a property/key/index off <paramref name="container"/>. The
     /// accessor's AST shape matters: an <see cref="IdentifierNode"/> is treated
     /// as a name (datamap key, or reserved property like <c>length</c> on
-    /// arrays/strings); anything else is evaluated as a value and dispatched by
-    /// container kind. Errors on the container short-circuit unchanged.
+    /// arrays/strings) unless it's in brackets; anything else is evaluated as
+    /// a value and dispatched by container kind. Errors on the container short-circuit unchanged.
     /// </summary>
     private HarloweValue ResolveProperty(HarloweValue container, IExpressionNode accessor)
       => ResolveProperty(container, accessor, out _);
@@ -3383,12 +3453,17 @@ namespace Harlowe.Runtime
       // "2ndtolast" is a range.
       if (key.Kind == HarloweValueKind.String)
         return ResolveIdentifierAccessor(container, key.AsString);
-      if (key.Kind == HarloweValueKind.Array
-          && (container.Kind == HarloweValueKind.Array || container.Kind == HarloweValueKind.String
-              || container.Kind == HarloweValueKind.Datamap))
+      // Reference reads each of an array's names before it looks at the
+      // container, so any value with properties takes one.
+      if (key.Kind == HarloweValueKind.Array && TakesPropertyArray(container.Kind))
         return ResolvePositions(container, key.AsArray);
       return ResolveValueAccessor(container, key);
     }
+
+    private static bool TakesPropertyArray(HarloweValueKind kind)
+      => kind == HarloweValueKind.Array || kind == HarloweValueKind.String || kind == HarloweValueKind.Datamap
+        || kind == HarloweValueKind.Colour || kind == HarloweValueKind.Dataset
+        || kind == HarloweValueKind.TypedVar || kind == HarloweValueKind.CustomMacro;
 
     /// <summary>
     /// An array of positions or data names, <c>$a's (a: 1, 3)</c> or
@@ -3411,6 +3486,9 @@ namespace Harlowe.Runtime
       {
         var position = positions[i];
         int at = isString ? CharacterPosition(position, characters.Count) : 0;
+        if (isString && at == 0 && characters.Count > 0
+            && position.Kind == HarloweValueKind.String && position.AsString == "random")
+          at = RandomIndex(characters.Count);
         if (at > 0)
         {
           text.Append(characters[at - 1]);
@@ -3424,7 +3502,8 @@ namespace Harlowe.Runtime
         if (value.IsError) return value;
         if (value.Kind == HarloweValueKind.Determiner)
           return HarloweValue.OfError($"I can't use {value.ObjectName} as one of several values.");
-        if (isString) text.Append(value.AsString);
+        // A name like "length" gives a number, which 3.3.9 joins in as text.
+        if (isString) text.Append(value.Kind == HarloweValueKind.String ? value.AsString : value.ToHarloweString());
         else values.Add(value);
       }
       return isString ? HarloweValue.OfString(text.ToString()) : HarloweValue.OfArray(values);
