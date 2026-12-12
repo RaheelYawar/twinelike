@@ -19,26 +19,34 @@ namespace Harlowe.Runtime
     /// <summary>The array, string or dataset it was taken from.</summary>
     public readonly HarloweValue Determined;
 
-    /// <summary>The values it stands for: an array's or dataset's values, or a string's characters, by code point.</summary>
-    internal readonly List<HarloweValue> Items;
+    private List<HarloweValue> _items;
+
+    /// <summary>
+    /// The values it stands for: an array's or dataset's values, or a
+    /// string's characters, by code point. Built when first asked for, since
+    /// a <c>start</c> or <c>end</c> of a string is compared without them.
+    /// </summary>
+    internal List<HarloweValue> Items => _items ?? (_items = ItemsOf(Determined));
 
     internal DeterminerValue(string determiner, HarloweValue determined)
     {
       Determiner = determiner;
       Determined = determined;
+    }
+
+    private static List<HarloweValue> ItemsOf(HarloweValue determined)
+    {
       switch (determined.Kind)
       {
         case HarloweValueKind.String:
           var characters = CodePoints.Split(determined.AsString);
-          Items = new List<HarloweValue>(characters.Count);
-          for (int i = 0; i < characters.Count; i++) Items.Add(HarloweValue.OfString(characters[i]));
-          break;
+          var items = new List<HarloweValue>(characters.Count);
+          for (int i = 0; i < characters.Count; i++) items.Add(HarloweValue.OfString(characters[i]));
+          return items;
         case HarloweValueKind.Dataset:
-          Items = new List<HarloweValue>(determined.AsDataset);
-          break;
+          return new List<HarloweValue>(determined.AsDataset);
         default:
-          Items = new List<HarloweValue>(determined.AsArray);
-          break;
+          return new List<HarloweValue>(determined.AsArray);
       }
     }
 
@@ -55,8 +63,11 @@ namespace Harlowe.Runtime
     /// <summary>Reference's <c>objectName</c>, like <c>"some values" of an array (with the number 1)</c>.</summary>
     internal string ObjectName => Prefix + Determined.ObjectName;
 
+    /// <summary>Reference's <c>TwineScript_TypeName</c>, like <c>"some values" of a data structure</c>.</summary>
+    internal string TypeName => Prefix + "a data structure";
+
     /// <summary>What printing one would show, reference's <c>print()</c>, though nothing prints one.</summary>
-    internal string PrintedName => "[" + Prefix + "a data structure]";
+    internal string PrintedName => "[" + TypeName + "]";
 
     /// <summary>Source form, like <c>some of (a:1,2)</c>, or null when the determined value has none.</summary>
     internal string ToSource(int depth)

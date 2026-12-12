@@ -109,6 +109,10 @@ namespace Harlowe.Tests.Runtime
     [InlineData("(print: start of \"ab\" is not all of \"a\")", "false")]
     [InlineData("(print: start of \"ab\" is not some of \"xy\")", "false")]
     [InlineData("(print: start of \"abc\" is all of (a:\"\",\"a\"))", "false")]
+    [InlineData("(print: some of (a: \"a\", \"x\") is start of \"ab\")", "true")]
+    [InlineData("(print: all of (a: \"\", \"a\") is start of \"ab\")", "true")]
+    [InlineData("(print: end of \"abc\" is some of \"xc\")", "true")]
+    [InlineData("(set: $a to (a: 1, 2))(print: $a is $a and its some is 2)", "true")]
     // With elided comparisons, prefixed inequalities and `not`.
     [InlineData("(print: some of (a:1,2) is 1 or 2)", "true")]
     [InlineData("(print: (a:1,2)'s all is 1 or 2)", "false")]
@@ -124,6 +128,18 @@ namespace Harlowe.Tests.Runtime
     [InlineData("(print: any of (dm:\"any\",5))", "5")]
     // The determined value is left as it was.
     [InlineData("(set: $a to (a:1,2))(print: $a's some is 2)(print: $a)", "true1,2")]
+    // With `is`, only the run as long as the other value can equal it.
+    [InlineData("(print: end of \"\" is (a:))", "true")]
+    [InlineData("(print: start of (a: 1, 2) is (a: 1))", "true")]
+    [InlineData("(print: end of (a: 1, 2) is not (a: 2))", "false")]
+    [InlineData("(print: start of \"ab\" is 5)", "false")]
+    [InlineData("(set: $a to (range: 1, 20000))(print: start of $a is (a: 0))", "false")]
+    [InlineData("(set: $a to (range: 1, 20000))(print: start of $a is not (a: 0))", "true")]
+    [InlineData("(set: $s to (str-repeated: 20000, 'a'))(print: start of $s is 'b')", "false")]
+    [InlineData("(set: $s to (str-repeated: 20000, 'a'))(print: end of $s is (str-repeated: 3, 'a'))", "true")]
+    // Anything else compares every run, and two determiners every pair.
+    [InlineData("(set: $s to (str-repeated: 3000, 'a'))(print: start of $s matches 'b')", "false")]
+    [InlineData("(set: $a to (range: 1, 3000))(print: some of $a is some of $a)", "true")]
     public void Determiner_MatchesHarlowe(string source, string expected)
     {
       var buf = RenderRaw(source);
@@ -166,6 +182,7 @@ namespace Harlowe.Tests.Runtime
     [InlineData("(print: some of (a:\"x\") > 1)")]
     [InlineData("(print: some of (a:1,2) contains 1)")]
     [InlineData("(print: some of (a:1,2) does not contain 1)")]
+    [InlineData("(print: all of (a: 0, \"x\") > 1)")]
     // Only arrays, strings and datasets have determiners, and the names are
     // case-sensitive.
     [InlineData("(print: some of 2 is 1)")]
@@ -184,6 +201,97 @@ namespace Harlowe.Tests.Runtime
       var buf = RenderRaw(source);
       Assert.Single(Errors(buf));
       Assert.Equal(string.Empty, buf.Text);
+    }
+
+    [Theory]
+    // 3.3.9 checks a custom macro's values against its types, which any-type
+    // passes, then stores each without a word when storing fails, so a
+    // determiner or hook name leaves its parameter unset: reading it is an
+    // error, and a body that doesn't read it runs. A spread parameter holds
+    // the values before the last until it has them all.
+    [InlineData("(set: $f to (macro: any-type _x, [(output-data: 1)]))(print: ($f: some of (a: 1, 2)))", "1", 0)]
+    [InlineData("(set: $f to (macro: any-type _x, [(output-data: _x)]))(print: ($f: some of (a: 1, 2)))", "", 1)]
+    [InlineData("(set: $f to (macro: any-type _x, [(output-data: _x is 2)]))(print: ($f: some of (a: 1, 2)))", "", 1)]
+    [InlineData("(set: $g to (macro: ...any-type _x, [(output-data: 1)]))(print: ($g: some of (a: 1, 2)))", "1", 0)]
+    [InlineData("(set: $g to (macro: ...any-type _x, [(output-data: _x)]))(print: ($g: some of (a: 1, 2)))", "", 1)]
+    [InlineData("(set: $g to (macro: ...any-type _x, [(output-data: _x's length)]))(print: ($g: some of (a: 1, 2)))", "", 1)]
+    [InlineData("(set: $g to (macro: ...any-type _x, [(output-data: _x's length)]))(print: ($g: 5, some of (a: 1, 2)))", "1", 0)]
+    [InlineData("(set: $g to (macro: ...any-type _x, [(output-data: _x's length)]))(print: ($g: 5, 6, some of (a: 1, 2)))", "2", 0)]
+    [InlineData("(set: $f to (macro: any-type _x, [(output-data: 1)]))(print: ($f: ?h))", "1", 0)]
+    [InlineData("(set: $f to (macro: any-type _x, [(output-data: _x)]))(print: ($f: ?h))", "", 1)]
+    // That leaves 3.3.9 an array holding the determiner when a value comes
+    // after it, whose length is 1. No array holds one here, so the spread
+    // parameter is unset.
+    [InlineData("(set: $g to (macro: ...any-type _x, [(output-data: _x's length)]))(print: ($g: some of (a: 1, 2), 5))", "", 1)]
+    // everything-type refuses one, and so does an array.
+    [InlineData("(set: $f to (macro: everything-type _x, [(output-data: 1)]))(print: ($f: some of (a: 1, 2)))", "", 2)]
+    [InlineData("(set: $f to (macro: any-type _x, [(output-data: 1)]))(print: ($f: (a: some of (a: 1, 2))))", "", 1)]
+    public void ACustomMacroGivenADeterminer_LeavesItsParameterUnset(string source, string expected, int errorCount)
+    {
+      var buf = RenderRaw(source);
+      Assert.Equal(errorCount, Errors(buf).Count);
+      Assert.Equal(expected, buf.Text);
+    }
+
+    [Theory]
+    // A type can't be a value that can't be stored.
+    [InlineData("(set: $m to (macro: (some of (a: 1))-type _x, [(output-data: 1)]))(print: 'ok')", "ok",
+      "The -type syntax can't have \"some values\" of a data structure to its left.")]
+    [InlineData("(print: ((all of (a: 1))-type _x)'s datatype is 1)", "",
+      "The -type syntax can't have \"all values\" of a data structure to its left.")]
+    [InlineData("(print: some of (a: 1) is 1)(set: it-type $x to it)(set: $x to 5)$x", "true5",
+      "The -type syntax can't have \"some values\" of a data structure to its left.")]
+    [InlineData("(set: $f to (macro: (?h)-type _x, [(output-data: 1)]))(print: 'ok')", "ok",
+      "The -type syntax can't have a hook name (like ?this) to its left.")]
+    [InlineData("(print: ((?h)-type _y)'s name)", "",
+      "The -type syntax can't have a hook name (like ?this) to its left.")]
+    public void TypeOfAnUnstorableValue_IsAnError(string source, string expected, string message)
+    {
+      var buf = RenderRaw(source);
+      var errors = Errors(buf);
+      Assert.Single(errors);
+      Assert.Equal(message, errors[0]);
+      Assert.Equal(expected, buf.Text);
+    }
+
+    [Theory]
+    // (move:) reads the determiner into `it`, can't store it, and leaves the
+    // source as it was.
+    [InlineData("(set: $a to (a: 1, 2))(move: $a's some into $b)(print: it)", "", 2)]
+    [InlineData("(set: $ds to (ds: 1, 2))(move: $ds's some into $b)(print: it)", "", 2)]
+    [InlineData("(set: $a to (a: 1, 2))(move: $a's some into $b)$a", "1,2", 1)]
+    [InlineData("(set: $a to (a: 1, 2))(move: $a's start into $b)(print: $a)", "1,2", 1)]
+    [InlineData("(set: $a to (a: 1, 2))(print: 2 < 3)(put: $a's all into $b)(print: it)", "true", 2)]
+    public void MovingADeterminer_LeavesItInIt(string source, string expected, int errorCount)
+    {
+      var buf = RenderRaw(source);
+      var errors = Errors(buf);
+      Assert.Equal(errorCount, errors.Count);
+      Assert.EndsWith("can't be stored.", errors[0]);
+      Assert.Equal(expected, buf.Text);
+    }
+
+    [Fact]
+    public void ADeterminerName_CantBeSetUnderHarlowe3_AndAnyIsNoNameUnderHarlowe4()
+    {
+      var v3 = RenderRaw("(set: $a to (a: 1, 2))(set: $a's any to 3)$a");
+      Assert.Equal("1,2", v3.Text);
+      Assert.Equal(new[] { "I can't forcibly alter the 'any' of the array." }, Errors(v3));
+
+      var v4 = RenderRaw("(set: $a to (a: 1, 2))(set: $a's any to 3)$a", HarloweProfile.V4);
+      Assert.Equal("1,2", v4.Text);
+      Assert.Single(Errors(v4));
+      Assert.DoesNotContain("forcibly", Errors(v4)[0]);
+    }
+
+    [Fact]
+    public void ADeterminerComparison_StopsWhenTheRendersWorkBudgetRunsOut()
+    {
+      // 20,000 values compared with 20,000 is 400 million comparisons, which
+      // 3.3.9 would make, freezing the page.
+      var buf = RenderRaw("(set: $a to (range: 1, 20000))(print: some of $a is some of $a)");
+      Assert.Equal(string.Empty, buf.Text);
+      Assert.Equal(new[] { "I was given values too large or nested too deeply to compare." }, Errors(buf));
     }
 
     [Fact]

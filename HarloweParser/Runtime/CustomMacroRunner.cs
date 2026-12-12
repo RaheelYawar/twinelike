@@ -176,6 +176,14 @@ namespace Harlowe.Runtime
       return null;
     }
 
+    /// <summary>
+    /// Binds each parameter to its value, as 3.3.9's custom macro call does.
+    /// That ignores the refusal to store a value that can't be stored, such as
+    /// a determiner, so such a parameter is left unset and reading it is an
+    /// error. A spread parameter is set once all its values are in, and holds
+    /// every value but the last until then, so a refusal leaves those, when
+    /// they can be stored themselves.
+    /// </summary>
     private static void BindParameters(CustomMacroValue macro, List<HarloweValue> args, IVariableStore store)
     {
       for (int i = 0; i < macro.Parameters.Count; i++)
@@ -185,12 +193,17 @@ namespace Harlowe.Runtime
         {
           var rest = i < args.Count ? args.GetRange(i, args.Count - i) : new List<HarloweValue>();
           store.DefineType(parameter.Name, true, HarloweValue.OfDatatype(DatatypeValue.FromLexeme("array")));
-          store.SetInCurrentScope(parameter.Name, true, HarloweValue.OfArray(rest));
+          var value = HarloweValue.OfArray(rest);
+          if (ExpressionEvaluator.UnstorableError(value) != null)
+            value = rest.Count > 1 ? HarloweValue.OfArray(rest.GetRange(0, rest.Count - 1)) : null;
+          if (value != null && ExpressionEvaluator.UnstorableError(value) == null)
+            store.SetInCurrentScope(parameter.Name, true, value);
         }
         else
         {
           store.DefineType(parameter.Name, true, parameter.Datatype);
-          store.SetInCurrentScope(parameter.Name, true, args[i]);
+          if (ExpressionEvaluator.UnstorableError(args[i]) == null)
+            store.SetInCurrentScope(parameter.Name, true, args[i]);
         }
       }
     }
