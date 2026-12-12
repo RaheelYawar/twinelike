@@ -10,9 +10,9 @@ in `COMPATIBILITY.md`.
 
 - **High severity (0 active, 6 fixed)**: silent wrong result or breaks documented Harlowe idioms.
 - **Medium severity (0 active, 11 fixed, 1 reclassified)**: error-message divergence, missing feature an author would expect, or rare-case wrong result.
-- **Low severity (36 active, 8 fixed)**: documented as deliberate or marginal.
+- **Low severity (37 active, 8 fixed)**: documented as deliberate or marginal.
 
-**36 active, all low-severity**: #26 (deliberate: a printed array renders each
+**37 active, all low-severity**: #26 (deliberate: a printed array renders each
 item separately, so markup can't span items, and a datamap prints its names
 sorted), #17 (load-guard vs intra-turn `(goto:)`),
 #21 (deliberate: out-of-range array sets
@@ -46,7 +46,8 @@ decoded), #56 (`(modulo:)` exists here and in no Harlowe), #57 (deliberate:
 calls 3.3.9 rejects work here),
 #62 (deliberate: a rest in an array pattern works on a variable's array), #63
 (deliberate: writes to positions that 3.3.9 garbles, and a determiner among
-positions, differ).
+positions, differ), #64 (deliberate: a `(go-to:)` in a passage is part of the
+turn it's in, for `turns` and undo).
 
 Each section lists its entries in number order; #27 was never used. "Reclassified" means the
 finding was real but misattributed — #7 recorded a Harlowe 4.0 behaviour as a
@@ -995,6 +996,13 @@ An array or string takes a position here only as a literal name, like `$a's last
 - `$a's (a: 1, "some")` puts the determiner object itself into the result in 3.3.9, where it prints as `["some values" of a data structure]`. Here it's an error, "I can't use … as one of several values." A determiner on its own, `$a's ("some")`, works in both.
 
 Each gives a value no working story can use, or an error, so no story depends on 3.3.9's result.
+
+### 64. A `(go-to:)` in a passage is part of the turn it's in (deliberate; found in the `(undo:)` slice, 2026-12-12)
+
+- **Ours**: a `(go-to:)` that runs while a passage renders redirects within the turn, as reference's `State.redirect()` does for `(redirect:)` (decision 7 of `docs/plans/SAVE-LOAD-PLAN.md`). The passages it passes through are in `(history:)` and `visits`, but they make one turn: after `test` and then `b`, which goes to `c`, `turns` is 2, and an undo from the turn after goes back to `c`, re-entering it through `b`. A second undo goes back to `test`.
+- **Reference**: `(go-to:)` calls `Engine.goToPassage`, which is `State.play()`, a new turn. 3.3.9 prints `turns` as 3 there, and an undo from `c`'s turn lands on `b`, whose `(go-to:)` runs again and makes a new turn for `c`, so the player can't undo past it. The manual warns against this ("Attempting to undo a turn … will simply cause the (go-to:) to activate again immediately, nullifying the attempt to undo the turn") and suggests `(redirect:)`, which isn't implemented here.
+- **Measured**: cases 14 and 24 of `tools/cases/nav/undo.cases.json`. A `(go-to:)` in a click's hook is a new turn in both, as it is a navigation of its own.
+- **User-visible**: `turns` counts fewer turns in a story that goes to passages from code, and undo goes back past an automatic redirect where 3.3.9 gets stuck on it. #17 is another consequence.
 
 ---
 

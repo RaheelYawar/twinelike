@@ -1049,6 +1049,15 @@ namespace Harlowe.Runtime
         return RenderInternal(0);
       }
 
+      // An (undo:) returns to the previous turn, which renders afresh, as
+      // reference's Engine.goBack shows the passage the rewind lands on.
+      // (undo:) only asks when there is a turn to undo, so Undo succeeds.
+      if (ctx.PendingUndo)
+      {
+        ctx.PendingUndo = false;
+        if (Undo()) return Render();
+      }
+
       if (ctx.PendingGoto != null)
       {
         if (depth >= MaxGotoDepth)
@@ -1279,6 +1288,13 @@ namespace Harlowe.Runtime
         return RenderInternal(0);
       }
 
+      // An (undo:) inside the deferred hook undoes the turn now.
+      if (_liveContext.PendingUndo)
+      {
+        _liveContext.PendingUndo = false;
+        if (Undo()) return Render();
+      }
+
       // A (goto:) inside the deferred hook navigates now.
       if (_liveContext.PendingGoto != null)
       {
@@ -1391,6 +1407,11 @@ namespace Harlowe.Runtime
         _liveContext.PendingLoad = null;
         InstallTimeline(loaded.Past, loaded.Present, loaded.InitialSeed);
         return RenderInternal(0);
+      }
+      if (_liveContext.PendingUndo)
+      {
+        _liveContext.PendingUndo = false;
+        if (Undo()) return Render();
       }
       if (_liveContext.PendingGoto != null)
       {
