@@ -36,7 +36,16 @@ namespace Harlowe.Runtime.Saving
     /// </summary>
     public const int Seeds = 5;
 
+    /// <summary>
+    /// Adds what <c>(forget-undos:)</c> and <c>(forget-visits:)</c> did: the
+    /// erased turns at the root, as <see cref="ForgottenTurns"/>, and a turn's
+    /// <c>forgetVisits</c> count. Written only when a turn was erased or forgot
+    /// visits, because an older build would undo past the one and count the
+    /// visits of the other.
+    /// </summary>
+    public const int ForgottenTurns = 6;
+
     /// <summary>The newest blob format this build can read.</summary>
-    public const int Current = Seeds;
+    public const int Current = ForgottenTurns;
   }
 }

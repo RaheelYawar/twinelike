@@ -86,8 +86,14 @@ namespace Twinelike.Probe
         {
           RenderResult r;
           if (i == 0) r = session.Render();
-          else if (go[i] == "<undo>") { session.Undo(); r = session.Render(); }
-          else if (go[i] == "<redo>") { session.Redo(); r = session.Render(); }
+          // With nothing to undo or redo, the page stays as it is, as
+          // Engine.goBack and goForward leave it.
+          else if (go[i] == "<undo>" || go[i] == "<redo>")
+          {
+            bool moved = go[i] == "<undo>" ? session.Undo() : session.Redo();
+            if (!moved && shown != null) { log.Add(Text(shown)); continue; }
+            r = session.Render();
+          }
           else if (go[i].StartsWith("<click ", StringComparison.Ordinal) && go[i].EndsWith(">", StringComparison.Ordinal))
           {
             var links = Links(shown);

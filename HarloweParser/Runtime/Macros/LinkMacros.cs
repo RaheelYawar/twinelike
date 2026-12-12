@@ -110,9 +110,12 @@ namespace Harlowe.Runtime.Macros
   /// <c>(link-undo: text, [alt])</c>. Renders a link-shaped armed label that
   /// undoes the current turn when activated — the label-only sibling of the
   /// <c>(link:)</c> changers, dispatched through the same undo branch as
-  /// <c>(click-undo:)</c>. When there is no past turn, renders the optional
-  /// <c>alt</c> text instead (or nothing) — reference shows the
-  /// second string rather than erroring, unlike <c>(click-undo:)</c>.
+  /// <c>(click-undo:)</c>. When there is no past turn, shows the optional
+  /// <c>alt</c> string instead (or nothing), as markup, which reference gives
+  /// the command's descriptor as its <c>source</c> — it shows the second
+  /// string rather than erroring, unlike <c>(click-undo:)</c>. When
+  /// <c>(forget-undos:)</c> later erases every turn that could be undone, the
+  /// link becomes that string too (<see cref="ShowAlternatives"/>).
   /// </summary>
   public class LinkUndoMacro : IMacro, ICommandCheck
   {
@@ -145,12 +148,9 @@ namespace Harlowe.Runtime.Macros
       if (context.Output == null)
         return HarloweValue.OfError("(link-undo:) can only be used in passage prose in this engine");
 
+      // Markup, which the renderer prints as (print:)'s, measured on 3.3.9.
       if (context.CanUndo != null && !context.CanUndo())
-      {
-        // Reference renders the text as a piece of its own.
-        if (alt.Length > 0) context.Output.Text(CharacterReferences.DecodePiece(alt));
-        return null;
-      }
+        return alt.Length > 0 ? HarloweValue.OfString(alt) : null;
 
       // Outside a tree-building render (a bare buffer in standalone tests)
       // there is nothing to arm — degrade to the visible label.
@@ -168,9 +168,42 @@ namespace Harlowe.Runtime.Macros
         LabelTarget = true,
         Kind = InteractionKind.Click,
         Undo = true,
+        UndoAlternative = alt,
         RegionId = regionId
       });
       return null;
+    }
+
+    /// <summary>
+    /// Replaces each <c>(link-undo:)</c> link on the page with its second string,
+    /// as markup, once nothing can be undone: reference's
+    /// <c>forgetUndosEvent</c>, which <c>(forget-undos:)</c> fires when it erases
+    /// the last past turn. The link stops being one.
+    /// </summary>
+    internal static void ShowAlternatives(MacroContext context)
+    {
+      if (context.Interactions == null) return;
+      var links = new List<Interaction>();
+      for (int i = 0; i < context.Interactions.Count; i++)
+        if (context.Interactions[i].Undo && context.Interactions[i].LabelTarget) links.Add(context.Interactions[i]);
+      for (int i = 0; i < links.Count; i++)
+      {
+        var link = links[i];
+        context.Interactions.Remove(link);
+        if (context.LiveRoot == null) continue;
+        var labels = new List<Rendering.RenderNode>();
+        Rendering.RenderNodes.CollectWhere(context.LiveRoot,
+          n => n is Rendering.RenderHookNode h && h.LabelRegionId == link.RegionId, labels);
+        var places = new List<Changer.RevisionTarget>(labels.Count);
+        for (int j = 0; j < labels.Count; j++)
+        {
+          var label = (Rendering.RenderHookNode)labels[j];
+          label.LabelRegionId = null;
+          places.Add(new Changer.RevisionTarget(label, RevisionMode.Replace));
+        }
+        string alternative = link.UndoAlternative ?? string.Empty;
+        Changer.RenderInPlace(places, null, output => BodyRenderer.PrintMarkup(alternative, output, context), context.LiveRoot, context);
+      }
     }
   }
 

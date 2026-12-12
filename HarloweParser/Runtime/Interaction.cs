@@ -89,6 +89,13 @@ namespace Harlowe.Runtime
     public bool Undo;
 
     /// <summary>
+    /// <c>(link-undo:)</c>'s second string, or null without one: what replaces
+    /// its label when <c>(forget-undos:)</c> erases the last turn that could be
+    /// undone (<see cref="Macros.LinkUndoMacro.ShowAlternatives"/>).
+    /// </summary>
+    public string UndoAlternative;
+
+    /// <summary>
     /// Composed style layers for the <em>deferred content</em> (outermost =
     /// first layer): <c>(text-style:"bold")+(click: ?a)[x]</c> bolds the
     /// revealed <c>x</c>, not the armed region — reference applies the

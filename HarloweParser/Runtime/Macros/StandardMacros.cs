@@ -28,6 +28,8 @@ namespace Harlowe.Runtime.Macros
       registry.Register(new UnlessMacro());
       registry.Register(new GotoMacro());
       registry.Register(new UndoMacro());
+      registry.Register(new ForgetMacro(undos: true));
+      registry.Register(new ForgetMacro(undos: false));
       registry.Register(new SaveGameMacro());
       registry.Register(new LoadGameMacro());
       registry.Register(new SavedGamesMacro());
