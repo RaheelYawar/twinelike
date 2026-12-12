@@ -56,7 +56,7 @@ node verify.mjs --walks --specs
 From the repository root:
 
 1. Write the cases as `tools/cases/<suite>/<set>.cases.json`, in the shape the suite's probe command reads. `node tools/bench/record.mjs` with no arguments lists the shapes.
-2. Record real Harlowe: `node tools/bench/record.mjs <kind> tools/cases/<suite>/<set>.cases.json tools/cases/<suite>/<set>.real.json`. The kind is the suite's: `markup` for snippets, macros, custom and unset, `lists`, `errors` for datamap names, `clicks`, `nav` (whose steps are passage names, `<undo>`, `<redo>` or `<click N>`), `live` for live, collapse and revisions, and `live-errors` for `(after:)`.
+2. Record real Harlowe: `node tools/bench/record.mjs <kind> tools/cases/<suite>/<set>.cases.json tools/cases/<suite>/<set>.real.json`. The kind is the suite's: `markup` for snippets, macros, custom and unset, `lists`, `errors` for datamap names, `clicks`, `nav` (whose steps are passage names, `<undo>`, `<redo>` or `<click N>`; an undo or redo with nowhere to go leaves the page as it was), `live` for live, collapse and revisions, and `live-errors` for `(after:)`.
 3. Add the set to `tools/cases/suites.json`, then run `node tools/bench/verify.mjs --update`.
 
 Cases are our own snippets. Don't paste in story text, which belongs in `pins.json`.
