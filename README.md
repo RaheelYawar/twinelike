@@ -215,7 +215,7 @@ A story keeps the semantics of the Harlowe major it declares. `format-version` s
 | `(source:)`, `(verbatim:)`, `(verbatim-print:)`, `(verbatim-source:)` (with `v6m` aliases) | ✓ |
 | `(find:)`, `(all-pass:)`, `(some-pass:)`, `(none-pass:)`, `(altered:)` | ✓ |
 | `(for:)` / `(loop:)`, `(folded:)`, `(rotated-to:)`, `(sorted:)` | ✓ |
-| `(dm-altered:)` | ✗ |
+| `(dm-altered:)` / `(datamap-altered:)` | ✓ |
 | `(subarray:)`, `(reversed:)`, `(shuffled:)`, `(rotated:)`, `(repeated:)`, `(interlaced:)`, `(permutations:)`, `(unique:)`, `(count:)`, `(nth:)` | ✓ |
 | `(text-style:)` — full name set incl. mark, outline, shadow, blur, mirror, shudder, blink, fade-in-out, … (variadic, with `"none"` reset) | ✓ |
 | `(text-color:)` / `(text-colour:)` / `(color:)` / `(colour:)` | ✓ |
