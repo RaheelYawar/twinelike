@@ -88,6 +88,11 @@ namespace Harlowe.Runtime
     // rebuild the previous turn's end-state before starting a new turn.
     private bool _liveAtTurnStart;
 
+    // True from a load until the loaded present turn renders. A save holds that
+    // turn as its passage alone, and a render replays it, so a navigation that
+    // comes first plays it to rebuild its end-state (PlayLoadedPresent).
+    private bool _loadedPresentUnplayed;
+
     // When restoring into a multi-passage redirect turn, the entry passage the next
     // render replays from (Moment.Visits[0]); null otherwise. Kept separate from
     // _currentPassage so CurrentPassage still reports the turn's resting passage
@@ -347,6 +352,7 @@ namespace Harlowe.Runtime
         return refused;
       }
 
+      PlayLoadedPresent();
       // A host-driven navigation to a new turn ends the just-loaded state, re-permitting
       // (load-game:) (reference clears section.loadedGame on the next showPassage).
       _loadedGame = false;
@@ -743,13 +749,16 @@ namespace Harlowe.Runtime
       _present = present;
       // Each turn's seed is the one at its end, so the seed the first turn
       // started from is the first turn's own unless a (seed:) there changed it,
-      // when the save records it apart.
+      // when the save records it apart. A hand-made save with neither keeps
+      // this session's seed, as reference's setPRNG(undefined) seeds from the
+      // clock; a save this library writes always has one.
       var first = _past.Count > 0 ? _past[0] : _present;
       if (initialSeed != null) _initialSeed = initialSeed;
       else if (first.Seed != null) _initialSeed = first.Seed;
       // A loaded game's past already holds what its startup passages did.
       _startupHasRun = true;
       RestoreToPresent();
+      _loadedPresentUnplayed = true;
       // The upcoming render shows a just-loaded passage; arm the loop guard so a
       // (load-game:) within it errors rather than reloading forever. RestoreToPresent
       // (called just above) cleared it; re-arm here. Cleared again by the next
@@ -794,6 +803,7 @@ namespace Harlowe.Runtime
     private bool Move(List<Moment> from, List<Moment> to)
     {
       if (from.Count == 0) return false;
+      PlayLoadedPresent();
       FinalizePresent();
       to.Add(_present);
       _present = from[from.Count - 1];
@@ -951,8 +961,20 @@ namespace Harlowe.Runtime
       _passageStartMs = _clockMs;
     }
 
+    /// <summary>
+    /// Renders a loaded present turn that hasn't rendered yet, discarding the
+    /// output, so leaving it records what it does. A save holds the present turn
+    /// as its passage alone (its sets and draws are made when it renders), so
+    /// without this a navigation straight after a load would lose them.
+    /// </summary>
+    private void PlayLoadedPresent()
+    {
+      if (_loadedPresentUnplayed) RenderInternal(0);
+    }
+
     private RenderResult RenderInternal(int depth)
     {
+      if (depth == 0) _loadedPresentUnplayed = false;
       // Reset live state at the start of each top-level render. If this
       // render fails (missing passage, goto-depth exceeded), there is no
       // tree for DispatchEvent to mutate — and dispatching into a stale

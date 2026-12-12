@@ -216,6 +216,65 @@ namespace Harlowe.Tests.Runtime.Macros
     }
 
     [Fact]
+    public void SaveAndLoad_ThenUndoToATurnThatDrawsBeforeReseeding()
+    {
+      // The draw before the reseed replays from the first turn's stream.
+      var story = Story("(random:1,1000)", "(random:1,1000) (seed:\"r\")(random:1,1000)", "(random:1,1000)");
+      var first = new StorySession(story, 5);
+      first.Render();
+      string second = first.Goto("P2").Text;
+      first.Goto("P3");
+      string save = first.SaveGameToString();
+
+      var loaded = new StorySession(story, 6, (Harlowe.Runtime.Saving.ISaveStorage)null);
+      Assert.True(loaded.LoadGameFromString(save));
+      loaded.Render();
+      Assert.True(loaded.Undo());
+      Assert.Equal(second, loaded.Render().Text);
+    }
+
+    [Fact]
+    public void UndoWithoutRenderThenGoto_AfterAReseed()
+    {
+      var session = new StorySession(Story("(seed:\"q\")(random:1,1000)", "(seed:\"r\")(random:1,1000)", "(random:1,1000)"), 5);
+      session.Render();
+      session.Goto("P2");
+      string third = session.Goto("P3").Text;
+      Assert.True(session.Undo());
+      Assert.Equal(third, session.Goto("P3").Text);
+    }
+
+    [Fact]
+    public void ALoadedGame_GoesOnWithoutARender()
+    {
+      // A host may navigate from a loaded turn without rendering it first.
+      var story = Story("(seed:\"q\")(random:1,1000)", "(random:1,1000)", "(random:1,1000)");
+      var first = new StorySession(story, 5);
+      first.Render();
+      first.Goto("P2");
+      string save = first.SaveGameToString();
+      string third = first.Goto("P3").Text;
+
+      var loaded = new StorySession(story, 6, (Harlowe.Runtime.Saving.ISaveStorage)null);
+      Assert.True(loaded.LoadGameFromString(save));
+      Assert.Equal(third, loaded.Goto("P3").Text);
+    }
+
+    [Fact]
+    public void ProbeNoSeed()
+    {
+      var story = Story("(random:1,1000)", "(random:1,1000)", "(random:1,1000)");
+      var first = new StorySession(story, 5);
+      first.Render();
+      first.Goto("P2");
+      string save = first.SaveGameToString();
+      string third = first.Goto("P3").Text;
+      var loaded = new StorySession(story, 6, (Harlowe.Runtime.Saving.ISaveStorage)null);
+      Assert.True(loaded.LoadGameFromString(save));
+      Assert.Equal(third, loaded.Goto("P3").Text);
+    }
+
+    [Fact]
     public void ASaveWithoutAReseed_KeepsItsOlderVersion()
     {
       var session = new StorySession(Story("(random:1,1000)", "x"), 5);

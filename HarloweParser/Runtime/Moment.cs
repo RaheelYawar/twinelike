@@ -57,7 +57,7 @@ namespace Harlowe.Runtime
     /// </summary>
     public string Seed;
 
-    /// <summary>PRNG draw position recorded for this turn — set only when the turn drew a random number, so a no-draw turn stays compressible (null). Restored as the next turn's <em>start</em> position on undo/redo.</summary>
+    /// <summary>PRNG draw position recorded for this turn — set only when the turn drew a random number or reseeded, so a turn that did neither stays compressible (null). A reseed always stamps it, so a later turn never pairs the new seed with the old stream's position. Restored as the next turn's <em>start</em> position on undo/redo.</summary>
     public int? SeedIter;
 
     /// <summary>

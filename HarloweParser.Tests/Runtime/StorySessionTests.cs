@@ -1240,6 +1240,40 @@ namespace Harlowe.Tests.Runtime
       Assert.Equal("11", session.Goto("P3").Text);   // forward w/o rendering P2; $x = 11 carried
     }
 
+    [Fact]
+    public void LoadWithoutRenderThenGoto_CarriesTheLoadedTurnForward()
+    {
+      // A save holds its present turn as the passage alone, and the documented
+      // render after a load replays it. Navigating on without that render plays
+      // the turn first, so its sets and draws still count.
+      var story = ThreePassages("(set: $x to 10)", "(set: $x to $x + 1)(set: $r to (random: 1, 1000))", "$x $r (random: 1, 1000)");
+      var first = new StorySession(story, 5);
+      first.Render();
+      first.Goto("P2");
+      string save = first.SaveGameToString();
+      string expected = first.Goto("P3").Text;
+
+      var loaded = new StorySession(story, 6, (Harlowe.Runtime.Saving.ISaveStorage)null);
+      Assert.True(loaded.LoadGameFromString(save));
+      Assert.Equal(expected, loaded.Goto("P3").Text);
+    }
+
+    [Fact]
+    public void LoadWithoutRenderThenUndoAndRedo_KeepsTheLoadedTurn()
+    {
+      var story = ThreePassages("(set: $x to 10)", "(set: $x to $x + 1)", "$x");
+      var first = new StorySession(story, 5);
+      first.Render();
+      first.Goto("P2");
+      string save = first.SaveGameToString();
+
+      var loaded = new StorySession(story, 6, (Harlowe.Runtime.Saving.ISaveStorage)null);
+      Assert.True(loaded.LoadGameFromString(save));
+      Assert.True(loaded.Undo());
+      Assert.True(loaded.Redo());
+      Assert.Equal("11", loaded.Goto("P3").Text);
+    }
+
     // A (link:) whose reveal sets a variable: the in-passage choice a player can
     // make differently after undoing back to the passage.
     private const string SwordChoice = "(set: $weapon to \"none\")(link: \"Take sword\")[(set: $weapon to \"sword\")]";

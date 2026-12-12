@@ -115,7 +115,8 @@ namespace Harlowe.Runtime.Saving
     /// can represent it: <see cref="SaveBlobVersion.TypeRestrictions"/> when a saved
     /// turn restricted a variable's type, <see cref="SaveBlobVersion.DeletedVariables"/>
     /// when one removed a variable, <see cref="SaveBlobVersion.TurnData"/> when one
-    /// carries host <see cref="Moment.TurnData"/>, and
+    /// carries host <see cref="Moment.TurnData"/>, <see cref="SaveBlobVersion.Seeds"/>
+    /// when a turn reseeded (see the overload that takes the initial seed), and
     /// <see cref="SaveBlobVersion.Original"/> otherwise — so a timeline using
     /// none of them serialises byte-identically to builds that predate them.</para>
     /// </summary>
