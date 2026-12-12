@@ -69,14 +69,16 @@ namespace Harlowe.Tests.Runtime
     }
 
     [Fact]
-    public void It_TracksMostRecentSet()
+    public void Set_LeavesItAlone()
     {
+      // Reference's VarRef.set never writes `it`; `to` and `into` do that.
       var store = new HarloweVariableStore();
-      store.Set("a", isTemporary: false, value: HarloweValue.OfNumber(1));
-      Assert.Equal(1, store.It.AsNumber);
+      store.SetIt(HarloweValue.OfNumber(7));
 
+      store.Set("a", isTemporary: false, value: HarloweValue.OfNumber(1));
       store.Set("b", isTemporary: true, value: HarloweValue.OfString("hi"));
-      Assert.Equal("hi", store.It.AsString);
+
+      Assert.Equal(7, store.It.AsNumber);
     }
 
     [Fact]
@@ -135,14 +137,15 @@ namespace Harlowe.Tests.Runtime
     }
 
     [Fact]
-    public void BeginPassage_DoesNotResetIt()
+    public void BeginPassage_ClearsIt()
     {
+      // `it` belongs to the passage, as reference's section.Identifiers does.
       var store = new HarloweVariableStore();
-      store.Set("hp", isTemporary: false, value: HarloweValue.OfNumber(10));
+      store.SetIt(HarloweValue.OfNumber(10));
 
       store.BeginPassage();
 
-      Assert.Equal(10, store.It.AsNumber);
+      Assert.Null(store.It);
     }
 
     [Fact]
@@ -167,10 +170,10 @@ namespace Harlowe.Tests.Runtime
     public void Snapshot_Restore_RoundTripsItSlot()
     {
       var store = new HarloweVariableStore();
-      store.Set("a", isTemporary: false, value: HarloweValue.OfNumber(1));
+      store.SetIt(HarloweValue.OfNumber(1));
       var snap = store.Snapshot();
 
-      store.Set("b", isTemporary: false, value: HarloweValue.OfNumber(2));
+      store.SetIt(HarloweValue.OfNumber(2));
       Assert.Equal(2, store.It.AsNumber);
 
       store.Restore(snap);

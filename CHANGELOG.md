@@ -28,6 +28,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- **`it` is what Harlowe 3.3.9 leaves there.** A comparison sets `it` to its left side, so `(print: 2 < 3)(print: it)` shows `true2`, and `$a > 2 and it < 5` reads `$a`. `(set:)` sets it to the variable's value before the assignment and leaves it there, so `(set: $a to 2)(print: it)` shows `0`, not `2`. `(put:)`, `(move:)` and `(unpack:)` set it only when their source is a variable, an identifier such as `visits`, or a data name its value can have, as `(a: 1)'s 5th` can and `(a: 1)'s foo` can't. A lambda sets it to each item and doesn't restore it, so inside `(for: each _x, 4, 5)[…]` it's `5` in both passes, and in a `making` lambda it's an error; a `where` clause puts the item back, unless it's `0`, `""` or `false`. `it` starts unset in each passage, after an undo, redo or load too, where it carried over. **For hosts:** an `IVariableStore` of your own should leave `It` alone in `Set` and clear it in `BeginPassage`. `IVariableStore.PushItBinding` is gone, since nothing restores `it` any more.
 - **`Changer.ApplyTo`, `ApplyToTarget` and `ApplyToNode` are gone.** They wrapped a target's children, where the enchantment pass now places each wrap around its target, among the target's other wraps.
 - **`(substring:)` takes whole-number positions, as Harlowe's do.** A fractional position is an error rather than being truncated, Infinity reaches the end, and a negative end that falls before a later start errors as 0, as in real 3.3.9.
 - **A dataset drops an array or datamap holding NaN**, as it drops NaN itself, since neither is equal to itself, as in real 3.3.9.
@@ -37,6 +38,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- **`(all-pass:)`, `(some-pass:)`, `(none-pass:)` and `(rotated-to:)` run their lambda over every value**, as Harlowe's do, so an error from a later value shows: `(some-pass: _x where _x > 0, 1, "a")` is an error, not `true`. `(altered:)` runs a lambda's `via` clause for a value its `where` clause rejects, as Harlowe does, which shows in `it` and in random draws.
 - **`(text-size:)` with a negative number is an error**, as in 3.3.9.
 - **A save made without a name has an empty name**, as in Harlowe: after `(save-game: "A")`, `(saved-games:)'s "A"` is empty, as in real 3.3.9, not `A`. `StorySession.SaveGame(slot)` saves an empty name too. **For hosts:** a save menu that showed the name should show something else, such as the slot, when it's empty.
 - **A Twee passage tagged `script` or `stylesheet` is the story's code, not a passage**, as the Twee 3 spec, Tweego and Extwee have it. It was playable, counted by `(passages:)`, and checked for broken links and markup errors.

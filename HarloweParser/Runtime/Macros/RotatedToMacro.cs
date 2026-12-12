@@ -7,6 +7,9 @@ namespace Harlowe.Runtime.Macros
   /// first item matching the lambda's <c>where</c> clause becomes the first
   /// element; items before it wrap around to the end. The lambda must carry a
   /// <c>where</c> clause; a <c>via</c>-only lambda errors out in-prose.
+  /// Every item goes through the lambda, as reference's
+  /// <c>lambda.filter</c> takes them, so a later item's error still shows
+  /// and <c>it</c> ends at the last item.
   ///
   /// <para>
   /// If no item matches, the sequence is returned unchanged — a forgiving
@@ -35,11 +38,7 @@ namespace Harlowe.Runtime.Macros
         if (item.IsError) return item;
         var verdict = LambdaInvoker.EvalPredicate(lambda, item, i + 1, context);
         if (verdict.IsError) return verdict;
-        if (verdict.AsBool)
-        {
-          pivot = i;
-          break;
-        }
+        if (verdict.AsBool && pivot < 0) pivot = i;
       }
 
       if (pivot <= 0)

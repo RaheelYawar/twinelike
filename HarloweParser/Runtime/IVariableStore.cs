@@ -6,7 +6,7 @@ namespace Harlowe.Runtime
   /// Storage for the two namespaces a Harlowe story manipulates: story-scoped
   /// variables (<c>$foo</c>, persistent across passages) and passage-scoped
   /// "temporary" variables (<c>_foo</c>, cleared on every navigation). Also
-  /// owns the implicit <c>it</c> slot — the most recently set value, used by
+  /// owns the implicit <c>it</c> slot, which the evaluator writes, used by
   /// shorthand expressions like <c>(set: $hp to it + 1)</c>.
   ///
   /// <para>
@@ -29,8 +29,8 @@ namespace Harlowe.Runtime
 
     /// <summary>
     /// Store <paramref name="value"/> under <paramref name="name"/> in the
-    /// story-scoped or temporary namespace, and update the implicit <c>it</c>
-    /// slot to the same value. Macros like <c>(set:)</c>, <c>(put:)</c>, and
+    /// story-scoped or temporary namespace, leaving the implicit <c>it</c>
+    /// slot alone. Macros like <c>(set:)</c>, <c>(put:)</c>, and
     /// <c>(move:)</c> route through here.
     /// </summary>
     void Set(string name, bool isTemporary, HarloweValue value);
@@ -53,25 +53,26 @@ namespace Harlowe.Runtime
 
     /// <summary>
     /// Called by the navigation layer at the start of every passage render.
-    /// Clears the temporary namespace; story-scoped variables and the
-    /// <c>it</c> slot are untouched.
+    /// Clears the temporary namespace and the <c>it</c> slot, which belongs to
+    /// the passage as reference's <c>section.Identifiers</c> does; story-scoped
+    /// variables are untouched.
     /// </summary>
     void BeginPassage();
 
     /// <summary>
-    /// The implicit <c>it</c> value, refreshed on every <see cref="Set"/>.
-    /// Returns null before any set has occurred. Read directly by
-    /// <see cref="ExpressionEvaluator"/> when it sees an
-    /// <see cref="Ast.Expression.IdentifierNode"/> with name <c>it</c>.
+    /// The implicit <c>it</c> value, or null when nothing in this passage has
+    /// set it. As in reference Harlowe, it's one slot that's never restored:
+    /// a comparison writes its left side, <c>to</c> its target's current
+    /// value, a lambda each item it runs on, and <c>into</c> its source when
+    /// that is a variable or a data name, as in <c>(put:)</c>, <c>(move:)</c>
+    /// and <c>(unpack:)</c>. <see cref="Set"/> leaves it alone.
     /// </summary>
     HarloweValue It { get; }
 
     /// <summary>
     /// Overwrite the implicit <c>it</c> slot without touching any variable.
-    /// Property assignment (<c>(set: $arr's 1st to 5)</c>) routes the rebuilt
-    /// root collection through <see cref="Set"/> — which would leave <c>it</c>
-    /// as the whole collection — then calls this so <c>it</c> ends as the
-    /// value the author assigned, consistent with bare-variable sets.
+    /// The value stays until something else writes it or the next passage
+    /// begins.
     /// </summary>
     void SetIt(HarloweValue value);
 
@@ -100,23 +101,9 @@ namespace Harlowe.Runtime
     /// parameters (<c>_x where ...</c>); the story-sigil form (<c>$x where ...</c>)
     /// binds the story namespace and is restored on the way out, so the inner
     /// clause sees the local value without permanently mutating story state.
-    ///
-    /// <para>
-    /// Unlike <see cref="Set"/>, this does <em>not</em> rebind the
-    /// <c>it</c> slot — Harlowe lambda parameters are local; the caller's
-    /// <c>it</c> survives the inner clause.
-    /// </para>
+    /// Like <see cref="Set"/>, it leaves the <c>it</c> slot alone.
     /// </summary>
     IDisposable PushBinding(string name, bool isTemporary, HarloweValue value);
-
-    /// <summary>
-    /// Bind the implicit <c>it</c> slot to <paramref name="value"/> and
-    /// return a token that restores the prior <c>it</c> on dispose. Used by
-    /// <see cref="LambdaInvoker"/> for the implicit-parameter lambda form
-    /// (<c>where it &gt; 5</c>), where the clause body references <c>it</c>
-    /// rather than a named parameter.
-    /// </summary>
-    IDisposable PushItBinding(HarloweValue value);
 
     /// <summary>
     /// The current 1-indexed lambda iteration position, or <c>null</c> when

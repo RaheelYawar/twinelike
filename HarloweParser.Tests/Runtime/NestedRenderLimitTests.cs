@@ -30,17 +30,20 @@ namespace Harlowe.Tests.Runtime
     }
 
     /// <summary>
-    /// Renders on a background thread with a deadline, so a regression fails
-    /// the test instead of hanging the run. The limit is far above normal so a
-    /// slow CI machine can't flake it: the failure it guards against takes
-    /// hours, not seconds.
+    /// How long a render here may take before the test fails instead of
+    /// hanging the run. It's far above normal so a slow CI machine can't flake
+    /// it: the failure it guards against takes hours, while the slowest case
+    /// takes 4 s on a desktop and has taken over 20 s on a CI runner.
     /// </summary>
-    private static RenderResult RenderWithin20Seconds(HarloweStory story)
+    private const int DeadlineMs = 60000;
+
+    /// <summary>Renders on a background thread within <see cref="DeadlineMs"/>.</summary>
+    private static RenderResult RenderWithinDeadline(HarloweStory story)
     {
       RenderResult result = null;
       var thread = new Thread(() => result = new StorySession(story).Render(), 16 * 1024 * 1024) { IsBackground = true };
       thread.Start();
-      Assert.True(thread.Join(20000), "render did not finish");
+      Assert.True(thread.Join(DeadlineMs), "render did not finish");
       return result;
     }
 
@@ -60,7 +63,7 @@ namespace Harlowe.Tests.Runtime
           if (entry.Kind == BufferedRenderOutput.Kind.BeginInteractive) { result = session.DispatchEvent(entry.Region.Id); break; }
       }, 16 * 1024 * 1024) { IsBackground = true };
       thread.Start();
-      Assert.True(thread.Join(20000), "the click did not finish");
+      Assert.True(thread.Join(DeadlineMs), "the click did not finish");
 
       Assert.Contains("too much nested content", Errors(result));
     }
@@ -72,7 +75,7 @@ namespace Harlowe.Tests.Runtime
     [InlineData("(for: each _i, 1, 2, 3, 4)[(display: \"Start\")]")]
     public void BranchingSelfDisplay_StopsQuicklyWithAnError(string body)
     {
-      var result = RenderWithin20Seconds(Story(("Start", body)));
+      var result = RenderWithinDeadline(Story(("Start", body)));
 
       Assert.Contains("too much nested content", Errors(result));
       Assert.InRange(result.Text.Length, 0, 2_000_000);
@@ -84,7 +87,7 @@ namespace Harlowe.Tests.Runtime
     [InlineData("|ap>[s]|ap>[t](replace: ?ap)[(display: \"Start\")(display: \"Start\")]")]
     public void SelfDisplayInsideARevision_StopsQuicklyWithAnError(string body)
     {
-      var result = RenderWithin20Seconds(Story(("Start", body)));
+      var result = RenderWithinDeadline(Story(("Start", body)));
 
       // Each copy renders in its target, so an inner (replace:) can empty its
       // own copy, and the recursion may reach the depth limit before the budget.
@@ -104,7 +107,7 @@ namespace Harlowe.Tests.Runtime
     [InlineData("''bold'' //italic// _(display: \"Start\")_unde(replace: \"a\")[ b  c ]rline__ ld'' //italic// __u~~strik(display: \"Start\")_unde~~ ^^super^^")]
     public void SelfDisplayWithATargetingMacro_StopsQuicklyWithAnError(string body)
     {
-      var result = RenderWithin20Seconds(Story(("Start", body)));
+      var result = RenderWithinDeadline(Story(("Start", body)));
 
       Assert.Contains("too much nested content", Errors(result));
     }
@@ -117,7 +120,7 @@ namespace Harlowe.Tests.Runtime
     [InlineData("(click: \"a\")[b]")]
     public void OneMacroOverVeryManyMatches_FinishesQuickly(string macro)
     {
-      var result = RenderWithin20Seconds(Story(("Start", new string('a', 200000) + macro)));
+      var result = RenderWithinDeadline(Story(("Start", new string('a', 200000) + macro)));
 
       Assert.Equal("", Errors(result));
     }
@@ -138,7 +141,7 @@ namespace Harlowe.Tests.Runtime
       var worker = new Thread(() => result = new StorySession(story).Render(), 512 * 1024) { IsBackground = true };
       worker.Start();
 
-      Assert.True(worker.Join(20000), "render did not finish");
+      Assert.True(worker.Join(DeadlineMs), "render did not finish");
       Assert.Contains("too much nested content", Errors(result));
     }
 
@@ -153,7 +156,7 @@ namespace Harlowe.Tests.Runtime
       var worker = new Thread(() => result = new StorySession(story).Render(), 512 * 1024) { IsBackground = true };
       worker.Start();
 
-      Assert.True(worker.Join(20000), "render did not finish");
+      Assert.True(worker.Join(DeadlineMs), "render did not finish");
       Assert.Contains("too much nested content", Errors(result));
     }
 
@@ -163,7 +166,7 @@ namespace Harlowe.Tests.Runtime
       var body = new StringBuilder(new string('x', 25000));
       for (int i = 0; i < 5000; i++) body.Append("(replace: \"zz\")[y]");
 
-      var result = RenderWithin20Seconds(Story(("Start", body.ToString())));
+      var result = RenderWithinDeadline(Story(("Start", body.ToString())));
 
       Assert.Contains("too much nested content", Errors(result));
     }
@@ -175,7 +178,7 @@ namespace Harlowe.Tests.Runtime
       for (int i = 0; i < 1500; i++) body.Append("[[l->Other]]");
       for (int i = 0; i < 300; i++) body.Append("(enchant: ?link, (text-style: \"bold\"))");
 
-      var result = RenderWithin20Seconds(Story(("Start", body.ToString()), ("Other", "o")));
+      var result = RenderWithinDeadline(Story(("Start", body.ToString()), ("Other", "o")));
 
       Assert.Contains("too much nested content", Errors(result));
     }
@@ -191,7 +194,7 @@ namespace Harlowe.Tests.Runtime
       for (int i = 0; i < links; i++) body.Append("[[l->Other]]");
       for (int i = 0; i < count; i++) body.Append(macro);
 
-      var result = RenderWithin20Seconds(Story(("Start", body.ToString()), ("Other", "o")));
+      var result = RenderWithinDeadline(Story(("Start", body.ToString()), ("Other", "o")));
 
       Assert.Equal("", Errors(result));
       int linkEvents = 0, wraps = 0;
@@ -402,7 +405,7 @@ namespace Harlowe.Tests.Runtime
     [Fact]
     public void BranchingSelfPrintingVariable_StopsQuickly()
     {
-      var result = RenderWithin20Seconds(Story(("Start", "(set: $x to \"a$x$x$x\")$x")));
+      var result = RenderWithinDeadline(Story(("Start", "(set: $x to \"a$x$x$x\")$x")));
 
       Assert.Contains("too much nested content", Errors(result));
     }

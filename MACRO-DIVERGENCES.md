@@ -529,8 +529,9 @@ sorts as #34 describes.
 survives to the tail) — covering the fold-filter shape `_item making _total
 via _total + _item where _item > 0` and, for free, `via … where …` on plain
 transform lambdas. Runtime: `EvalFold` evaluates the `where` clause under the
-same bindings as the via body (item + `making` accumulator + `it` + `pos` —
-so a filter can consult the running total), and a false result returns the
+same bindings as the via body (item + `making` accumulator + `pos` —
+so a filter can consult the running total; `it` was later made an error in a
+`making` lambda, as in 3.3.9), and a false result returns the
 accumulator unchanged, reference's null-filter branch in `(folded:)`'s
 `reduce` (`ts/macrolib/datastructures.ts`). The seed stays exempt per 3.3.6 —
 it never becomes a loop value, so it never reaches the filter. A non-Bool

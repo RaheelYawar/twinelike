@@ -5,8 +5,10 @@ namespace Harlowe.Runtime.Macros
   /// <summary>
   /// <c>(all-pass: where-lambda, items...)</c>. True iff the lambda's
   /// <c>where</c> clause is <c>true</c> for every item. Empty input is
-  /// vacuously true, matching Harlowe's documented behaviour. Short-circuits
-  /// on the first false-or-error.
+  /// vacuously true, matching Harlowe's documented behaviour.
+  /// Every item goes through the lambda, as reference's
+  /// <c>lambda.filter</c> takes them, so a later item's error still shows
+  /// and <c>it</c> ends at the last item.
   /// </summary>
   public class AllPassMacro : IMacro
   {
@@ -22,16 +24,17 @@ namespace Harlowe.Runtime.Macros
       var lambda = args[0].AsLambda;
       var items = LambdaArgs.Items(args, startIndex: 1);
 
+      bool all = true;
       for (int i = 0; i < items.Count; i++)
       {
         var item = items[i];
         if (item.IsError) return item;
         var verdict = LambdaInvoker.EvalPredicate(lambda, item, i + 1, context);
         if (verdict.IsError) return verdict;
-        if (!verdict.AsBool) return HarloweValue.OfBool(false);
+        if (!verdict.AsBool) all = false;
       }
 
-      return HarloweValue.OfBool(true);
+      return HarloweValue.OfBool(all);
     }
   }
 }

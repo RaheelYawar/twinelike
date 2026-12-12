@@ -47,8 +47,8 @@ namespace Harlowe.Runtime
 
     /// <summary>
     /// When set, the renderer iterates the hook contents once per item,
-    /// binding <see cref="IterationSpec.ParamName"/> (and the <c>it</c> slot) to
-    /// each item in turn. Null for non-loop changers.
+    /// binding <see cref="IterationSpec.ParamName"/> to each item in turn,
+    /// with <c>it</c> set to the last item. Null for non-loop changers.
     /// </summary>
     public IterationSpec Iteration;
 

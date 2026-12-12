@@ -87,7 +87,6 @@ namespace Harlowe.Runtime
       if (!isTemporary)
       {
         _story[name] = value;
-        _it = value;
         _dirtyStoryVars.Add(name);
         return;
       }
@@ -100,12 +99,10 @@ namespace Harlowe.Runtime
         if (_tempStack[i].ContainsKey(name))
         {
           _tempStack[i][name] = value;
-          _it = value;
           return;
         }
       }
       _tempStack[_tempStack.Count - 1][name] = value;
-      _it = value;
     }
 
     public void Delete(string name, bool isTemporary)
@@ -131,6 +128,7 @@ namespace Harlowe.Runtime
 
     public void BeginPassage()
     {
+      _it = null;
       _tempStack.Clear();
       _tempStack.Add(new Dictionary<string, HarloweValue>());
       _tempTypes = new List<Dictionary<string, HarloweValue>> { null };
@@ -274,10 +272,11 @@ namespace Harlowe.Runtime
     /// Replaces the story (<c>$</c>) namespace with deep copies of
     /// <paramref name="flattened"/> and resets the temp stack to a single fresh
     /// scope — the state-installation half of an undo. The deep copy keeps the
-    /// timeline's deltas independent of the live store. Temp variables are
-    /// passage-local and cleared here (undo does not re-enter the passage and
-    /// the post-undo render does not call <see cref="BeginPassage"/>);
-    /// <c>it</c>/<c>pos</c> are left as-is, matching <see cref="BeginPassage"/>.
+    /// timeline's deltas independent of the live store. Temp variables and
+    /// <c>it</c> are passage-local and cleared here, as
+    /// <see cref="BeginPassage"/> clears them, since the render after an undo,
+    /// redo or load doesn't call it: reference shows that passage in a new
+    /// section, whose <c>it</c> is unset. <c>pos</c> is left as-is.
     /// Story type restrictions are replaced by <paramref name="flattenedTypes"/>,
     /// so an undone restriction is gone.
     /// </summary>
@@ -292,6 +291,7 @@ namespace Harlowe.Runtime
       _tempStack = new List<Dictionary<string, HarloweValue>>();
       _tempStack.Add(new Dictionary<string, HarloweValue>());
       _tempTypes = new List<Dictionary<string, HarloweValue>> { null };
+      _it = null;
     }
 
     /// <summary>
@@ -391,13 +391,6 @@ namespace Harlowe.Runtime
       }
     }
 
-    public IDisposable PushItBinding(HarloweValue value)
-    {
-      var prior = _it;
-      _it = value;
-      return new ItBindingScope(this, prior);
-    }
-
     public IDisposable PushPosBinding(int oneIndexedPos)
     {
       var prior = _pos;
@@ -433,26 +426,6 @@ namespace Harlowe.Runtime
         _disposed = true;
         _store._tempStack = _outerStack;
         _store._tempTypes = _outerTypes;
-      }
-    }
-
-    private class ItBindingScope : IDisposable
-    {
-      private readonly HarloweVariableStore _store;
-      private readonly HarloweValue _prior;
-      private bool _disposed;
-
-      public ItBindingScope(HarloweVariableStore store, HarloweValue prior)
-      {
-        _store = store;
-        _prior = prior;
-      }
-
-      public void Dispose()
-      {
-        if (_disposed) return;
-        _disposed = true;
-        _store._it = _prior;
       }
     }
 

@@ -75,8 +75,9 @@ namespace Harlowe.Runtime
     /// <summary>
     /// Construct a changer that wraps a hook in a per-item iteration. The
     /// renderer reads the descriptor's <see cref="IterationSpec"/> and runs
-    /// the hook contents once per item, with the lambda's parameter (and
-    /// the <c>it</c> slot) bound to that item. Used by <c>(for:)</c>.
+    /// the hook contents once per item, with the lambda's parameter bound to
+    /// that item; <c>it</c> is the last item throughout, as reference's lambda
+    /// has set it to each item before the hook renders. Used by <c>(for:)</c>.
     /// </summary>
     public static Changer FromIteration(IterationSpec iteration)
       => new Changer(new List<IChangerPatch> { new IterationPatch { Iteration = iteration } });
@@ -300,18 +301,18 @@ namespace Harlowe.Runtime
     /// placeholder in each (<see cref="RenderInPlace"/>). With iteration, once
     /// per pass.</item>
     /// <item><b>Iteration</b> (<see cref="IterationSpec"/>): loop, binding
-    /// parameter + <c>it</c> per item and emitting the style wrappers around
-    /// each iteration's hook render.</item>
+    /// the parameter per item and emitting the style wrappers around each
+    /// iteration's hook render.</item>
     /// <item><b>Styles</b>: emitted once around a single
     /// <paramref name="renderHook"/> call.</item>
     /// </list>
     ///
     /// <para>
     /// <paramref name="ctx"/> is only required when iteration is in play —
-    /// pure style and revision changers can pass null. The lambda binding
-    /// routes through <see cref="IVariableStore.PushBinding"/> /
-    /// <see cref="IVariableStore.PushItBinding"/>, so per-iteration scope is
-    /// correctly restored even on early hook exit.
+    /// pure style and revision changers can pass null. A temp loop variable
+    /// lives in a per-iteration scope (<see cref="IVariableStore.PushTempScope"/>)
+    /// and a story one in a binding (<see cref="IVariableStore.PushBinding"/>),
+    /// so both are restored even on early hook exit.
     /// </para>
     ///
     /// <para>Returns whether the descriptor was <em>enabled</em>: false when a
@@ -388,6 +389,10 @@ namespace Harlowe.Runtime
     {
       var iter = d.Iteration;
       if (iter.Items == null) return;
+      // Reference runs the loop's lambda over every item before the hook
+      // renders, and each run sets `it` to its item, so the hook sees the
+      // last one throughout: `(for: each _x, 4, 5)[(print: it)]` shows 55.
+      if (iter.Items.Count > 0) ctx.Store.SetIt(iter.Items[iter.Items.Count - 1]);
       for (int i = 0; i < iter.Items.Count; i++)
       {
         // A custom macro's (output-data:) or a (goto:) in the loop ends it.
@@ -403,7 +408,6 @@ namespace Harlowe.Runtime
         // The iteration's own scope holds the loop variable, so a click armed
         // inside the loop still finds this iteration's value when it fires.
         using (ctx.Store.PushTempScope())
-        using (ctx.Store.PushItBinding(item))
         using (ctx.Store.PushPosBinding(i + 1))
         {
           // A temp loop variable just lives in that scope. A binding would take
