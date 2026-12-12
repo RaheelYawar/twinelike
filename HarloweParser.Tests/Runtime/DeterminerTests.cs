@@ -223,8 +223,10 @@ namespace Harlowe.Tests.Runtime
     // after it, whose length is 1. No array holds one here, so the spread
     // parameter is unset.
     [InlineData("(set: $g to (macro: ...any-type _x, [(output-data: _x's length)]))(print: ($g: some of (a: 1, 2), 5))", "", 1)]
-    // everything-type refuses one, and so does an array.
-    [InlineData("(set: $f to (macro: everything-type _x, [(output-data: 1)]))(print: ($f: some of (a: 1, 2)))", "", 2)]
+    // A type it isn't refuses it, and so does an array.
+    [InlineData("(set: $f to (macro: num-type _x, [(output-data: 1)]))(print: ($f: some of (a: 1, 2)))", "", 1)]
+    [InlineData("(set: $f to (macro: ...num-type _x, [(output-data: 1)]))(print: ($f: 5, some of (a: 1, 2)))", "", 1)]
+    [InlineData("(set: $f to (macro: str-type _x, [(output-data: 1)]))(print: ($f: ?h))", "", 1)]
     [InlineData("(set: $f to (macro: any-type _x, [(output-data: 1)]))(print: ($f: (a: some of (a: 1, 2))))", "", 1)]
     public void ACustomMacroGivenADeterminer_LeavesItsParameterUnset(string source, string expected, int errorCount)
     {
