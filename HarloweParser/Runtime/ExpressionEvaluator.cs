@@ -653,14 +653,18 @@ namespace Harlowe.Runtime
     /// </summary>
     private static bool NameCompiles(HarloweValue container, HarloweValue key)
     {
-      // An array of positions compiles one position at a time.
-      if (key.Kind == HarloweValueKind.Array)
-      {
-        var positions = key.AsArray;
-        for (int i = 0; i < positions.Count; i++)
-          if (!NameCompiles(container, positions[i])) return false;
-        return true;
-      }
+      // An array of positions compiles one position at a time, one level
+      // deep, so an array inside it is a single name.
+      if (key.Kind != HarloweValueKind.Array) return PositionCompiles(container, key);
+      var positions = key.AsArray;
+      for (int i = 0; i < positions.Count; i++)
+        if (!PositionCompiles(container, positions[i])) return false;
+      return true;
+    }
+
+    /// <summary>One name or position for <see cref="NameCompiles"/>.</summary>
+    private static bool PositionCompiles(HarloweValue container, HarloweValue key)
+    {
       switch (container.Kind)
       {
         case HarloweValueKind.Datamap:
