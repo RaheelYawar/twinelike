@@ -2,7 +2,7 @@ namespace Harlowe.Runtime
 {
   /// <summary>
   /// Seedable pseudo-random source backing <c>(random:)</c>/<c>(either:)</c> (and
-  /// the future <c>(seed:)</c>). The entire state is captured by
+  /// <c>(seed:)</c>, which calls <see cref="SetSeed"/> at position 0). The entire state is captured by
   /// (<see cref="Seed"/>, <see cref="SeedIter"/>) and reconstructable in O(1) via
   /// <see cref="SetSeed"/>, so a saved game can reproduce a random stream exactly
   /// across save/load and undo/redo. <see cref="MulberryRng"/> is the production

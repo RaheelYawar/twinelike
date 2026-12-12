@@ -10,7 +10,7 @@ namespace Harlowe.Runtime.Saving
   /// Converts Harlowe save state to and from a JSON blob. Two levels: a single
   /// <see cref="HarloweValue"/> ↔ Harlowe source (<see cref="Serialise(HarloweValue)"/>
   /// / <see cref="Deserialise(string, MacroRegistry, MacroContext)"/>), and a whole
-  /// timeline ↔ blob (<see cref="SerialiseTimeline"/> / <see cref="DeserialiseTimeline"/>).
+  /// timeline ↔ blob (<see cref="SerialiseTimeline(IReadOnlyList{Moment}, Moment, string)"/> / <see cref="DeserialiseTimeline"/>).
   /// Source-based, matching reference Harlowe's variable store (<c>varscope.ts</c>
   /// saves each variable as <c>toSource(value)</c> and re-<c>eval</c>s it on load)
   /// rather than a tagged-JSON encoding; the blob layer reuses the project's
@@ -115,11 +115,24 @@ namespace Harlowe.Runtime.Saving
     /// can represent it: <see cref="SaveBlobVersion.TypeRestrictions"/> when a saved
     /// turn restricted a variable's type, <see cref="SaveBlobVersion.DeletedVariables"/>
     /// when one removed a variable, <see cref="SaveBlobVersion.TurnData"/> when one
-    /// carries host <see cref="Moment.TurnData"/>, and
+    /// carries host <see cref="Moment.TurnData"/>, <see cref="SaveBlobVersion.Seeds"/>
+    /// when a turn reseeded (see the overload that takes the initial seed), and
     /// <see cref="SaveBlobVersion.Original"/> otherwise — so a timeline using
     /// none of them serialises byte-identically to builds that predate them.</para>
     /// </summary>
     public static string SerialiseTimeline(IReadOnlyList<Moment> past, Moment present)
+      => SerialiseTimeline(past, present, null);
+
+    /// <summary>
+    /// <see cref="SerialiseTimeline(IReadOnlyList{Moment}, Moment)"/> for a session
+    /// whose first turn started from <paramref name="initialSeed"/>. Each
+    /// <see cref="Moment.Seed"/> is the seed at its turn's end, so when a
+    /// <c>(seed:)</c> in the first turn changed it, the blob also records
+    /// <paramref name="initialSeed"/> at its root, as <see cref="DeserialiseResult.InitialSeed"/>
+    /// reads it back, and is stamped <see cref="SaveBlobVersion.Seeds"/>, as it is
+    /// when any later turn reseeded.
+    /// </summary>
+    public static string SerialiseTimeline(IReadOnlyList<Moment> past, Moment present, string initialSeed)
     {
       var moments = new List<object>();
       bool hasTurnData = false;
@@ -128,7 +141,7 @@ namespace Harlowe.Runtime.Saving
       if (past != null)
         for (int i = 0; i < past.Count; i++)
         {
-          var m = SerialiseMoment(past[i]);
+          var m = SerialiseMoment(past[i], false);
           if (m == null) return null;
           moments.Add(m);
           if (past[i].TurnData != null) hasTurnData = true;
@@ -137,7 +150,9 @@ namespace Harlowe.Runtime.Saving
         }
       if (present != null)
       {
-        var m = SerialiseMoment(present);
+        // A present saved after an undo keeps its record. An empty "vars" marks
+        // one that set nothing, so a load doesn't take it for a turn to play.
+        var m = SerialiseMoment(present, present.StoreDelta != null);
         if (m == null) return null;
         moments.Add(m);
         if (present.TurnData != null) hasTurnData = true;
@@ -145,7 +160,17 @@ namespace Harlowe.Runtime.Saving
         if (present.TypeDelta != null && present.TypeDelta.Count > 0) hasTypes = true;
       }
 
-      int version = hasTypes ? SaveBlobVersion.TypeRestrictions
+      // Only the first turn holds a seed unless one reseeded; the first turn's
+      // own seed differs from the one it started from only when it reseeded.
+      var first = past != null && past.Count > 0 ? past[0] : present;
+      bool writeInitialSeed = initialSeed != null && first != null && first.Seed != initialSeed;
+      bool hasReseed = writeInitialSeed;
+      if (past != null)
+        for (int i = 1; i < past.Count; i++) if (past[i].Seed != null) hasReseed = true;
+      if (present != null && present != first && present.Seed != null) hasReseed = true;
+
+      int version = hasReseed ? SaveBlobVersion.Seeds
+        : hasTypes ? SaveBlobVersion.TypeRestrictions
         : hasDeletion ? SaveBlobVersion.DeletedVariables
         : hasTurnData ? SaveBlobVersion.TurnData
         : SaveBlobVersion.Original;
@@ -154,6 +179,7 @@ namespace Harlowe.Runtime.Saving
         { "version", (long)version },
         { "moments", moments },
       };
+      if (writeInitialSeed) root["seed"] = initialSeed;
       return new JsonWriter().Write(root);
     }
 
@@ -165,10 +191,14 @@ namespace Harlowe.Runtime.Saving
       return false;
     }
 
-    /// <summary>One moment → a compressed passage-name string or a full object; null if a value can't be serialised.</summary>
-    private static object SerialiseMoment(Moment m)
+    /// <summary>
+    /// One moment → a compressed passage-name string or a full object; null if a
+    /// value can't be serialised. <paramref name="keepRecord"/> writes an empty
+    /// delta as an empty <c>"vars"</c> rather than leaving it out.
+    /// </summary>
+    private static object SerialiseMoment(Moment m, bool keepRecord)
     {
-      bool hasVars = m.StoreDelta != null && m.StoreDelta.Count > 0;
+      bool hasVars = m.StoreDelta != null && (m.StoreDelta.Count > 0 || keepRecord);
       bool hasVisits = m.Visits != null && m.Visits.Count > 0;
       bool hasSeed = m.Seed != null;
       bool hasSeedIter = m.SeedIter.HasValue;
@@ -253,12 +283,26 @@ namespace Harlowe.Runtime.Saving
         moments.Add(parsed);
       }
 
+      string initialSeed = null;
+      if (dict.TryGetValue("seed", out var seedObj))
+      {
+        if (!(seedObj is string seedText)) return Fail("save data's seed is not a string");
+        initialSeed = seedText;
+      }
       var result = new DeserialiseResult
       {
         Present = moments[moments.Count - 1],
         Past = new List<Moment>(moments.Count - 1),
+        InitialSeed = initialSeed,
       };
-      for (int i = 0; i < moments.Count - 1; i++) result.Past.Add(moments[i]);
+      // A past turn has finished, so it has a record even when the blob holds its
+      // passage alone. Without one, leaving it after an undo with no render would
+      // record it again from the live state, losing the seed it set.
+      for (int i = 0; i < moments.Count - 1; i++)
+      {
+        if (moments[i].StoreDelta == null) moments[i].StoreDelta = new Dictionary<string, HarloweValue>();
+        result.Past.Add(moments[i]);
+      }
       return result;
     }
 
