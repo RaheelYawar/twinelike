@@ -90,11 +90,12 @@ namespace Harlowe.Tests.Runtime
     // the operands on the left aren't: 5 > 4 and 5 <= 10.
     [InlineData("(print: 10 and 4 is not < 5)(print: it)", "true5")]
     [InlineData("(print: 1 and 4 is not < 5)", "false")]
-    [InlineData("(print: 10 or 4 is not < 5)", "true")]
+    [InlineData("(print: 1 or 4 is not < 5)", "true")]
     [InlineData("(print: 3 and 6 is not > 5)", "true")]
     [InlineData("(print: 3 and 4 is not > 5)", "false")]
     [InlineData("(print: 3 and 4 is not >= 5)(print: it)", "false5")]
-    [InlineData("(print: 5 and 6 is not <= 5)", "false")]
+    [InlineData("(print: 7 and 5 is not <= 5)", "true")]
+    [InlineData("(print: 7 and 6 is not <= 5)", "false")]
     [InlineData("(print: 9 and 8 is is not < 5)", "false")]
     // Comparisons on both sides, or none, are ordinary.
     [InlineData("(print: 1 < 2 and 3 < 4)", "true")]
