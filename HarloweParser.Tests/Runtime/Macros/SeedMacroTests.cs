@@ -234,6 +234,27 @@ namespace Harlowe.Tests.Runtime.Macros
     }
 
     [Fact]
+    public void ALoadedReseed_SurvivesUndoAndGotoWithoutARender()
+    {
+      // P2 reseeds and sets nothing, so the save holds its seed but no
+      // variables. Leaving it after an undo keeps that seed, as without a load.
+      var story = Story("(set: $x to 1)", "(seed: \"x\")", "(random: 1, 1000)");
+      var first = new StorySession(story, 5);
+      first.Render();
+      first.Goto("P2");
+      first.Goto("P3");
+      string save = first.SaveGameToString();
+      Assert.True(first.Undo());
+      string expected = first.Goto("P3").Text;
+
+      var loaded = new StorySession(story, 6, (Harlowe.Runtime.Saving.ISaveStorage)null);
+      Assert.True(loaded.LoadGameFromString(save));
+      Assert.True(loaded.Undo());
+      Assert.Equal(expected, loaded.Goto("P3").Text);
+      Assert.Contains("\"x\"", loaded.SaveGameToString());
+    }
+
+    [Fact]
     public void UndoWithoutRenderThenGoto_AfterAReseed()
     {
       var session = new StorySession(Story("(seed:\"q\")(random:1,1000)", "(seed:\"r\")(random:1,1000)", "(random:1,1000)"), 5);

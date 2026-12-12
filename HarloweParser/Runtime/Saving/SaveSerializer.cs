@@ -141,7 +141,7 @@ namespace Harlowe.Runtime.Saving
       if (past != null)
         for (int i = 0; i < past.Count; i++)
         {
-          var m = SerialiseMoment(past[i]);
+          var m = SerialiseMoment(past[i], false);
           if (m == null) return null;
           moments.Add(m);
           if (past[i].TurnData != null) hasTurnData = true;
@@ -150,7 +150,9 @@ namespace Harlowe.Runtime.Saving
         }
       if (present != null)
       {
-        var m = SerialiseMoment(present);
+        // A present saved after an undo keeps its record. An empty "vars" marks
+        // one that set nothing, so a load doesn't take it for a turn to play.
+        var m = SerialiseMoment(present, present.StoreDelta != null);
         if (m == null) return null;
         moments.Add(m);
         if (present.TurnData != null) hasTurnData = true;
@@ -189,10 +191,14 @@ namespace Harlowe.Runtime.Saving
       return false;
     }
 
-    /// <summary>One moment → a compressed passage-name string or a full object; null if a value can't be serialised.</summary>
-    private static object SerialiseMoment(Moment m)
+    /// <summary>
+    /// One moment → a compressed passage-name string or a full object; null if a
+    /// value can't be serialised. <paramref name="keepRecord"/> writes an empty
+    /// delta as an empty <c>"vars"</c> rather than leaving it out.
+    /// </summary>
+    private static object SerialiseMoment(Moment m, bool keepRecord)
     {
-      bool hasVars = m.StoreDelta != null && m.StoreDelta.Count > 0;
+      bool hasVars = m.StoreDelta != null && (m.StoreDelta.Count > 0 || keepRecord);
       bool hasVisits = m.Visits != null && m.Visits.Count > 0;
       bool hasSeed = m.Seed != null;
       bool hasSeedIter = m.SeedIter.HasValue;
@@ -289,7 +295,14 @@ namespace Harlowe.Runtime.Saving
         Past = new List<Moment>(moments.Count - 1),
         InitialSeed = initialSeed,
       };
-      for (int i = 0; i < moments.Count - 1; i++) result.Past.Add(moments[i]);
+      // A past turn has finished, so it has a record even when the blob holds its
+      // passage alone. Without one, leaving it after an undo with no render would
+      // record it again from the live state, losing the seed it set.
+      for (int i = 0; i < moments.Count - 1; i++)
+      {
+        if (moments[i].StoreDelta == null) moments[i].StoreDelta = new Dictionary<string, HarloweValue>();
+        result.Past.Add(moments[i]);
+      }
       return result;
     }
 

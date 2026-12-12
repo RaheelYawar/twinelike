@@ -45,7 +45,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
-- **Navigating straight after a load keeps the loaded turn.** A save holds its present turn as the passage alone, and the render after a load replays it. A `Goto`, `Undo` or `Redo` with no render in between lost that turn's `(set:)`s and random draws; it now plays the turn first.
+- **Navigating straight after a load keeps the loaded turn.** A save holds its present turn as the passage alone, and the render after a load replays it. A `Goto`, `Undo` or `Redo` with no render in between lost that turn's `(set:)`s and random draws; it now plays the turn first. A turn saved after an undo keeps its record instead, even when it set nothing.
 - **`(all-pass:)`, `(some-pass:)`, `(none-pass:)` and `(rotated-to:)` run their lambda over every value**, as Harlowe's do, so an error from a later value shows: `(some-pass: _x where _x > 0, 1, "a")` is an error, not `true`. `(altered:)` runs a lambda's `via` clause for a value its `where` clause rejects, as Harlowe does, which shows in `it` and in random draws.
 - **`(text-size:)` with a negative number is an error**, as in 3.3.9.
 - **A save made without a name has an empty name**, as in Harlowe: after `(save-game: "A")`, `(saved-games:)'s "A"` is empty, as in real 3.3.9, not `A`. `StorySession.SaveGame(slot)` saves an empty name too. **For hosts:** a save menu that showed the name should show something else, such as the slot, when it's empty.

@@ -1297,6 +1297,24 @@ namespace Harlowe.Tests.Runtime
       Assert.Null(loaded.LastSaveError);
     }
 
+    [Fact]
+    public void LoadOfASaveMadeAfterAnUndoToATurnThatSetNothing_NavigatesWithoutReplaying()
+    {
+      // The saved present's record is empty, which the save still marks.
+      var story = ThreePassages("(set: $x to 1)", "(save-game: \"A\")", "$x");
+      var first = new StorySession(story, 5);
+      first.Render();
+      first.Goto("P2");
+      first.Goto("P3");
+      Assert.True(first.Undo());
+      string save = first.SaveGameToString();
+
+      var loaded = new StorySession(story, 6, (Harlowe.Runtime.Saving.ISaveStorage)null);
+      Assert.True(loaded.LoadGameFromString(save));
+      Assert.True(loaded.Undo());
+      Assert.Null(loaded.LastSaveError);
+    }
+
     // A (link:) whose reveal sets a variable: the in-passage choice a player can
     // make differently after undoing back to the passage.
     private const string SwordChoice = "(set: $weapon to \"none\")(link: \"Take sword\")[(set: $weapon to \"sword\")]";
