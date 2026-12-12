@@ -584,6 +584,6 @@ Tests are in `HarloweParser.Tests/`, by area (`Runtime/`, `Runtime/Macros/`, `Ru
 | **`it`** | The value being worked on: in `(set: $x to it + 1)`, `$x`'s current value; after `$a > 2`, `$a`. |
 | **Twee** | Plain-text source format for Twine stories. Single file, `:: PassageName` headers at column 0. Git-friendly alternative to the HTML export. |
 | **StoryData** | Special Twee passage carrying story-level metadata as JSON (`ifid`, `format`, `start`, etc.). |
-| **`(goto:)` redirect** | Setting `MacroContext.PendingGoto` aborts the current render and follows the redirect. The session caps consecutive redirects at `MaxGotoDepth` to avoid loops. |
+| **`(goto:)` redirect** | Setting `MacroContext.PendingGoto` aborts the current render and follows the redirect. The session caps consecutive redirects at `MaxGotoDepth` to avoid loops. `(undo:)` halts the same way through `PendingUndo`, and the session then undoes the turn and renders the one before. |
 | **In-prose error** | A failed expression renders inline through `IRenderOutput.Error` rather than throwing. The rest of the passage continues. |
 | **Profile** | The set of Harlowe-major behaviours a story runs under, chosen from its declared `format-version`. |

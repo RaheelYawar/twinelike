@@ -42,7 +42,7 @@ namespace Harlowe.Runtime
     private static Dictionary<string, Entry> BuildTable()
     {
       var table = new Dictionary<string, Entry>();
-      Add(table, CommandRole.Takes, "print", "display", "link-undo", "verbatim-print", "verbatim-source", "link-show");
+      Add(table, CommandRole.Takes, "print", "display", "link-undo", "verbatim-print", "verbatim-source", "link-show", "undo");
       Alias(table, "v6m-print", "verbatim-print");
       Alias(table, "v6m-source", "verbatim-source");
       Add(table, CommandRole.Reveals, "show", "rerun");

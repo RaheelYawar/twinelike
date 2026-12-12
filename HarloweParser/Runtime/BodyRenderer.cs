@@ -617,8 +617,13 @@ namespace Harlowe.Runtime
           if (role == CommandRole.Takes)
             adjacent.Attach = changer =>
             {
+              // (undo:) takes a changer only for the text it shows when there
+              // is no turn to undo: an undo ignores it, (if: false) included,
+              // as 3.3.9 measured.
+              if (BuiltinCommands.CanonicalName(command.BuiltinName) == "undo" && Macros.UndoMacro.CanUndo(_context))
+                RunBuiltin(command.BuiltinName, command.Arguments);
               // The link takes the changer's styles; what it reveals takes all of it.
-              if (BuiltinCommands.CanonicalName(command.BuiltinName) == "link-show" && !changer.HasOutputPatch)
+              else if (BuiltinCommands.CanonicalName(command.BuiltinName) == "link-show" && !changer.HasOutputPatch)
                 ApplyToCommand(changer.WithoutTransitions(), renderer => renderer.RunLinkShow(command.Arguments, changer));
               else if (changer.IsVerbatim) ApplyToCommand(changer, renderer => renderer.RunVerbatim(command.BuiltinName, command.Arguments));
               else ApplyToCommand(changer, renderer => renderer.RunBuiltin(command.BuiltinName, command.Arguments));
@@ -800,6 +805,15 @@ namespace Harlowe.Runtime
           _output.Text(text);
           printed?.EndWhitespace();
           return;
+        case "undo":
+          // The text (undo:) shows when there is no turn to undo, which is
+          // the only time it takes a changer, prints as (print:)'s would.
+          if (args.Count == 1 && args[0].Kind == HarloweValueKind.String)
+          {
+            RunBuiltin("verbatim-print", args);
+            return;
+          }
+          break;
       }
       RunBuiltin(name, args);
     }

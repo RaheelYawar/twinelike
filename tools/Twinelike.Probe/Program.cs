@@ -19,7 +19,7 @@ namespace Twinelike.Probe
       "usage: Twinelike.Probe <command> ...\n" +
       "  markup <cases.json> <out.json> [lists|plain] render snippets, normalised as `record markup`, `lists` or `errors`\n" +
       "  clicks <cases.json> <out.json>               render, fire regions by index, text after each\n" +
-      "  nav <cases.json> <out.json>                  go to passages in turn (\"<undo>\" undoes)\n" +
+      "  nav <cases.json> <out.json>                  go to passages in turn (\"<undo>\", \"<redo>\", \"<click N>\")\n" +
       "  live <cases.json> <out.json>                 tick 16 ms frames, with clicks and held input\n" +
       "  walks <cases.json> <out.json>                replay walks recorded on real Harlowe\n" +
       "  specs <specs.json> <version> <out-dir> <label>  replay the reference spec checks\n" +

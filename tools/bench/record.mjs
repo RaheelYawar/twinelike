@@ -8,7 +8,7 @@
 //   lists         the same, keeping list structure as ⟦ul:⟦li:…⟧⟧
 //   errors        plain text, keeping each error's message as ⟦error: …⟧
 //   clicks        { source, clicks: [linkIndex, …] }: the page after each click
-//   nav           { passages: { name: [tags, text] }, go: [name | "<undo>", …] }: the page after each
+//   nav           { passages: { name: [tags, text] }, go: [name | "<undo>" | "<redo>" | "<click N>", …] }: the page after each
 //   live          { source, steps: [ms, …], clicks?, holds? }: the page after each stretch of time
 //   live-errors   the same, keeping each error's message
 //   walks         seeded random walks of the pinned stories that have "walks", into .cache/walks
@@ -191,7 +191,16 @@ async function nav() {
       };
       const log = [];
       for (const name of go) {
-        if (name === '<undo>') Engine.goBack(); else Engine.goToPassage(name);
+        const click = /^<click (\d+)>$/.exec(name);
+        if (click) {
+          const all = document.querySelectorAll('tw-story > tw-passage');
+          const links = all[all.length - 1].querySelectorAll('tw-link, .enchantment-link');
+          if (!links[+click[1]]) { log.push('(no such link)'); continue; }
+          links[+click[1]].click();
+        }
+        else if (name === '<undo>') Engine.goBack();
+        else if (name === '<redo>') Engine.goForward();
+        else Engine.goToPassage(name);
         await frame();
         await frame();
         log.push(text());
@@ -343,7 +352,7 @@ else if (kinds[kind] && casesFile && outFile) {
 
   markup, lists, errors   cases: ["snippet", …]
   clicks                  cases: [{ "source": "…", "clicks": [linkIndex, …] }, …]
-  nav                     cases: [{ "passages": { "name": ["tags", "text"] }, "go": ["name" | "<undo>", …] }, …]
+  nav                     cases: [{ "passages": { "name": ["tags", "text"] }, "go": ["name" | "<undo>" | "<redo>" | "<click N>", …] }, …]
   live, live-errors       cases: [{ "source": "…", "steps": [ms, …], "clicks": { "step": linkIndex }, "holds": { "step": true } }, …]`);
   process.exit(2);
 }
