@@ -389,13 +389,6 @@ namespace Harlowe.Runtime
       }
     }
 
-    public IDisposable PushItBinding(HarloweValue value)
-    {
-      var prior = _it;
-      _it = value;
-      return new ItBindingScope(this, prior);
-    }
-
     public IDisposable PushPosBinding(int oneIndexedPos)
     {
       var prior = _pos;
@@ -431,26 +424,6 @@ namespace Harlowe.Runtime
         _disposed = true;
         _store._tempStack = _outerStack;
         _store._tempTypes = _outerTypes;
-      }
-    }
-
-    private class ItBindingScope : IDisposable
-    {
-      private readonly HarloweVariableStore _store;
-      private readonly HarloweValue _prior;
-      private bool _disposed;
-
-      public ItBindingScope(HarloweVariableStore store, HarloweValue prior)
-      {
-        _store = store;
-        _prior = prior;
-      }
-
-      public void Dispose()
-      {
-        if (_disposed) return;
-        _disposed = true;
-        _store._it = _prior;
       }
     }
 

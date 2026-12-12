@@ -300,18 +300,18 @@ namespace Harlowe.Runtime
     /// placeholder in each (<see cref="RenderInPlace"/>). With iteration, once
     /// per pass.</item>
     /// <item><b>Iteration</b> (<see cref="IterationSpec"/>): loop, binding
-    /// parameter + <c>it</c> per item and emitting the style wrappers around
-    /// each iteration's hook render.</item>
+    /// the parameter per item and emitting the style wrappers around each
+    /// iteration's hook render.</item>
     /// <item><b>Styles</b>: emitted once around a single
     /// <paramref name="renderHook"/> call.</item>
     /// </list>
     ///
     /// <para>
     /// <paramref name="ctx"/> is only required when iteration is in play —
-    /// pure style and revision changers can pass null. The lambda binding
-    /// routes through <see cref="IVariableStore.PushBinding"/> /
-    /// <see cref="IVariableStore.PushItBinding"/>, so per-iteration scope is
-    /// correctly restored even on early hook exit.
+    /// pure style and revision changers can pass null. A temp loop variable
+    /// lives in a per-iteration scope (<see cref="IVariableStore.PushTempScope"/>)
+    /// and a story one in a binding (<see cref="IVariableStore.PushBinding"/>),
+    /// so both are restored even on early hook exit.
     /// </para>
     ///
     /// <para>Returns whether the descriptor was <em>enabled</em>: false when a

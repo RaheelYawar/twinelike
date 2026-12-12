@@ -100,22 +100,9 @@ namespace Harlowe.Runtime
     /// parameters (<c>_x where ...</c>); the story-sigil form (<c>$x where ...</c>)
     /// binds the story namespace and is restored on the way out, so the inner
     /// clause sees the local value without permanently mutating story state.
-    ///
-    /// <para>
-    /// Unlike <see cref="Set"/>, this does <em>not</em> rebind the
-    /// <c>it</c> slot — Harlowe lambda parameters are local; the caller's
-    /// <c>it</c> survives the inner clause.
-    /// </para>
+    /// Like <see cref="Set"/>, it leaves the <c>it</c> slot alone.
     /// </summary>
     IDisposable PushBinding(string name, bool isTemporary, HarloweValue value);
-
-    /// <summary>
-    /// Bind the implicit <c>it</c> slot to <paramref name="value"/> and
-    /// return a token that restores the prior <c>it</c> on dispose. The
-    /// runtime no longer calls this, since reference Harlowe never restores
-    /// <c>it</c>; it stays for hosts that implement or call this interface.
-    /// </summary>
-    IDisposable PushItBinding(HarloweValue value);
 
     /// <summary>
     /// The current 1-indexed lambda iteration position, or <c>null</c> when
