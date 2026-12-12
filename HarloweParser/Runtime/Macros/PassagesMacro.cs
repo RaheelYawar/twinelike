@@ -37,7 +37,9 @@ namespace Harlowe.Runtime.Macros
         {
           pos++;
           var item = PassageMacro.Describe(passage);
-          if (lambda != null && lambda.Node.WhereClause != null)
+          // Every lambda filters, as 3.3.9's lambda.filter runs each one: a
+          // bare `each` still checks a typed variable and sets `it`.
+          if (lambda != null)
           {
             var verdict = LambdaInvoker.EvalPredicate(lambda, item, pos, context);
             if (verdict.IsError) return verdict;

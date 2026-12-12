@@ -71,6 +71,8 @@ namespace Harlowe
 
     public virtual void Visit(LambdaNode node)
     {
+      node.ParameterDatatype?.Accept(this);
+      node.MakingDatatype?.Accept(this);
       node.WhereClause?.Accept(this);
       node.ViaClause?.Accept(this);
       node.WhenClause?.Accept(this);

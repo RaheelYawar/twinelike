@@ -534,7 +534,24 @@ namespace Harlowe.Runtime
       {
         Plan(index, () =>
         {
-          adjacent.Attach(changer);
+          var run = changer;
+          if (!WritesIntoCutContent)
+          {
+            // A (for:) first in the changer that fails takes the command's
+            // place, and the command doesn't run, as 4.0 has it for every
+            // command ("if run() returns an error, then that should be
+            // considered instead" in section.ts) and 3.3.9 for a custom one.
+            run = changer.ForRun(_context, out string error);
+            if (error != null)
+            {
+              _output.Error(error);
+              RenderGapAndHook(GapOf(node), HookOf(node));
+              return;
+            }
+          }
+          // A command (output:) makes keeps the changer as written, as
+          // ApplyChangerHook's does.
+          adjacent.Attach(run.HasOutputPatch ? changer : run);
           RenderGapAndHook(GapOf(node), HookOf(node));
         });
         return;
@@ -1354,6 +1371,19 @@ namespace Harlowe.Runtime
     }
 
     /// <summary>
+    /// The changer as it runs here (<see cref="Changer.ForRun"/>), its (for:)
+    /// loops picking their values and the changers after a failing one left
+    /// out, so every part of the renderer sees what ran. A (for:) first in it
+    /// that failed shows its error here, where the changer is.
+    /// </summary>
+    private Changer ForRun(Changer changer)
+    {
+      var run = changer.ForRun(_context, out string error);
+      if (error != null) _output.Error(error);
+      return run;
+    }
+
+    /// <summary>
     /// Apply a changer to its hook and record the show/hide outcome.
     /// <paramref name="macroName"/> is the applying expression's front macro
     /// name, or null when it has none (a stored changer in a variable).
@@ -1367,12 +1397,16 @@ namespace Harlowe.Runtime
         hook.Accept(this);
         return;
       }
+      var run = ForRun(changer);
 
-      if (changer.HasOutputPatch)
+      // The command (output:) makes keeps the changer as written, to run it
+      // each time the command runs, as reference's CustomCommand does.
+      if (run.HasOutputPatch)
       {
         CaptureOutput(changer, hook);
         return;
       }
+      changer = run;
 
       // (hook:) names the hook, on a copy, since the AST is shared, and before
       // any path looks at it, so a hidden or timed hook takes the name too.
@@ -1774,11 +1808,30 @@ namespace Harlowe.Runtime
           _output.Error(Changer.TooManyPatchesMessage);
           return;
         }
-        var changer = attached != null ? attached.Compose(command.Changer) : command.Changer;
-        bool insideCollapse = CollapsesWhenRendered(changer);
-        var hook = new HookNode { Children = ViewChildren(changer, command.Hook.ChildrenFor(_context.Profile), command.Hook.Source, later: RendersLater(changer)) };
         using (_context.Store.PushCapturedTemps(command.Temps))
+        {
+          // The command's own changer runs each time the command does, with
+          // the temp variables it captured in view, and its first changer's
+          // error takes the command's place, as in reference's runCommand.
+          // An attached changer has run already.
+          var own = command.Changer.ForRun(_context, out string error);
+          if (error != null)
+          {
+            _output.Error(error);
+            return;
+          }
+          var changer = attached != null ? attached.Compose(own) : own;
+          if (changer.Live != null)
+          {
+            // Reference's refusal, as for a built-in command, and the
+            // command doesn't run.
+            _output.Error("I currently can't attach (live:) or (event:) macros to commands - only hooks.");
+            return;
+          }
+          bool insideCollapse = CollapsesWhenRendered(changer);
+          var hook = new HookNode { Children = ViewChildren(changer, command.Hook.ChildrenFor(_context.Profile), command.Hook.Source, later: RendersLater(changer)) };
           changer.Apply(_output, target => RenderHookInto(hook, target, insideCollapse), _context);
+        }
       }
       finally
       {

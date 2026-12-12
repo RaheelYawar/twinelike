@@ -403,13 +403,13 @@ namespace Harlowe.Tests.Runtime
     [InlineData(10, true)]
     public void AChangerAttachedToACustomCommand_IsLimitedTo1024(int doublings, bool errors)
     {
-      // The command's own changer is (output:), one patch.
-      var body = Doubled(doublings) + "(set: $m to (macro: [(output:)[x]]))$c($m:)";
+      // The command keeps its changer without (output:): here one patch.
+      var body = Doubled(doublings) + "(set: $m to (macro: [(output:) + (text-style: 'italic')[x]]))$c($m:)";
       var result = new StorySession(Story(("Start", body))).Render();
       Assert.Equal(errors, Errors(result).Contains("more than 1024 parts"));
       // Past the limit the command doesn't run at all.
       Assert.Equal(errors ? "" : "x", result.Text);
-      Assert.Equal(errors ? 0 : 512, Pushes(result));
+      Assert.Equal(errors ? 0 : 513, Pushes(result));
     }
 
     [Fact]

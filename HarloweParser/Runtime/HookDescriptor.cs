@@ -137,6 +137,9 @@ namespace Harlowe.Runtime
     public List<HarloweValue> Items;
     public string ParamName;
     public bool ParamIsTemporary;
+
+    /// <summary>True once the loop's lambda has run over <see cref="Items"/>, which then holds the values it kept.</summary>
+    internal bool Picked;
   }
 
   /// <summary>How a revision changer splices its rendered source into a target.</summary>

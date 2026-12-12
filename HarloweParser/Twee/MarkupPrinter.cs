@@ -424,49 +424,53 @@ namespace Harlowe.Twee
     /// <summary>
     /// Emits canonical lambda shapes: <c>_x where _x &gt; 5</c>,
     /// <c>where it &gt; 5</c> (implicit-it), <c>_x via _x * 2</c>,
-    /// <c>_running making _x via _running + _x</c>, and <c>each _x</c>. Lambda
-    /// children are written at the loosest binary level — Harlowe doesn't have
-    /// a lambda-vs-binary ambiguity inside a clause body.
+    /// <c>_running making _x via _running + _x</c>, <c>making _n via _n + 1</c>,
+    /// <c>each _x</c> and <c>each _x where _x &gt; 1</c>, with a typed variable
+    /// as <c>num-type _x</c>. Lambda children are written at the loosest
+    /// binary level — Harlowe doesn't have a lambda-vs-binary ambiguity inside
+    /// a clause body.
     /// </summary>
     public void Visit(LambdaNode node)
     {
-      if (node.IsEach)
-      {
-        _sb.Append("each ").Append(node.ParameterIsTemporary ? '_' : '$').Append(node.ParameterName);
-        return;
-      }
-
+      int start = _sb.Length;
+      if (node.IsEach) _sb.Append("each");
       if (node.ParameterName != null)
       {
-        _sb.Append(node.ParameterIsTemporary ? '_' : '$').Append(node.ParameterName);
-        if (node.MakingName != null)
-        {
-          _sb.Append(" making ").Append(node.MakingIsTemporary ? '_' : '$').Append(node.MakingName);
-        }
-        _sb.Append(' ');
+        if (_sb.Length > start) _sb.Append(' ');
+        EmitLambdaVariable(node.ParameterDatatype, node.ParameterName, node.ParameterIsTemporary);
+      }
+      if (node.MakingName != null)
+      {
+        if (_sb.Length > start) _sb.Append(' ');
+        _sb.Append("making ");
+        EmitLambdaVariable(node.MakingDatatype, node.MakingName, node.MakingIsTemporary);
       }
 
-      // Clause order must reparse. A fold lambda requires `via` directly
-      // after `making _acc`, so its `where` trails (the (folded:) filter
-      // idiom, `… making _t via _t + _i where _i > 0`); non-fold lambdas
-      // keep the `where … via …` filter-then-transform order.
+      // Clauses reparse in any order, as reference's Lambda.create adds each
+      // to the lambda on its left. A fold keeps its `where` last, the
+      // (folded:) filter idiom (`… making _t via _t + _i where _i > 0`), and
+      // other lambdas filter, then transform (`where … via …`).
       bool viaFirst = node.MakingName != null;
-      if (!viaFirst && node.WhereClause != null)
-      {
-        _sb.Append("where ");
-        node.WhereClause.Accept(this);
-      }
-      if (node.ViaClause != null)
-      {
-        if (!viaFirst && node.WhereClause != null) _sb.Append(' ');
-        _sb.Append("via ");
-        node.ViaClause.Accept(this);
-      }
-      if (viaFirst && node.WhereClause != null)
-      {
-        _sb.Append(" where ");
-        node.WhereClause.Accept(this);
-      }
+      if (!viaFirst) EmitLambdaClause(start, "where", node.WhereClause);
+      EmitLambdaClause(start, "via", node.ViaClause);
+      if (viaFirst) EmitLambdaClause(start, "where", node.WhereClause);
+    }
+
+    /// <summary>One of a lambda's clauses, after a space when the lambda that began at <paramref name="start"/> has something before it.</summary>
+    private void EmitLambdaClause(int start, string keyword, IExpressionNode clause)
+    {
+      if (clause == null) return;
+      if (_sb.Length > start) _sb.Append(' ');
+      _sb.Append(keyword).Append(' ');
+      clause.Accept(this);
+    }
+
+    /// <summary>A lambda's variable, <c>_x</c>, or <c>num-type _x</c> when it has a type.</summary>
+    private void EmitLambdaVariable(IExpressionNode datatype, string name, bool isTemporary)
+    {
+      var variable = new VariableRefNode { Name = name, IsTemporary = isTemporary };
+      if (datatype == null) variable.Accept(this);
+      else new BinaryOpNode { Operator = "-type", Left = datatype, Right = variable }.Accept(this);
     }
 
     // ----- helpers -----

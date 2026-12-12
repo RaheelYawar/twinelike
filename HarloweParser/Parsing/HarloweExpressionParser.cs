@@ -230,25 +230,47 @@ namespace Harlowe.Parsing
     }
 
     /// <summary>
-    /// Parse the <c>each _x</c> lambda form. Consumes <c>each</c>, expects a
-    /// variable token, and produces a <see cref="LambdaNode"/> with
-    /// <see cref="LambdaNode.IsEach"/> true. No clause body — <c>(for:)</c>
-    /// uses this shape directly.
+    /// Parse the <c>each _x</c> lambda form. Consumes <c>each</c> and its
+    /// variable, which may be typed (<c>each num-type _x</c>), and produces a
+    /// <see cref="LambdaNode"/> with <see cref="LambdaNode.IsEach"/> true.
+    /// Clauses can follow it, as in <c>each _x where _x &gt; 1</c>: the caller
+    /// hands it back to <see cref="ParseLambdaTail"/> for them. The variable is
+    /// read at the typed-variable level, so <c>each _x is 1</c> is
+    /// <c>each</c> of <c>_x is 1</c>, an error, as in reference's runner.
     /// </summary>
     private LambdaNode ParseEachLambda(TokenCursor cursor)
     {
       cursor.Advance(); // consume `each`
       var t = cursor.Current;
-      if (t.Type != TokenType.Variable && t.Type != TokenType.TempVariable)
-        throw new HarloweParseException("'each' must be followed by a variable", t.Line, t.Column);
-      var node = new LambdaNode
-      {
-        ParameterName = t.Value,
-        ParameterIsTemporary = t.Type == TokenType.TempVariable,
-        IsEach = true
-      };
-      cursor.Advance();
+      var node = new LambdaNode { IsEach = true };
+      if (t.Type == TokenType.MacroClose || t.Type == TokenType.Comma || t.Type == TokenType.EndOfFile
+          || !TryReadLambdaVariable(ParseBinary(cursor, 14, allowAssignmentAtTop: false), out var variable, out var datatype))
+        throw new HarloweParseException("'each' must be followed by a temp variable, or typed temp variable", t.Line, t.Column);
+      if (!variable.IsTemporary)
+        throw new HarloweParseException($"This lambda needs to start with a single temp variable, or typed temp variable, not the variable ${variable.Name}", t.Line, t.Column);
+      node.ParameterName = variable.Name;
+      node.ParameterIsTemporary = variable.IsTemporary;
+      node.ParameterDatatype = datatype;
       return node;
+    }
+
+    /// <summary>
+    /// A lambda's variable: <c>_x</c>, or a typed one, <c>num-type _x</c>,
+    /// whose type comes out in <paramref name="datatype"/>. False for anything
+    /// else, such as <c>_x's 1st</c> or a spread type. The callers then refuse
+    /// a story variable, as reference's <c>Lambda.create</c> does.
+    /// </summary>
+    private static bool TryReadLambdaVariable(IExpressionNode node, out VariableRefNode variable, out IExpressionNode datatype)
+    {
+      datatype = null;
+      if (node is BinaryOpNode typed && typed.Operator == "-type"
+          && !(typed.Left is UnaryOpNode spread && spread.Operator == "..."))
+      {
+        datatype = typed.Left;
+        node = typed.Right;
+      }
+      variable = node as VariableRefNode;
+      return variable != null;
     }
 
     /// <summary>
@@ -446,95 +468,84 @@ namespace Harlowe.Parsing
     }
 
     /// <summary>
-    /// Consumes a lambda's clause tail and returns a <see cref="LambdaNode"/>.
-    /// <paramref name="leftAsParam"/> is the already-parsed parameter
-    /// expression (which must be a bare <see cref="VariableRefNode"/>) or
-    /// <c>null</c> for the implicit-<c>it</c> form.
+    /// Consumes one lambda clause and returns the <see cref="LambdaNode"/> it
+    /// belongs to, as reference's <c>Lambda.create</c> adds one clause at a
+    /// time. <paramref name="leftAsParam"/> is the lambda so far, which gains
+    /// the clause; or the parameter expression, a temp variable or typed temp
+    /// variable, which starts a new lambda; or <c>null</c> for one that starts
+    /// with its keyword and reads items through <c>it</c>.
     ///
     /// <para>
-    /// Accepts <c>where</c> alone, <c>via</c> alone, the chained
-    /// <c>where ... via ...</c> filter-then-transform, a trailing
-    /// <c>via ... where ...</c> (either shape, one <c>where</c> total), and
-    /// the fold shape <c>_item making _acc via ...</c> (item parameter first,
-    /// accumulator after <c>making</c>, body required, optional trailing
-    /// <c>where</c> filter). <c>when</c> remains unsupported. The caller
-    /// carries on past the lambda, so a looser <c>to</c>/<c>into</c> can
-    /// follow it.
+    /// <see cref="ParseBinary"/> calls this once per clause, since each
+    /// clause's body parses one level tighter than the lambda and stops at the
+    /// next keyword, so the clauses come in any order, each at most once:
+    /// <c>_x making _n where _x &gt; 1 via _n + _x</c> and
+    /// <c>_x via _n + _x where _x &gt; 1 making _n</c> are one lambda, as in
+    /// 3.3.9. Which clauses a macro takes is the macro's check, so a
+    /// <c>making</c> lambda without <c>via</c> parses. <c>when</c> remains
+    /// unsupported.
     /// </para>
     /// </summary>
     private LambdaNode ParseLambdaTail(TokenCursor cursor, IExpressionNode leftAsParam)
     {
-      var node = new LambdaNode();
-
-      if (leftAsParam != null)
-      {
-        if (!(leftAsParam is VariableRefNode vref))
-        {
-          var bad = cursor.Current;
-          throw new HarloweParseException("lambda parameter must be a variable", bad.Line, bad.Column);
-        }
-        node.ParameterName = vref.Name;
-        node.ParameterIsTemporary = vref.IsTemporary;
-      }
-
       var t = cursor.Current;
-
-      // `making` introduces a fold lambda's accumulator. Per Harlowe spec the
-      // shape is `_item making _acc via <body>` — the leading param binds
-      // each item, the post-`making` variable holds the running total, and
-      // `via` is required to give the fold body.
-      if (t.Type == TokenType.Operator && t.Value == "making")
+      LambdaNode node;
+      if (leftAsParam is LambdaNode existing)
       {
-        if (leftAsParam == null)
-          throw new HarloweParseException("'making' requires an item parameter before it (e.g. `_item making _acc via ...`)", t.Line, t.Column);
-        cursor.Advance();
-        var accTok = cursor.Current;
-        if (accTok.Type != TokenType.Variable && accTok.Type != TokenType.TempVariable)
-          throw new HarloweParseException("'making' must be followed by a variable for the accumulator", accTok.Line, accTok.Column);
-        node.MakingName = accTok.Value;
-        node.MakingIsTemporary = accTok.Type == TokenType.TempVariable;
-        cursor.Advance();
-        SkipComments(cursor);
-        t = cursor.Current;
-        if (t.Type != TokenType.Operator || t.Value != "via")
-          throw new HarloweParseException("'making' must be followed by 'via' giving the fold body", t.Line, t.Column);
+        bool repeated = t.Value == "making" ? existing.MakingName != null
+          : t.Value == "where" ? existing.WhereClause != null
+          : t.Value == "via" && existing.ViaClause != null;
+        if (repeated)
+          throw new HarloweParseException($"This lambda has two '{t.Value}' clauses.", t.Line, t.Column);
+        node = existing;
+      }
+      else
+      {
+        node = new LambdaNode();
+        if (leftAsParam != null)
+        {
+          if (!TryReadLambdaVariable(leftAsParam, out var variable, out var datatype))
+            throw new HarloweParseException("This lambda needs to start with a single temp variable, or typed temp variable", t.Line, t.Column);
+          if (!variable.IsTemporary)
+            throw new HarloweParseException($"This lambda needs to start with a single temp variable, or typed temp variable, not the variable ${variable.Name}", t.Line, t.Column);
+          node.ParameterName = variable.Name;
+          node.ParameterIsTemporary = variable.IsTemporary;
+          node.ParameterDatatype = datatype;
+        }
       }
 
-      if (t.Type != TokenType.Operator || (t.Value != "where" && t.Value != "via"))
+      if (t.Type != TokenType.Operator || (t.Value != "where" && t.Value != "via" && t.Value != "making"))
         throw new HarloweParseException($"'{t.Value}' lambdas aren't supported yet; use `where`, `via` or `making`", t.Line, t.Column);
+      cursor.Advance();
 
-      // `where` may be followed by `via` to filter-then-transform; `via` alone
-      // is the pure transform or fold body. Both clause bodies parse at order
-      // 14 — one tighter than the lambda level itself — so a stray clause
-      // keyword belongs to an outer construct rather than getting swallowed
-      // here.
-      if (t.Value == "where")
+      // `making` names a fold lambda's accumulator: in `_item making _acc via
+      // <body>` the leading variable takes each item, the one after `making`
+      // the running total, and `via` gives the fold body. The item variable
+      // can be left out, `making _acc via _acc + 1`, as reference's
+      // `Lambda.create` allows; such a lambda reads items only through `it`,
+      // which a fold lambda can't use.
+      if (t.Value == "making")
       {
-        cursor.Advance();
-        node.WhereClause = ParseBinary(cursor, 14, allowAssignmentAtTop: false);
-        t = cursor.Current;
+        var accTok = cursor.Current;
+        if (accTok.Type == TokenType.MacroClose || accTok.Type == TokenType.Comma || accTok.Type == TokenType.EndOfFile
+            || (accTok.Type == TokenType.Operator && LambdaClauseKeywords.Contains(accTok.Value))
+            || !TryReadLambdaVariable(ParseBinary(cursor, 14, allowAssignmentAtTop: false), out var accumulator, out var accumulatorType))
+          throw new HarloweParseException("I need a temp variable, or typed temp variable, to the right of 'making'", accTok.Line, accTok.Column);
+        if (!accumulator.IsTemporary)
+          throw new HarloweParseException($"I need a temp variable, or typed temp variable, to the right of 'making', not the variable ${accumulator.Name}", accTok.Line, accTok.Column);
+        if (accumulator.Name == node.ParameterName && accumulator.IsTemporary == node.ParameterIsTemporary)
+          throw new HarloweParseException($"This lambda has two variables named '{accumulator.Name}'", accTok.Line, accTok.Column);
+        node.MakingName = accumulator.Name;
+        node.MakingIsTemporary = accumulator.IsTemporary;
+        node.MakingDatatype = accumulatorType;
+        return node;
       }
 
-      if (t.Type == TokenType.Operator && t.Value == "via")
-      {
-        cursor.Advance();
-        node.ViaClause = ParseBinary(cursor, 14, allowAssignmentAtTop: false);
-      }
-
-      // A trailing `where` after the via body — the fold-filter shape from
-      // reference's (folded:) doc, `_item making _total via _total + _item
-      // where _item > 0`. The via clause parses at order 14 (one tighter than
-      // the lambda level), so the keyword survives to here. Only claimed when
-      // no `where` was given up front; a second one is a stray token and
-      // errors through the caller as before.
-      var trailing = cursor.Current;
-      if (node.WhereClause == null && node.ViaClause != null
-          && trailing.Type == TokenType.Operator && trailing.Value == "where")
-      {
-        cursor.Advance();
-        node.WhereClause = ParseBinary(cursor, 14, allowAssignmentAtTop: false);
-      }
-
+      // A clause body parses at order 14, one tighter than the lambda level,
+      // so the next clause keyword is left for the caller to add.
+      var body = ParseBinary(cursor, 14, allowAssignmentAtTop: false);
+      if (t.Value == "where") node.WhereClause = body;
+      else node.ViaClause = body;
       return node;
     }
 

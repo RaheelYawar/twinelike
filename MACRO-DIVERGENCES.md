@@ -9,11 +9,10 @@ in `COMPATIBILITY.md`.
 ## Counts
 
 - **High severity (0 active, 6 fixed)**: silent wrong result or breaks documented Harlowe idioms.
-- **Medium severity (1 active, 10 fixed, 1 reclassified)**: error-message divergence, missing feature an author would expect, or rare-case wrong result.
-- **Low severity (38 active, 5 fixed)**: documented as deliberate or marginal.
+- **Medium severity (0 active, 11 fixed, 1 reclassified)**: error-message divergence, missing feature an author would expect, or rare-case wrong result.
+- **Low severity (38 active, 7 fixed)**: documented as deliberate or marginal.
 
-**39 active, one medium-severity** — #54 (medium: `(for:)` rejects a `where`
-lambda, which its own article uses). Low: #26 (deliberate: a printed array renders each
+**38 active, all low-severity**: #26 (deliberate: a printed array renders each
 item separately, so markup can't span items, and a datamap prints its names
 sorted), #17 (load-guard vs intra-turn `(goto:)`),
 #21 (deliberate: out-of-range array sets
@@ -45,9 +44,9 @@ escapes: an unknown escape keeps its backslash, `\0` is NUL, `\u{…}` isn't
 decoded), #56 (`(modulo:)` exists here and in no Harlowe), #57 (deliberate:
 `(lowerfirst:)` and `(upperfirst:)` change only the first letter), #58 (some
 calls 3.3.9 rejects work here), #59 (a position named by a string is an error),
-#60 (`(unpack:)` refuses an untyped spread variable), #61 (some lambdas 3.3.9
-accepts are errors here), #65 (a spread parameter given a determiner before its
-last value is unset).
+#62 (deliberate: a rest in an array pattern works on a variable's array), #65 (a
+spread parameter given a determiner before its last value is unset), #66 (a
+lambda a data-structure macro copies still `is` the original).
 
 Each section lists its entries in number order; #27 was never used. "Reclassified" means the
 finding was real but misattributed — #7 recorded a Harlowe 4.0 behaviour as a
@@ -393,8 +392,8 @@ possibly-empty array unguarded. Registered under both `for` and `loop`. See
 `ForMacro.cs`, `StandardMacros.cs`, and the `For_ZeroItemArgs_*`/`Loop_*` tests.
 Original finding below.
 
-> **Related remaining gap (not part of #10):** reference `(for:)` also accepts
-> a `where`-filter lambda. It is filed as #54.
+> **Related gap (not part of #10):** reference `(for:)` also accepts
+> a `where`-filter lambda. It was filed as #54, fixed 2026-12-11.
 
 - **Ours**: `MinArgs=2` (lambda + at least one item). No `loop` alias. See
   `HarloweParser\Runtime\Macros\ForMacro.cs` and `StandardMacros.cs`.
@@ -614,7 +613,9 @@ stay idempotent because the rehomed text is contiguous on re-find. See the
   `findTextInNodes` model) and split across nodes, instead of scanning each
   `RenderTextNode` in isolation.
 
-### 54. `(for:)` rejects a `where` lambda (found in the 2026-12-08 review)
+### 54. `(for:)` rejects a `where` lambda (found in the 2026-12-08 review) — ✅ FIXED (2026-12-11)
+
+**Resolved.** `ForMacro` takes any lambda with a `where` clause and a temp variable, `each` counting as `where true`, and `Changer.RunIteration` filters the items through the clause each time the changer is applied, as reference's (for:) does with `lambda.filter`. A clause that errors shows the error and renders the hook once, without the loop, as in 3.3.9. A lambda with no variable, `where it > 1`, is 3.3.9's error, "The lambda provided to (for:) must refer to a temp variable, not just 'it'.", and so is a story variable, `each $x`. See the `For_AWhereLambda_*` tests and the bench's `lambdas` set. Original finding below.
 
 - **Ours**: `ForMacro` requires an `each` lambda, so a `where` lambda is an in-prose error.
 - **Reference**: `(for:)`'s signature is `[Lambda.TypeSignature('where'), zeroOrMore(Any)]` (`ts/macrolib/stylechangers.ts`), and its article's second example is `(for: _ingredient where it contains "petal", ...$reagents)`: the hook repeats for each value the `where` clause accepts, when the changer is applied.
@@ -957,7 +958,6 @@ Each is an in-prose error in 3.3.9, so no working story depends on it, but a sto
 
 - `(str-nth: 1.5)` is `1st` here; 3.3.9 wants a whole number.
 - `pos` in a `(for:)` hook prints the loop position here; 3.3.9 allows `pos` only in a lambda.
-- `(folded:)` given a lambda without `making` and one value returns the value here. With two or more values it's an error here too, because `LambdaInvoker.EvalFold` is where the check runs.
 - `(put: 1 into $f into $g)` puts 1 into both variables here, because `ExpressionEvaluator` runs the inner `1 into $f` as an assignment that gives its value. 3.3.9 says a `to` or `into` expression can't be stored. A second `to` in `(set:)`, or `into` in `(move:)`, is an error in both.
 
 `(custom-command:)`, which only a save's restore can call, is an error in both, but given fewer than 3 values it says here that it needs 3 instead of that it doesn't exist, because `MacroRegistry.CheckCall` counts the values before the macro refuses.
@@ -966,19 +966,31 @@ Each is an in-prose error in 3.3.9, so no working story depends on it, but a sto
 
 An array or string takes a position here only as a literal name, like `$a's last`, or a number, like `$a's (3)`: `ExpressionEvaluator.ResolveValueAccessor` refuses a string, and so do `(set:)` and `(move:)`. Reference's `compilePropertyIndex` (`ts/internaltypes/varref.ts`) reads a computed string with the same patterns as a literal name, so in 3.3.9 `$a's ("last")`, `("1st") of $a`, `$a's ("length")`, `(set: $a's ("1st") to 9)` and `$a's $k` with `$k` set to `"2ndtolast"` all work. A string that names no position, such as `"first"`, is an error in both.
 
-### 60. `(unpack:)` refuses an untyped spread variable (found in the 2026-12-10 review)
+### 60. `(unpack:)` refuses an untyped spread variable (found in the 2026-12-10 review) — ✅ FIXED (2026-12-11)
+
+**Resolved.** `ExpressionEvaluator.Destructure` reads `..._rest` in an array pattern as `...any-type _rest`, as reference's runner does by making each variable in a `to` or `into` destination an any-type typed variable. It takes the rest of the values, needs at least one, and leaves the variable restricted to arrays, so a later `(set: _rest to 5)` is an error, as in 3.3.9. In a datamap pattern, `(dm: "a", ..._r)`, it takes the one value and restricts nothing. See the `Unpack_SpreadVariable_*` tests. Original finding below.
 
 `(unpack: (a: 1, 2, 3) into (a: _a, ..._rest))` sets `_rest` to `(a: 2, 3)` in 3.3.9. Here `ExpressionEvaluator.Destructure` takes a spread only of a datatype or a typed variable, so it's an error. The typed form, `...num-type _rest`, works in both and is the one the `(unpack:)` article uses. `TODO.md` also lists this.
 
-### 61. Some lambdas 3.3.9 accepts are errors here (found in the 2026-12-10 review)
+### 61. Some lambdas 3.3.9 accepts are errors here (found in the 2026-12-10 review) — ✅ FIXED (2026-12-11)
+
+**Resolved.** All three forms work. `LambdaArgs.CheckClauses` checks a lambda's clauses as 3.3.9's type signatures do, with `each` counting as a `where` clause, and an `each` lambda with no `where` accepts every item. `ParseLambdaTail` continues an `each` lambda with its clauses and takes `making` with no item variable. The same slice brought the rest of 3.3.9's lambda rules: a lambda's variables must be temp variables, may be typed (`num-type _x where _x > 1`, checked against each item), and can't share a name, and a non-Boolean `where` result says "This lambda's 'where' clause must evaluate to true or false, not …". See the `Lambda_*` parser tests, `LambdaArgs` and the bench's `lambdas` set. Original finding below.
 
 - A bare `each _x` given to `(find:)`, `(all-pass:)`, `(some-pass:)`, `(none-pass:)` or `(rotated-to:)`, because `LambdaInvoker.EvalPredicate` needs a `where` clause. `(passages:)` checks for one first, so it takes `each _p`. The Lambda article says `each _item` is equivalent to `_item where true`, so in 3.3.9 `(find: each _x, 1, 2)` is `1,2` and `(all-pass: each _x, 1)` is `true`.
 - `making` without an item variable, as in `(folded: making _n via _n + 1, 0, "a", "b")`, which counts the values after the first in 3.3.9. `ParseLambdaTail` wants `_item making _acc via …`, but 3.3.9 accepts it as long as the `via` clause doesn't use `it`.
 - `each _x` followed by a clause, as in `(find: each _x where _x > 1, 1, 2, 3)`, because `ParseEachLambda` takes no clause. `TODO.md` also lists this.
 
+### 62. A rest in an array pattern works on a variable's array (deliberate; found in the lambdas slice, 2026-12-11)
+
+`(set: $s to (a: 1, 2, 3))(unpack: $s into (a: _a, ..._rest))` sets `_rest` to `(a: 2, 3)` here, and `(move: $s into (a: _a, ...num-type _rest))` also takes the values out of `$s`. In 3.3.9 both are errors, whatever the rest is: a typed rest, an untyped one or a bare `...num`. Its `destructure` names the rest's slice of a variable with a `{first, last}` property, which its `VarRef` then refuses ("You can only access position strings/numbers …"), so no story can depend on the error. 4.0-unstable's `VarRef` takes that property ("{first, last} properties are slices" in `ts/internaltypes/varref.ts`). A rest works in both when the source is not a variable, as in `(unpack: (a: 1, 2, 3) into (a: _a, ..._rest))`, and so does a pattern without a rest, or a datamap pattern with one.
+
 ### 65. A spread parameter given a determiner before its last value is unset (found in the 2026-12-11 review)
 
 3.3.9 fills a custom macro's spread parameter one value at a time, putting each but the last in place unchecked and storing the whole array when the last arrives, a store that fails without a word when a value can't be stored. So `(macro: ...any-type _x, …)` given `some of $a, 5` leaves `_x` an array holding the determiner, whose `length` is 1. Here `CustomMacroRunner.BindParameters` leaves `_x` unset, so reading it is an error, because no array holds a determiner, hook name or other value that can't be stored. Given `5, some of $a`, both keep `(a: 5)`, and given the determiner alone, both leave `_x` unset.
+
+### 66. A lambda a data-structure macro copies still `is` the original (found in the PR #31 review, 2026-12-12)
+
+Lambdas compare by identity, as reference's `is()` does (`other === this` in `ts/datatypes/lambda.ts`). But most of reference's data-structure macros in `ts/macrolib/datastructures.ts` clone what they store, and a lambda's `clone()` makes a new object. So `(set: $f to _x where true)(set: $d to (dm: "a", $f))(print: $d's a is $f)` is false in 3.3.9 and true here, and the same goes for `(ds:)`, `(reversed:)`, `(shuffled:)` and the others that clone. `(a:)`, `(set:)` and `(put:)` keep the lambda itself, so `(a: $f) contains $f` is true in both. Matching would mean copying a lambda in each of those macros, for a comparison no story needs.
 
 ---
 

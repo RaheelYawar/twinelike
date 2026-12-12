@@ -109,11 +109,11 @@ namespace Harlowe.Runtime
           _result = ReadIt();
           break;
         case "pos":
-          // The 1-indexed lambda iteration position. Bound by LambdaInvoker
-          // (and by (for:) iteration in Changer) for the duration of each
-          // iteration; null outside any lambda. Documented reference idiom:
+          // The 1-indexed lambda iteration position, bound by LambdaInvoker
+          // while a clause runs, and nowhere else, so not in a (for:) loop's
+          // hook, as in 3.3.9. Documented reference idiom:
           // `(altered: via it + (str: pos), "A","B","C")` → "A1","B2","C3".
-          _result = _store.Pos ?? HarloweValue.OfError("'pos' is only available inside a lambda iteration");
+          _result = _store.Pos ?? HarloweValue.OfError("'pos' can only be used in lambdas that aren't 'when' lambdas.");
           break;
         case "time":
           _result = _context != null ? _context.Time : HarloweValue.OfError("'time' is unavailable outside a story session");
@@ -1894,7 +1894,16 @@ namespace Harlowe.Runtime
       }
 
       if (pattern is UnaryOpNode spread && spread.Operator == "...")
-        return HarloweValue.OfError("spread values in (unpack:) patterns need a datatype or a typed variable, like ...num or ...num-type _a");
+      {
+        // Outside an array a spread variable takes the one value, unrestricted,
+        // as `..._r` in `(dm: "a", ..._r)` does in 3.3.9.
+        if (spread.Operand is VariableRefNode)
+        {
+          bindings.Add(new PatternBinding { DestNode = spread.Operand, Value = source, SrcSteps = srcSteps });
+          return null;
+        }
+        return HarloweValue.OfError("spread values in (unpack:) patterns need a datatype or a variable, like ...num, ...num-type _a or ..._a");
+      }
 
       if (pattern is MacroCallNode call)
       {
@@ -1917,7 +1926,22 @@ namespace Harlowe.Runtime
             if (args[i] is BinaryOpNode restNode && restNode.Operator == "-type"
                 && restNode.Left is UnaryOpNode restSpread && restSpread.Operator == "...")
             {
-              var restError = DestructureRest(restNode, source, srcSteps, ref valueIndex, bindings);
+              var typedValue = EvaluateTypedVar(restNode);
+              if (typedValue.IsError) return typedValue;
+              var restError = DestructureRest(typedValue.AsTypedVar, restNode.Right, source, srcSteps, ref valueIndex, bindings);
+              if (restError != null) return restError;
+              continue;
+            }
+            // A spread variable with no type, `..._rest`, is `...any-type
+            // _rest`: reference's runner makes every variable in a 'to' or
+            // 'into' destination an any-type typed variable, and the spread
+            // makes that a rest. So it takes the remaining values and is then
+            // restricted to arrays, as in 3.3.9.
+            if (args[i] is UnaryOpNode varSpread && varSpread.Operator == "..." && varSpread.Operand is VariableRefNode restVariable)
+            {
+              var anyRest = new TypedVarValue(HarloweValue.OfDatatype(DatatypeValue.FromLexeme("any")),
+                restVariable.Name, restVariable.IsTemporary, true);
+              var restError = DestructureRest(anyRest, restVariable, source, srcSteps, ref valueIndex, bindings);
               if (restError != null) return restError;
               continue;
             }
@@ -1979,15 +2003,12 @@ namespace Harlowe.Runtime
     /// <summary>
     /// A <c>...num-type _x</c> position: gathers the run of values from
     /// <paramref name="valueIndex"/> that match, as an array bound to the
-    /// variable, whose type becomes an array of the spread type. An empty run
-    /// doesn't match, which is 3.3.9's error for one.
+    /// variable <paramref name="dest"/>, whose type becomes an array of the
+    /// spread type. An empty run doesn't match, which is 3.3.9's error for one.
     /// </summary>
-    private HarloweValue DestructureRest(BinaryOpNode node, HarloweValue source, List<WriteStep> srcSteps,
+    private HarloweValue DestructureRest(TypedVarValue rest, IExpressionNode dest, HarloweValue source, List<WriteStep> srcSteps,
         ref int valueIndex, List<PatternBinding> bindings)
     {
-      var typedValue = EvaluateTypedVar(node);
-      if (typedValue.IsError) return typedValue;
-      var rest = typedValue.AsTypedVar;
       var arr = source.AsArray;
 
       int start = valueIndex;
@@ -2006,7 +2027,7 @@ namespace Harlowe.Runtime
         for (int i = start; i < valueIndex; i++)
           restSteps.Add(ExtendSteps(srcSteps, new WriteStep { Container = source, Kind = WriteKind.ArrayIndex, Index = i + 1 }));
       }
-      bindings.Add(new PatternBinding { DestNode = node.Right, Value = sliceValue, RestSteps = restSteps, Typed = typed });
+      bindings.Add(new PatternBinding { DestNode = dest, Value = sliceValue, RestSteps = restSteps, Typed = typed });
       return null;
     }
 
@@ -2434,11 +2455,32 @@ namespace Harlowe.Runtime
     }
 
     /// <summary>
-    /// Lambdas are opaque at construction time — no scope work happens here.
-    /// The runtime wrapper just pins the AST so <see cref="LambdaInvoker"/> can
-    /// bind parameters and re-enter the evaluator when a consuming macro fires.
+    /// Makes a lambda, which <see cref="LambdaInvoker"/> runs when a macro
+    /// takes it. A typed variable's type is read now, once, as 3.3.9
+    /// makes the variable's <c>TypedVar</c> when it makes the lambda, so
+    /// <c>$t-type _x where …</c> keeps the type <c>$t</c> had. A type that
+    /// errors, or can't be stored, makes the lambda that error.
     /// </summary>
-    public void Visit(LambdaNode node) => _result = HarloweValue.OfLambda(new LambdaValue { Node = node });
+    public void Visit(LambdaNode node)
+    {
+      var parameterType = LambdaVariableType(node.ParameterDatatype);
+      if (parameterType != null && parameterType.IsError) { _result = parameterType; return; }
+      var makingType = LambdaVariableType(node.MakingDatatype);
+      if (makingType != null && makingType.IsError) { _result = makingType; return; }
+      _result = HarloweValue.OfLambda(new LambdaValue { Node = node, ParameterType = parameterType, MakingType = makingType });
+    }
+
+    /// <summary>The value of a lambda variable's type, or the error <c>-type</c> gives for it; null for an untyped variable.</summary>
+    internal HarloweValue LambdaVariableType(IExpressionNode datatype)
+    {
+      if (datatype == null) return null;
+      var type = Evaluate(datatype);
+      if (type.IsError) return type;
+      var unstorable = FindUnstorable(type, 0);
+      if (unstorable != null && unstorable.Kind != HarloweValueKind.TypedVar)
+        return HarloweValue.OfError($"The -type syntax can't have {UnstorableTypeName(unstorable)} to its left.");
+      return type;
+    }
 
     /// <summary>
     /// A hook reference (<c>?name</c>) evaluates to an opaque

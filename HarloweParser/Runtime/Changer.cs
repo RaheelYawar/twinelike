@@ -212,6 +212,21 @@ namespace Harlowe.Runtime
     /// <summary>True for the <c>(link:)</c> family, whose label takes the attached hook's place.</summary>
     internal bool HasLinkInteraction => BuildDescriptor().Interaction?.LinkText != null;
 
+    /// <summary>
+    /// This changer without <c>(output:)</c>, for the command it makes, as
+    /// reference's <c>CustomCommand</c> constructor splices it out, so the
+    /// first changer left is the one whose error the command shows. The
+    /// source is kept, for saving the command.
+    /// </summary>
+    internal Changer WithoutOutputPatch()
+    {
+      if (!HasOutputPatch) return this;
+      var kept = new List<IChangerPatch>(_patches.Count);
+      for (int i = 0; i < _patches.Count; i++)
+        if (!(_patches[i] is OutputPatch)) kept.Add(_patches[i]);
+      return new Changer(kept) { Source = Source, Calls = Calls };
+    }
+
     /// <summary>True when <c>(output:)</c> is part of this changer, so an attached hook becomes a custom macro's output instead of rendering.</summary>
     internal bool HasOutputPatch
     {
@@ -325,7 +340,11 @@ namespace Harlowe.Runtime
     /// </summary>
     public bool Apply(IRenderOutput output, System.Action<IRenderOutput> renderHook, MacroContext ctx = null, bool aroundLink = false)
     {
-      var descriptor = BuildDescriptor(aroundLink);
+      var descriptor = ForRun(ctx, out string error).BuildDescriptor(aroundLink);
+      // The error a (for:) first in the composition gave shows where the
+      // changer is, and the hook renders after it, as reference's section
+      // renders the error its changer's run returns and then the hook.
+      if (error != null) output.Error(error);
 
       // A conditional in the composition disabled the hook: render nothing,
       // register nothing — (if: false) + (click: ?a) must not arm a click.
@@ -340,7 +359,11 @@ namespace Harlowe.Runtime
     /// enabled.
     /// </summary>
     internal void ApplyLive(IRenderOutput output, System.Action<IRenderOutput> renderHook, MacroContext ctx)
-      => Execute(BuildDescriptor(), output, renderHook, ctx);
+    {
+      var descriptor = ForRun(ctx, out string error).BuildDescriptor();
+      if (error != null) output.Error(error);
+      Execute(descriptor, output, renderHook, ctx);
+    }
 
     /// <summary>What the changer's <c>(live:)</c> or <c>(after:)</c> asks for, or null when it has neither.</summary>
     internal LiveSpec Live => BuildDescriptor().Live;
@@ -389,11 +412,9 @@ namespace Harlowe.Runtime
     {
       var iter = d.Iteration;
       if (iter.Items == null) return;
-      // Reference runs the loop's lambda over every item before the hook
-      // renders, and each run sets `it` to its item, so the hook sees the
-      // last one throughout: `(for: each _x, 4, 5)[(print: it)]` shows 55.
-      if (iter.Items.Count > 0) ctx.Store.SetIt(iter.Items[iter.Items.Count - 1]);
-      for (int i = 0; i < iter.Items.Count; i++)
+      // ForRun has picked the values already, and set `it`.
+      var items = iter.Items;
+      for (int i = 0; i < items.Count; i++)
       {
         // A custom macro's (output-data:) or a (goto:) in the loop ends it.
         if (ctx.RenderBlocked) return;
@@ -403,12 +424,12 @@ namespace Harlowe.Runtime
           output.Error(MacroContext.OverBudgetMessage);
           return;
         }
-        var item = iter.Items[i];
+        var item = items[i];
         if (item != null && item.IsError) { output.Error(item.ErrorMessage); continue; }
         // The iteration's own scope holds the loop variable, so a click armed
         // inside the loop still finds this iteration's value when it fires.
+        // `pos` belongs to lambda clauses alone, so the hook can't read it.
         using (ctx.Store.PushTempScope())
-        using (ctx.Store.PushPosBinding(i + 1))
         {
           // A temp loop variable just lives in that scope. A binding would take
           // it back out when the iteration ends, before any click could read it.
@@ -422,6 +443,50 @@ namespace Harlowe.Runtime
           }
         }
       }
+    }
+
+    /// <summary>
+    /// Runs a (for:) loop's lambda over its values, as reference's (for:) runs
+    /// <c>lambda.filter</c>, and gives the loop with the values it keeps. A
+    /// <c>where</c> clause or a typed variable picks them; otherwise every value
+    /// stays. Each run sets <c>it</c> to its value, so the hook sees the last
+    /// one throughout, even when it's hidden: <c>(for: each _x, 4, 5)[(print: it)]</c>
+    /// shows 55. A <c>where</c> clause leaves what it put there after a value
+    /// JavaScript counts as false, so <c>(for: _x where 1 &lt; 2, 0)[(print: it)]</c>
+    /// shows 1, as in 3.3.9. Null, with the <paramref name="error"/>, when the
+    /// lambda fails.
+    /// </summary>
+    private static IterationSpec FilterLoop(IterationSpec iter, MacroContext ctx, out string error)
+    {
+      error = null;
+      var kept = iter.Items;
+      if (kept != null && Filters(iter))
+      {
+        kept = new List<HarloweValue>(iter.Items.Count);
+        for (int i = 0; i < iter.Items.Count; i++)
+        {
+          var verdict = LambdaInvoker.EvalPredicate(iter.Lambda, iter.Items[i], i + 1, ctx);
+          if (verdict.IsError)
+          {
+            error = verdict.ErrorMessage;
+            return null;
+          }
+          if (verdict.AsBool) kept.Add(iter.Items[i]);
+        }
+      }
+      else if (kept != null && kept.Count > 0 && ctx.Store != null)
+        ctx.Store.SetIt(kept[kept.Count - 1]);
+      return new IterationSpec
+      {
+        Lambda = iter.Lambda, Items = kept, ParamName = iter.ParamName, ParamIsTemporary = iter.ParamIsTemporary, Picked = true,
+      };
+    }
+
+    /// <summary>True when the loop's lambda picks its values: a <c>where</c> clause, or a typed variable.</summary>
+    private static bool Filters(IterationSpec iter)
+    {
+      var node = iter.Lambda?.Node;
+      return node != null && (node.WhereClause != null || node.ParameterDatatype != null);
     }
 
     private static void RunStyles(List<StyleSpec> styles, IRenderOutput output, System.Action<IRenderOutput> renderHook)
@@ -686,6 +751,42 @@ namespace Harlowe.Runtime
       var node = new RenderStyleNode { SourceEnchantment = source };
       for (int i = 0; i < styles.Count; i++) node.Styles.Add(styles[i]?.Clone());
       return node;
+    }
+
+    /// <summary>
+    /// This changer as one application of it runs, which is when reference
+    /// runs it. Each (for:) runs its lambda over its values in turn
+    /// (<see cref="FilterLoop"/>), and an error there ends the run, as
+    /// reference's <c>Changer.run</c> returns it, so the changers after that
+    /// (for:) are left out and the hook renders once with those before it.
+    /// <c>run</c> drops the result of every changer after the first, so
+    /// <paramref name="error"/> is set only when the (for:) comes first, as in
+    /// 3.3.9 and 4.0: <c>(text-style: "bold")+(for: _x where "x", 1)[a]</c>
+    /// shows a bold a and no error. The renderer reads what it needs, such as
+    /// <see cref="Live"/> or <see cref="IsVerbatim"/>, from the result, and a
+    /// result runs as it is, so a stored (live:) hook keeps the values its
+    /// (for:) picked, as reference re-uses its descriptor. Without a context,
+    /// this changer.
+    /// </summary>
+    internal Changer ForRun(MacroContext ctx, out string error)
+    {
+      error = null;
+      if (ctx == null) return this;
+      List<IChangerPatch> ran = null;
+      for (int i = 0; i < _patches.Count; i++)
+      {
+        if (!(_patches[i] is IterationPatch loop) || loop.Iteration == null || loop.Iteration.Picked) continue;
+        if (ran == null) ran = new List<IChangerPatch>(_patches);
+        var picked = FilterLoop(loop.Iteration, ctx, out string failure);
+        if (failure != null)
+        {
+          ran.RemoveRange(i, ran.Count - i);
+          if (i == 0) error = failure;
+          break;
+        }
+        ran[i] = new IterationPatch { Iteration = picked };
+      }
+      return ran == null ? this : new Changer(ran) { Source = Source, Calls = Calls };
     }
 
     /// <summary>Run every patch against a fresh descriptor — the single place the patch list is folded, shared by <see cref="Apply"/> and <see cref="BuildStyles"/>.</summary>

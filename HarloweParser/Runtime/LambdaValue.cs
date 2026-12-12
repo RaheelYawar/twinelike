@@ -11,8 +11,10 @@ namespace Harlowe.Runtime
   /// <para>
   /// Lambdas in Harlowe see the caller's variable store at invocation time
   /// rather than closing over construction-time bindings, so no environment
-  /// snapshot is needed here — just the AST. <see cref="LambdaInvoker"/>
-  /// handles parameter binding and clause evaluation.
+  /// snapshot is needed here: just the AST, and the types of its typed
+  /// variables, which 3.3.9 reads when it makes the lambda.
+  /// <see cref="LambdaInvoker"/> handles parameter binding and clause
+  /// evaluation.
   /// </para>
   /// </summary>
   public class LambdaValue
@@ -20,13 +22,24 @@ namespace Harlowe.Runtime
     public LambdaNode Node;
 
     /// <summary>
-    /// Reference equality on the underlying AST. Two parses of the same source
-    /// produce distinct nodes and are therefore not equal — Harlowe authors
-    /// rarely compare lambdas directly, so structural equality isn't worth the
-    /// AST-walk cost. Keeps <see cref="HarloweValue.Equals"/> cheap.
+    /// The type of a typed item variable, <c>num-type _x</c>, read once when
+    /// the lambda was made, as 3.3.9 makes the variable's <c>TypedVar</c>
+    /// then; null when the variable has no type, or the lambda was built from
+    /// <see cref="Node"/> alone, which reads the type when the lambda runs.
     /// </summary>
-    public override bool Equals(object obj) => obj is LambdaValue other && ReferenceEquals(Node, other.Node);
+    public HarloweValue ParameterType;
 
-    public override int GetHashCode() => Node == null ? 0 : Node.GetHashCode();
+    /// <summary>The same for the <c>making</c> variable, <c>making num-type _n</c>.</summary>
+    public HarloweValue MakingType;
+
+    /// <summary>
+    /// Identity, as reference's <c>is()</c> compares lambdas (<c>other === this</c>
+    /// in <c>ts/datatypes/lambda.ts</c>). Each evaluation makes a new lambda, so
+    /// one written once and evaluated twice, as in a loop, makes two that differ,
+    /// as their types may.
+    /// </summary>
+    public override bool Equals(object obj) => ReferenceEquals(this, obj);
+
+    public override int GetHashCode() => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(this);
   }
 }

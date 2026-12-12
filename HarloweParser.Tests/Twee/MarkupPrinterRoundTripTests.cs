@@ -219,7 +219,6 @@ namespace Harlowe.Tests.Twee
     // ----- v2.3A lambdas -----
 
     [Fact] public void Expr_Lambda_TempParam() => AssertExprRoundTripStable("_x where _x > 5");
-    [Fact] public void Expr_Lambda_StoryParam() => AssertExprRoundTripStable("$item where $item is \"target\"");
     [Fact] public void Expr_Lambda_ImplicitIt() => AssertExprRoundTripStable("where it > 5");
     [Fact] public void Expr_Lambda_BodyHasAnd() => AssertExprRoundTripStable("_x where _x > 5 and _x < 10");
     [Fact] public void Expr_Lambda_AsMacroArg() => AssertExprRoundTripStable("(find: _x where _x > 5, 1, 6, 3, 7)");
@@ -228,7 +227,20 @@ namespace Harlowe.Tests.Twee
     [Fact] public void Expr_Lambda_WhereThenVia() => AssertExprRoundTripStable("_x where _x > 5 via _x * 2");
     [Fact] public void Expr_Lambda_AlteredCall() => AssertExprRoundTripStable("(altered: _x via _x * 2, 1, 2, 3)");
     [Fact] public void Expr_Lambda_EachTemp() => AssertExprRoundTripStable("each _x");
-    [Fact] public void Expr_Lambda_EachStory() => AssertExprRoundTripStable("each $item");
+    [Fact] public void Expr_Lambda_EachWithClauses() => AssertExprRoundTripStable("each _x where _x > 1");
+    [Fact] public void Expr_Lambda_EachMakingVia() => AssertExprRoundTripStable("each _x making _n via _n + _x");
+    [Fact] public void Expr_Lambda_MakingAlone() => AssertExprRoundTripStable("making _n via _n + 1");
+
+    [Theory]
+    [InlineData("_x making _n", "_x making _n")]
+    [InlineData("_x making _n where _x > 0", "_x making _n where _x > 0")]
+    [InlineData("_x where _x > 1 making _n via _n + _x", "_x making _n via _n + _x where _x > 1")]
+    [InlineData("each num-type _x", "each num-type _x")]
+    [InlineData("_x via _x * 2 where _x > 1", "_x where _x > 1 via _x * 2")]
+    public void Expr_Lambda_PrintsOneSpaceBetweenParts(string source, string printed)
+      => Assert.Equal(printed, PrintExpr(source));
+    [Fact] public void Expr_Lambda_TypedVariables() => AssertExprRoundTripStable("num-type _x making str-type _s via _s + _x where _x > 1");
+    [Fact] public void Expr_Lambda_EachTypedPattern() => AssertExprRoundTripStable("each (a: num, str)-type _p");
     [Fact] public void Expr_Lambda_ForCall() => AssertExprRoundTripStable("(for: each _x, 1, 2, 3)");
     [Fact] public void Expr_Lambda_MakingFold() => AssertExprRoundTripStable("_item making _acc via _acc + _item");
     [Fact] public void Expr_Lambda_FoldedCall() => AssertExprRoundTripStable("(folded: _item making _acc via _acc + _item, 1, 2, 3)");

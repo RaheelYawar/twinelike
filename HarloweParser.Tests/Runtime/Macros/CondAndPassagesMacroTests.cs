@@ -106,6 +106,19 @@ namespace Harlowe.Tests.Runtime.Macros
     }
 
     [Fact]
+    public void PassagesRunEveryLambda()
+    {
+      // 3.3.9 runs a bare `each` through its filter too, so a typed variable
+      // refuses a passage, and `it` ends as the last passage in story order,
+      // here "b".
+      var refused = Render("(print: (passages: each num-type _p))").Entries.Find(e => e.Kind == BufferedRenderOutput.Kind.Error);
+      Assert.NotNull(refused);
+      Assert.StartsWith("I can't set _p to a datamap", refused.Content);
+      Assert.EndsWith("because it's been restricted to num-type data.", refused.Content);
+      Assert.Equal("2b", Shown(Render("(print: (passages: each _p)'s length)(print: its name)")));
+    }
+
+    [Fact]
     public void PassagesFilterInStoryOrderBeforeSorting()
     {
       // `pos` counts every passage in story order, as reference filters before it sorts.

@@ -61,10 +61,13 @@ namespace Harlowe.Tests.Runtime.Macros
     }
 
     [Fact]
-    public void For_StoryParamSigilWorks()
+    public void For_AStoryVariable_IsAnError()
     {
-      var h = Render("(for: each $item, \"a\", \"b\")[$item ]");
-      Assert.Equal("a b ", h.Buf.Text);
+      // A lambda's variable is a temp variable, as reference's Lambda.create
+      // requires; 3.3.9 shows the error and then the hook once.
+      var h = Render("(for: each $item, \"a\", \"b\")[x]");
+      Assert.Equal("x", h.Buf.Text);
+      Assert.Single(CollectErrors(h.Buf));
     }
 
     [Fact]
@@ -140,11 +143,45 @@ namespace Harlowe.Tests.Runtime.Macros
     // --- Error / arity ---
 
     [Fact]
-    public void For_NonEachLambda_Errors()
+    public void For_AWhereLambda_RepeatsForTheItemsItAccepts()
     {
-      var h = Render("(for: _x where _x > 0, 1, 2, 3)[_x ]");
-      // Macro-level error surfaces via IRenderOutput.Error rather than text.
-      Assert.Contains("each", string.Join(" ", CollectErrors(h.Buf)));
+      // Reference's (for:) takes a `where` lambda; its article's second
+      // example filters with one. Measured on 3.3.9.
+      Assert.Equal("2;3;", Render("(for: _x where _x > 1, 1, 2, 3)[_x;]").Buf.Text);
+      Assert.Equal("23", Render("(for: each _x where _x > 1, 1, 2, 3)[_x]").Buf.Text);
+      Assert.Equal("", Render("(for: _x where _x > 5, 1, 2)[_x]").Buf.Text);
+    }
+
+    [Fact]
+    public void For_TheWhereClause_RunsWhenTheChangerIsApplied()
+    {
+      var h = Render("(set: $n to 0)(set: $f to (for: _x where _x > $n, 1, 2, 3))(set: $n to 1)$f[_x](set: $n to 2)$f[_x]");
+      Assert.Equal("233", h.Buf.Text);
+    }
+
+    [Fact]
+    public void For_AnErrorInTheWhereClause_ShowsAndRendersTheHookOnce()
+    {
+      var h = Render("(for: _x where 1, 2)[x]");
+      Assert.Equal("x", h.Buf.Text);
+      Assert.Contains("must evaluate to true or false, not the number 1", string.Join(" ", CollectErrors(h.Buf)));
+    }
+
+    [Fact]
+    public void For_AViaLambdaOrOneWithoutAVariable_Errors()
+    {
+      Assert.Contains("should have a 'where' clause, not a 'via' clause",
+        string.Join(" ", CollectErrors(Render("(for: _x via _x + 1, 1)[_x]").Buf)));
+      Assert.Contains("must refer to a temp variable, not just 'it'",
+        string.Join(" ", CollectErrors(Render("(for: where it > 1, 1, 2)[x]").Buf)));
+    }
+
+    [Fact]
+    public void For_ATypedVariable_ChecksEachItem()
+    {
+      Assert.Equal("12", Render("(for: each num-type _x, 1, 2)[_x]").Buf.Text);
+      Assert.Contains("I can't set _x to the number 1 because it's been restricted to str-type data.",
+        string.Join(" ", CollectErrors(Render("(for: each str-type _x, 1, 2)[_x]").Buf)));
     }
 
     [Fact]

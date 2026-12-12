@@ -631,15 +631,6 @@ namespace Harlowe.Tests
     }
 
     [Fact]
-    public void Lambda_WithStoryParameter_HonoursSigil()
-    {
-      var l = Assert.IsType<LambdaNode>(ParseExpr("$item where $item is \"target\""));
-      Assert.Equal("item", l.ParameterName);
-      Assert.False(l.ParameterIsTemporary);
-      Assert.IsType<BinaryOpNode>(l.WhereClause);
-    }
-
-    [Fact]
     public void Lambda_ImplicitIt_ParameterNameIsNull()
     {
       var l = Assert.IsType<LambdaNode>(ParseExpr("where it > 5"));
@@ -663,7 +654,7 @@ namespace Harlowe.Tests
     public void Lambda_NonVariableParameter_Throws()
     {
       var ex = Assert.Throws<HarloweParseException>(() => ParseExpr("(1 + 2) where it > 0"));
-      Assert.Contains("must be a variable", ex.Message);
+      Assert.Contains("needs to start with a single temp variable", ex.Message);
     }
 
     [Fact]
@@ -689,35 +680,100 @@ namespace Harlowe.Tests
       Assert.Null(l.WhereClause);
     }
 
-    [Fact]
-    public void Lambda_MakingClause_HonoursStorySigil()
+    [Theory]
+    // Reference's Lambda.create takes only temp variables, typed or not.
+    [InlineData("$item making _acc via _acc + $item")]
+    [InlineData("_item making $acc via $acc + _item")]
+    [InlineData("$x where $x > 1")]
+    [InlineData("each $item")]
+    [InlineData("each $item where $item > 1")]
+    public void Lambda_StoryVariable_Throws(string source)
     {
-      var l = Assert.IsType<LambdaNode>(ParseExpr("$item making $acc via $acc + $item"));
-      Assert.Equal("item", l.ParameterName);
-      Assert.False(l.ParameterIsTemporary);
-      Assert.Equal("acc", l.MakingName);
-      Assert.False(l.MakingIsTemporary);
+      Assert.Throws<HarloweParseException>(() => ParseExpr(source));
+    }
+
+    [Fact]
+    public void Lambda_MakingWithoutAnItemVariable_HasNoParameter()
+    {
+      var l = Assert.IsType<LambdaNode>(ParseExpr("making _n via _n + 1"));
+      Assert.Null(l.ParameterName);
+      Assert.Equal("n", l.MakingName);
+      Assert.NotNull(l.ViaClause);
+    }
+
+    [Fact]
+    public void Lambda_EachWithAClause_KeepsBoth()
+    {
+      var l = Assert.IsType<LambdaNode>(ParseExpr("each _x where _x > 1"));
+      Assert.True(l.IsEach);
+      Assert.Equal("x", l.ParameterName);
+      Assert.NotNull(l.WhereClause);
+    }
+
+    [Fact]
+    public void Lambda_TypedVariables_KeepTheirTypes()
+    {
+      var l = Assert.IsType<LambdaNode>(ParseExpr("num-type _x making str-type _s via _s + _x"));
+      Assert.Equal("x", l.ParameterName);
+      Assert.NotNull(l.ParameterDatatype);
+      Assert.Equal("s", l.MakingName);
+      Assert.NotNull(l.MakingDatatype);
+      var each = Assert.IsType<LambdaNode>(ParseExpr("each (a: num)-type _x"));
+      Assert.True(each.IsEach);
+      Assert.NotNull(each.ParameterDatatype);
+    }
+
+    [Fact]
+    public void Lambda_TheSameNameTwice_Throws()
+    {
+      Assert.Throws<HarloweParseException>(() => ParseExpr("_x making _x via _x + 1"));
     }
 
     [Fact]
     public void Lambda_MakingWithoutVariable_Throws()
     {
       var ex = Assert.Throws<HarloweParseException>(() => ParseExpr("_x making via _x"));
-      Assert.Contains("accumulator", ex.Message);
+      Assert.Contains("to the right of 'making'", ex.Message);
     }
 
     [Fact]
-    public void Lambda_MakingWithoutVia_Throws()
+    public void Lambda_MakingWithoutVia_Parses()
     {
-      var ex = Assert.Throws<HarloweParseException>(() => ParseExpr("_x making _acc where _x > 0"));
-      Assert.Contains("via", ex.Message);
+      // Which clauses a lambda needs is the macro's check, as in 3.3.9, where
+      // `(set: $l to _x making _n)` stores one and (folded:) refuses it.
+      var l = Assert.IsType<LambdaNode>(ParseExpr("_x making _acc where _x > 0"));
+      Assert.Equal("acc", l.MakingName);
+      Assert.NotNull(l.WhereClause);
+      Assert.Null(l.ViaClause);
     }
 
-    [Fact]
-    public void Lambda_MakingWithoutItemParameter_Throws()
+    [Theory]
+    // Clauses come in any order, as reference's Lambda.create adds each to
+    // the lambda on its left.
+    [InlineData("_x making _n where _x > 1 via _n + _x")]
+    [InlineData("_x where _x > 1 making _n via _n + _x")]
+    [InlineData("_x via _n + _x making _n where _x > 1")]
+    [InlineData("_x via _n + _x where _x > 1 making _n")]
+    [InlineData("_x where _x > 1 via _n + _x making _n")]
+    [InlineData("_x making _n via _n + _x where _x > 1")]
+    public void Lambda_ClausesInAnyOrder_MakeOneLambda(string source)
     {
-      var ex = Assert.Throws<HarloweParseException>(() => ParseExpr("making _acc via _acc"));
-      Assert.Contains("item parameter", ex.Message);
+      var l = Assert.IsType<LambdaNode>(ParseExpr(source));
+      Assert.Equal("x", l.ParameterName);
+      Assert.Equal("n", l.MakingName);
+      Assert.IsType<BinaryOpNode>(l.WhereClause);
+      Assert.IsType<BinaryOpNode>(l.ViaClause);
+    }
+
+    [Theory]
+    [InlineData("_x where _x > 1 where _x < 3", "This lambda has two 'where' clauses.")]
+    [InlineData("_x via 1 where true via 2", "This lambda has two 'via' clauses.")]
+    [InlineData("_x making _n making _m via 1", "This lambda has two 'making' clauses.")]
+    [InlineData("each _x where true where false", "This lambda has two 'where' clauses.")]
+    public void Lambda_RepeatedClause_Throws(string source, string message)
+    {
+      var ex = Assert.Throws<HarloweParseException>(() => ParseExpr(source));
+      Assert.Contains(message, ex.Message);
     }
 
     // --- v2.3B: via clause ---
@@ -762,19 +818,10 @@ namespace Harlowe.Tests
     }
 
     [Fact]
-    public void Lambda_EachStoryParam_HonoursSigil()
-    {
-      var l = Assert.IsType<LambdaNode>(ParseExpr("each $item"));
-      Assert.True(l.IsEach);
-      Assert.Equal("item", l.ParameterName);
-      Assert.False(l.ParameterIsTemporary);
-    }
-
-    [Fact]
     public void Lambda_EachWithoutVariable_Throws()
     {
       var ex = Assert.Throws<HarloweParseException>(() => ParseExpr("each 5"));
-      Assert.Contains("must be followed by a variable", ex.Message);
+      Assert.Contains("must be followed by a temp variable", ex.Message);
     }
 
     // --- Hook references ---
