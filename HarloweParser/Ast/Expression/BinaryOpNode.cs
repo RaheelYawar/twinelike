@@ -27,6 +27,16 @@ namespace Harlowe.Ast.Expression
     public IExpressionNode Left;
     public IExpressionNode Right;
 
+    /// <summary>
+    /// True when the author wrote this operation in parentheses. Elided
+    /// comparisons depend on it: reference's runner treats a parenthesised
+    /// group as one opaque token, so <c>3 &lt; 4 and 5</c> infers
+    /// <c>it &lt; 5</c> while <c>(3 &lt; 4) and 5</c> is an error, and
+    /// <c>3 &lt; 4 and (5 and 6)</c> never splits the group. Nothing else
+    /// reads it.
+    /// </summary>
+    public bool Grouped;
+
     public void Accept(IExpressionVisitor visitor) => visitor.Visit(this);
   }
 }

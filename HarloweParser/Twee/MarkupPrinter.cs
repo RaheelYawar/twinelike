@@ -305,7 +305,11 @@ namespace Harlowe.Twee
       }
     }
 
-    public void Visit(IdentifierNode node) => _sb.Append(node.Name);
+    /// <summary>An implicit <c>it</c>, the left side of <c>(print: &lt; 4)</c>, prints as nothing.</summary>
+    public void Visit(IdentifierNode node)
+    {
+      if (!node.Implicit) _sb.Append(node.Name);
+    }
 
     public void Visit(VariableRefNode node)
     {
@@ -336,7 +340,8 @@ namespace Harlowe.Twee
       var spine = new List<BinaryOpNode> { node };
       var bottom = node;
       while (bottom.Left is BinaryOpNode left
-             && !BinaryChildNeedsParens(left, bottom.Operator, BinaryOps[bottom.Operator], isRight: false))
+             && !BinaryChildNeedsParens(left, bottom.Operator, BinaryOps[bottom.Operator], isRight: false)
+             && !KeepsItsParens(left, bottom.Operator))
       {
         spine.Add(left);
         bottom = left;
@@ -353,6 +358,11 @@ namespace Harlowe.Twee
         {
           // Written straight after the type: `num-type _a`.
           _sb.Append("-type ");
+        }
+        else if (i == spine.Count - 1 && IsImplicitIt(bottom.Left))
+        {
+          // Nothing on the left to space the operator from: `(print: < 4)`.
+          _sb.Append(op.SourceOperator ?? op.Operator).Append(' ');
         }
         else
         {
@@ -540,7 +550,9 @@ namespace Harlowe.Twee
         return;
       }
 
-      if (child is BinaryOpNode bin && BinaryChildNeedsParens(bin, parentOp, ourOrder, isRight))
+      if (child is BinaryOpNode bin
+          && (BinaryChildNeedsParens(bin, parentOp, ourOrder, isRight) || KeepsItsParens(bin, parentOp)
+              || (isRight && (parentOp == "is" || parentOp == "is not") && StartsWithImplicitIt(bin))))
       {
         _sb.Append('(');
         child.Accept(this);
@@ -548,6 +560,32 @@ namespace Harlowe.Twee
         return;
       }
       child.Accept(this);
+    }
+
+    /// <summary>
+    /// True when the author's parentheses around <paramref name="child"/> change
+    /// what <paramref name="parentOp"/> means, so they must survive even where
+    /// precedence alone wouldn't need them. That is only so under <c>and</c> and
+    /// <c>or</c>, where a group is opaque to elided comparisons:
+    /// <c>(3 &lt; 4) and 5</c> is an error, <c>3 &lt; 4 and 5</c> is true.
+    /// </summary>
+    private static bool KeepsItsParens(BinaryOpNode child, string parentOp)
+      => child.Grouped && (parentOp == "and" || parentOp == "or")
+         && (child.Operator == "and" || child.Operator == "or" || ExpressionEvaluator.ComparisonOperators.Contains(child.Operator));
+
+    private static bool IsImplicitIt(IExpressionNode node) => node is IdentifierNode id && id.Implicit;
+
+    /// <summary>
+    /// True when <paramref name="node"/> prints starting with an implicit
+    /// <c>it</c>, so an inequality sign comes first. After <c>is</c> that sign
+    /// would lex as part of one <c>is &lt;</c> token, so <c>3 is (&lt; 4)</c>
+    /// keeps its parentheses.
+    /// </summary>
+    private static bool StartsWithImplicitIt(BinaryOpNode node)
+    {
+      IExpressionNode n = node;
+      while (n is BinaryOpNode b) n = b.Left;
+      return IsImplicitIt(n);
     }
 
     /// <summary>True when <paramref name="child"/>, an operand of <paramref name="parentOp"/>, needs parentheses to parse back the same.</summary>

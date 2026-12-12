@@ -43,8 +43,9 @@ Row 10 detail, for whenever it is implemented: units are `px`, `em`, `rem`, `Lh`
 
 Reference bugfixes between majors, fixed under **all** profiles per the rules above. Listed so nobody re-litigates them:
 
-- `(print: < 4)` inferring a `0` on the left of a comparison (4.0 errors).
-- `2 + ` not erroring with a missing right operand (4.0 errors).
+- `(print: < 4)` inferring a `0` on the left of a comparison (4.0 errors). Superseded 2026-12-11: elided comparisons made a comparison with nothing on its left compare `it`, as both majors do, and that `0` is an unset `it`, which is row 2. So it is true under V3 and an error under V4, through row 2's switch.
+- `2 + ` not erroring with a missing right operand (4.0 errors): 3.3.9 adds `0`, so `1 + < 4` is `1 + 0 < 4` there.
+- A comparison missing its right side, `(print: 3 <)`, comparing against `0` in 3.3.9, whose comparison arm builds the missing-side error without returning it (4.0 returns it). Elision reaches it: `3 and < 4` swaps its comparison to `4 >`, which 3.3.9 makes true, and `$a > 1 and < 5 or > 10` quietly drops its `> 10`. All of them are errors here. Measured 2026-12-11.
 - Dataset `is` being order-dependent, so `(ds: 2, 3)` ≠ `(ds: 3) + (ds: 2)` (4.0 compares order-independently). Implemented with `(ds:)`: order is ignored under every profile, as the 3.3.9 manual also says.
 - `(nth:)` picking no value for a position like `1e-7`, which passes 3.3.9's `parseInt` type because its JavaScript string has no `.` (4.0 types the position `positiveInteger` and errors). Every position below 1 errors here.
 - `(trimmed:)` given only a datatype, which throws a JavaScript error in 3.3.9, calling `trim()` on the datatype (4.0 reports that only a trimming pattern was given). That report is the in-prose error here.

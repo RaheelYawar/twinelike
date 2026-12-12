@@ -64,15 +64,19 @@
     "compared": 6
   },
   "specs:3.3.9": {
-    "matched": 5138,
+    "matched": 5241,
     "compared": 7001
   },
   "specs:4.0.0": {
-    "matched": 5146,
+    "matched": 5253,
     "compared": 7001
   },
   "walks:early-in-the-morning": {
     "matched": 370,
     "compared": 370
+  },
+  "operators": {
+    "matched": 162,
+    "compared": 170
   }
 }

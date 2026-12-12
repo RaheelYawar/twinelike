@@ -25,6 +25,11 @@ namespace Harlowe.Tokens
 
     private bool _hasVerbatim;
 
+    // The last run of `is` and `is not` that ended in no inequality sign, from
+    // just past its first `is` to where it stopped. See TryFusePrefixedInequality.
+    private int _unfusedFrom;
+    private int _unfusedTo;
+
     private readonly HarloweProfile _profile;
 
     /// <summary>
@@ -91,6 +96,8 @@ namespace Harlowe.Tokens
       _inLink = false;
       _fronts = new MarkupFronts();
       _hasVerbatim = false;
+      _unfusedFrom = 0;
+      _unfusedTo = 0;
       _wholeEnds = null;
 
       while (_pos < _src.Length)
@@ -1407,6 +1414,7 @@ namespace Harlowe.Tokens
     {
       if (firstWord == "is")
       {
+        if (TryFusePrefixedInequality(startPos, startLine, startCol)) return true;
         string w2 = PeekNextWordFrom(_pos, out int afterW2);
         if (w2 == "not")
         {
@@ -1445,6 +1453,82 @@ namespace Harlowe.Tokens
       }
 
       return false;
+    }
+
+    /// <summary>
+    /// Cursor is just past an <c>is</c>. Reference's <c>inequality</c> pattern,
+    /// <c>((?:is(?:${mws}not)?${ws})*)(&lt;(?!=)|&lt;=|&gt;(?!=)|&gt;=)</c> in
+    /// <c>ts/markup/patterns.ts</c>, is tried before <c>is</c> and <c>isNot</c>,
+    /// so any run of <c>is</c> and <c>is not</c> straight before an inequality
+    /// sign is part of that one token: <c>$a is &lt; 5</c> means
+    /// <c>$a &lt; 5</c>, and <c>$a is not &gt;= 5</c> means <c>$a &lt; 5</c>.
+    /// The token's value is the prefix and the sign with single spaces between
+    /// them (<c>is not &gt;=</c>); the parser reads the negation from it. The
+    /// spaces are reference's <c>ws</c> class, which stops at a line break.
+    /// </summary>
+    private bool TryFusePrefixedInequality(int startPos, int startLine, int startCol)
+    {
+      // Every `is` in a run that ends in no sign scans the same rest of the run
+      // to the same end, so the run is remembered rather than scanned again
+      // from each of its words, which took quadratic time on a long run.
+      if (_pos >= _unfusedFrom && _pos < _unfusedTo) return false;
+      int end = ScanPrefixedInequality(_pos, null, out int stop);
+      if (end < 0)
+      {
+        _unfusedFrom = _pos;
+        _unfusedTo = stop;
+        return false;
+      }
+      // A second pass spells the token, so a run that fails, such as most
+      // `is not`s, allocates nothing.
+      var spelling = new StringBuilder("is");
+      ScanPrefixedInequality(_pos, spelling, out _);
+      AdvanceTo(end);
+      Emit(TokenType.Operator, spelling.ToString(), startPos, startLine, startCol);
+      return true;
+    }
+
+    /// <summary>
+    /// Walks a run of <c>is</c> and <c>is not</c> from <paramref name="p"/>,
+    /// just past an <c>is</c>, to an inequality sign. Returns the position
+    /// after the sign, or -1 when the run ends without one, with
+    /// <paramref name="stop"/> where it ended. Appends the run's later words and
+    /// the sign to <paramref name="spelling"/>, when there is one.
+    /// </summary>
+    private int ScanPrefixedInequality(int p, StringBuilder spelling, out int stop)
+    {
+      while (true)
+      {
+        int q = SkipMarkupSpace(p);
+        if (q > p && WordAt(q, "not"))
+        {
+          spelling?.Append(" not");
+          p = q + 3;
+          q = SkipMarkupSpace(p);
+        }
+        if (q < _src.Length && (_src[q] == '<' || _src[q] == '>'))
+        {
+          int end = q + (q + 1 < _src.Length && _src[q + 1] == '=' ? 2 : 1);
+          spelling?.Append(' ').Append(_src, q, end - q);
+          stop = q;
+          return end;
+        }
+        if (!WordAt(q, "is"))
+        {
+          stop = q;
+          return -1;
+        }
+        spelling?.Append(" is");
+        p = q + 2;
+      }
+    }
+
+    /// <summary>True when <paramref name="word"/> stands whole at <paramref name="pos"/>.</summary>
+    private bool WordAt(int pos, string word)
+    {
+      if (pos + word.Length > _src.Length || string.CompareOrdinal(_src, pos, word, 0, word.Length) != 0) return false;
+      int end = pos + word.Length;
+      return end >= _src.Length || !IsIdContinue(_src[end]);
     }
 
     /// <summary>
