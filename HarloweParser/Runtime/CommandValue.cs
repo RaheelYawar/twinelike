@@ -35,7 +35,7 @@ namespace Harlowe.Runtime
     /// <summary>The value to output, or the error message as a string.</summary>
     internal readonly HarloweValue Data;
 
-    /// <summary>For <see cref="CommandKind.Hook"/>, the changer that was attached to the hook, <c>(output:)</c> included.</summary>
+    /// <summary>For <see cref="CommandKind.Hook"/>, the changer that was attached to the hook, without <c>(output:)</c>.</summary>
     internal readonly Changer Changer;
 
     /// <summary>For <see cref="CommandKind.Hook"/>, the hook to render.</summary>

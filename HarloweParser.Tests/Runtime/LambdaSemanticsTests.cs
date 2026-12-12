@@ -224,6 +224,13 @@ namespace Harlowe.Tests.Runtime
     [InlineData("(set: $n to 0)(set: $m to (macro: [(for: _x where _x > $n, 1) + (output:)[a]]))(set: $c to ($m:))(set: $n to \"x\")$c", "!")]
     [InlineData("(set: $n to 0)(set: $m to (macro: [(for: _x where _x > $n, 1) + (output:)[a]]))(set: $c to ($m:))(set: $n to \"x\")(text-style: \"bold\")$c", "!")]
     [InlineData("(for: _x where \"x\", 1)+(live: 1s)(print: \"a\")b", "!b")]
+    // A custom command refuses (live:) or (after:), outside or in, as a
+    // built-in one does, and doesn't run.
+    [InlineData("(set: $m to (macro: [(output:)[a]]))(set: $c to ($m:))(live: 1s)$c", "!")]
+    [InlineData("(set: $m to (macro: [(output:)[a]]))(live: 1s)($m:)b", "!b")]
+    [InlineData("(set: $m to (macro: [(output:)+(live: 1s)[a]]))($m:)b", "!b")]
+    [InlineData("(set: $m to (macro: [(output:)[a]]))(after: 1s)($m:)b", "!b")]
+    [InlineData("(set: $m to (macro: [(output:)+(after: 1s)[a]]))($m:)b", "!b")]
     // (output:) with a (for:), attached to a command, keeps the (for:) to run.
     [InlineData("(set: $n to 0)(set: $inner to (macro: [(output:)[_x]]))(set: $outer to (macro: [(output:) + (for: _x where _x > $n, 1, 2, 3)($inner:)]))(set: $c to ($outer:))(set: $n to 1)$c(set: $n to 2)$c", "233")]
     // A disabled hook's (for:) still runs, setting `it`.

@@ -1821,6 +1821,13 @@ namespace Harlowe.Runtime
             return;
           }
           var changer = attached != null ? attached.Compose(own) : own;
+          if (changer.Live != null)
+          {
+            // Reference's refusal, as for a built-in command, and the
+            // command doesn't run.
+            _output.Error("I currently can't attach (live:) or (event:) macros to commands - only hooks.");
+            return;
+          }
           bool insideCollapse = CollapsesWhenRendered(changer);
           var hook = new HookNode { Children = ViewChildren(changer, command.Hook.ChildrenFor(_context.Profile), command.Hook.Source, later: RendersLater(changer)) };
           changer.Apply(_output, target => RenderHookInto(hook, target, insideCollapse), _context);
