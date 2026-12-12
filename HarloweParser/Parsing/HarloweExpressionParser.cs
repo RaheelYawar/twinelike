@@ -468,33 +468,36 @@ namespace Harlowe.Parsing
     }
 
     /// <summary>
-    /// Consumes a lambda's clause tail and returns a <see cref="LambdaNode"/>.
-    /// <paramref name="leftAsParam"/> is the already-parsed parameter
-    /// expression (which must be a bare <see cref="VariableRefNode"/>) or
-    /// <c>null</c> for the implicit-<c>it</c> form.
+    /// Consumes one lambda clause and returns the <see cref="LambdaNode"/> it
+    /// belongs to, as reference's <c>Lambda.create</c> adds one clause at a
+    /// time. <paramref name="leftAsParam"/> is the lambda so far, which gains
+    /// the clause; or the parameter expression, a temp variable or typed temp
+    /// variable, which starts a new lambda; or <c>null</c> for one that starts
+    /// with its keyword and reads items through <c>it</c>.
     ///
     /// <para>
-    /// Accepts <c>where</c> alone, <c>via</c> alone, the chained
-    /// <c>where ... via ...</c> filter-then-transform, a trailing
-    /// <c>via ... where ...</c> (either shape, one <c>where</c> total), and
-    /// the fold shape <c>_item making _acc via ...</c> (item parameter first,
-    /// accumulator after <c>making</c>, body required, optional trailing
-    /// <c>where</c> filter). <c>when</c> remains unsupported. The caller
-    /// carries on past the lambda, so a looser <c>to</c>/<c>into</c> can
-    /// follow it.
+    /// <see cref="ParseBinary"/> calls this once per clause, since each
+    /// clause's body parses one level tighter than the lambda and stops at the
+    /// next keyword, so the clauses come in any order, each at most once:
+    /// <c>_x making _n where _x &gt; 1 via _n + _x</c> and
+    /// <c>_x via _n + _x where _x &gt; 1 making _n</c> are one lambda, as in
+    /// 3.3.9. Which clauses a macro takes is the macro's check, so a
+    /// <c>making</c> lambda without <c>via</c> parses. <c>when</c> remains
+    /// unsupported.
     /// </para>
     /// </summary>
     private LambdaNode ParseLambdaTail(TokenCursor cursor, IExpressionNode leftAsParam)
     {
       var t = cursor.Current;
       LambdaNode node;
-      if (leftAsParam is LambdaNode each)
+      if (leftAsParam is LambdaNode existing)
       {
-        // `each _x` takes the clauses after it: `each _x where _x > 1`.
-        // A lambda that already has clauses can't take more here.
-        if (!each.IsEach || each.WhereClause != null || each.ViaClause != null || each.MakingName != null)
-          throw new HarloweParseException($"This lambda has two '{t.Value}' clauses, or its clauses are out of order.", t.Line, t.Column);
-        node = each;
+        bool repeated = t.Value == "making" ? existing.MakingName != null
+          : t.Value == "where" ? existing.WhereClause != null
+          : t.Value == "via" && existing.ViaClause != null;
+        if (repeated)
+          throw new HarloweParseException($"This lambda has two '{t.Value}' clauses.", t.Line, t.Column);
+        node = existing;
       }
       else
       {
@@ -511,15 +514,18 @@ namespace Harlowe.Parsing
         }
       }
 
-      // `making` introduces a fold lambda's accumulator: `_item making _acc
-      // via <body>`, where the leading variable takes each item, the one after
-      // `making` the running total, and `via` gives the fold body. The item
-      // variable can be left out, `making _acc via _acc + 1`, as reference's
+      if (t.Type != TokenType.Operator || (t.Value != "where" && t.Value != "via" && t.Value != "making"))
+        throw new HarloweParseException($"'{t.Value}' lambdas aren't supported yet; use `where`, `via` or `making`", t.Line, t.Column);
+      cursor.Advance();
+
+      // `making` names a fold lambda's accumulator: in `_item making _acc via
+      // <body>` the leading variable takes each item, the one after `making`
+      // the running total, and `via` gives the fold body. The item variable
+      // can be left out, `making _acc via _acc + 1`, as reference's
       // `Lambda.create` allows; such a lambda reads items only through `it`,
       // which a fold lambda can't use.
-      if (t.Type == TokenType.Operator && t.Value == "making")
+      if (t.Value == "making")
       {
-        cursor.Advance();
         var accTok = cursor.Current;
         if (accTok.Type == TokenType.MacroClose || accTok.Type == TokenType.Comma || accTok.Type == TokenType.EndOfFile
             || (accTok.Type == TokenType.Operator && LambdaClauseKeywords.Contains(accTok.Value))
@@ -532,47 +538,14 @@ namespace Harlowe.Parsing
         node.MakingName = accumulator.Name;
         node.MakingIsTemporary = accumulator.IsTemporary;
         node.MakingDatatype = accumulatorType;
-        SkipComments(cursor);
-        t = cursor.Current;
-        if (t.Type != TokenType.Operator || t.Value != "via")
-          throw new HarloweParseException("'making' must be followed by 'via' giving the fold body", t.Line, t.Column);
+        return node;
       }
 
-      if (t.Type != TokenType.Operator || (t.Value != "where" && t.Value != "via"))
-        throw new HarloweParseException($"'{t.Value}' lambdas aren't supported yet; use `where`, `via` or `making`", t.Line, t.Column);
-
-      // `where` may be followed by `via` to filter-then-transform; `via` alone
-      // is the pure transform or fold body. Both clause bodies parse at order
-      // 14 — one tighter than the lambda level itself — so a stray clause
-      // keyword belongs to an outer construct rather than getting swallowed
-      // here.
-      if (t.Value == "where")
-      {
-        cursor.Advance();
-        node.WhereClause = ParseBinary(cursor, 14, allowAssignmentAtTop: false);
-        t = cursor.Current;
-      }
-
-      if (t.Type == TokenType.Operator && t.Value == "via")
-      {
-        cursor.Advance();
-        node.ViaClause = ParseBinary(cursor, 14, allowAssignmentAtTop: false);
-      }
-
-      // A trailing `where` after the via body — the fold-filter shape from
-      // reference's (folded:) doc, `_item making _total via _total + _item
-      // where _item > 0`. The via clause parses at order 14 (one tighter than
-      // the lambda level), so the keyword survives to here. Only claimed when
-      // no `where` was given up front; a second one is a stray token and
-      // errors through the caller as before.
-      var trailing = cursor.Current;
-      if (node.WhereClause == null && node.ViaClause != null
-          && trailing.Type == TokenType.Operator && trailing.Value == "where")
-      {
-        cursor.Advance();
-        node.WhereClause = ParseBinary(cursor, 14, allowAssignmentAtTop: false);
-      }
-
+      // A clause body parses at order 14, one tighter than the lambda level,
+      // so the next clause keyword is left for the caller to add.
+      var body = ParseBinary(cursor, 14, allowAssignmentAtTop: false);
+      if (t.Value == "where") node.WhereClause = body;
+      else node.ViaClause = body;
       return node;
     }
 

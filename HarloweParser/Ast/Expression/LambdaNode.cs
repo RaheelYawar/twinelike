@@ -25,8 +25,8 @@ namespace Harlowe.Ast.Expression
   ///
   /// <para>
   /// Lambdas see the caller's scope at invocation time (no closure capture).
-  /// The runtime wrapper is <see cref="Harlowe.Runtime.LambdaValue"/>, which is
-  /// just a thin reference to this node.
+  /// The runtime wrapper is <see cref="Harlowe.Runtime.LambdaValue"/>, a
+  /// reference to this node and the values of its variables' types.
   /// </para>
   /// </summary>
   public class LambdaNode : IExpressionNode
@@ -41,9 +41,10 @@ namespace Harlowe.Ast.Expression
     public string ParameterType;
 
     /// <summary>
-    /// The type of a typed parameter, the <c>num</c> of <c>num-type _x where _x &gt; 1</c>, as an expression
-    /// evaluated each time the lambda runs. Null when untyped. A value of another type is an error, as
-    /// reference's <c>setArgument</c> in <c>ts/datatypes/lambda.ts</c> makes it.
+    /// The type of a typed parameter, the <c>num</c> of <c>num-type _x where _x &gt; 1</c>, as an expression,
+    /// evaluated when the lambda is made into <see cref="Harlowe.Runtime.LambdaValue.ParameterType"/>. Null
+    /// when untyped. A value of another type is an error, as reference's <c>setArgument</c> in
+    /// <c>ts/datatypes/lambda.ts</c> makes it.
     /// </summary>
     public IExpressionNode ParameterDatatype;
 

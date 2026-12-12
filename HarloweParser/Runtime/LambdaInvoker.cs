@@ -20,9 +20,10 @@ namespace Harlowe.Runtime
   /// lambdas (<c>(sorted:)</c>), <see cref="EvalWhereVia"/> for a
   /// <c>via</c> lambda that may also have a <c>where</c> clause
   /// (<c>(altered:)</c>), and <see cref="EvalFold"/> for
-  /// <c>making</c>+<c>via</c> fold lambdas (<c>(folded:)</c>). Body-position
-  /// iteration for <c>(for:)</c> binds inline in <c>Changer.Apply</c> rather
-  /// than routing here.
+  /// <c>making</c>+<c>via</c> fold lambdas (<c>(folded:)</c>). <c>(for:)</c>
+  /// filters its items through <see cref="EvalPredicate"/> when its lambda
+  /// has a <c>where</c> clause or a typed variable, and binds the loop
+  /// variable for the hook itself, in <c>Changer</c>.
   /// </para>
   ///
   /// <para>
@@ -53,8 +54,11 @@ namespace Harlowe.Runtime
       {
         if (!node.IsEach) return HarloweValue.OfError("lambda has no 'where' clause");
         // `each _x` is `_x where true`: the item still has to suit a typed
-        // variable, and `it` is still set to it.
-        var typeError = CheckType(node.ParameterDatatype, node.ParameterName, node.ParameterIsTemporary, item, ctx, null);
+        // variable, and `it` is still set to it. Reading a type can run a
+        // macro that runs this lambda again, so the depth limit comes first.
+        var tooDeep = TooDeep(ctx);
+        if (tooDeep != null) return tooDeep;
+        var typeError = CheckType(lambda, false, item, ctx, null);
         if (typeError != null) return typeError;
         ctx.Store.SetIt(item);
         return HarloweValue.OfBool(true);
@@ -134,8 +138,8 @@ namespace Harlowe.Runtime
 
       // The item variable takes its value first, then the accumulator, as in
       // reference's apply(), so a type error names the item's first.
-      var typeError = CheckType(node.ParameterDatatype, node.ParameterName, node.ParameterIsTemporary, item, ctx, evaluator)
-        ?? CheckType(node.MakingDatatype, node.MakingName, node.MakingIsTemporary, accumulator, ctx, evaluator);
+      var typeError = CheckType(lambda, false, item, ctx, evaluator)
+        ?? CheckType(lambda, true, accumulator, ctx, evaluator);
       if (typeError != null) return typeError;
 
       ctx.Store.SetIt(HarloweValue.OfError($"I can't use 'it', or an implied 'it', in {Describe(node)}"));
@@ -162,15 +166,25 @@ namespace Harlowe.Runtime
     /// <paramref name="value"/> isn't of its type, reference's
     /// <c>setArgument</c> in <c>ts/datatypes/lambda.ts</c>, which sets the
     /// variable through a <c>TypedVar</c>; null when it is, or the variable
-    /// has no type. The type is evaluated each time, in the caller's scope.
+    /// has no type. <paramref name="making"/> picks the <c>making</c> variable
+    /// over the item variable. The type is the one read when the lambda was
+    /// made; a lambda built from its node alone reads it now.
     /// </summary>
-    internal static HarloweValue CheckType(IExpressionNode datatype, string name, bool isTemporary, HarloweValue value, MacroContext ctx, ExpressionEvaluator evaluator)
+    internal static HarloweValue CheckType(LambdaValue lambda, bool making, HarloweValue value, MacroContext ctx, ExpressionEvaluator evaluator)
     {
+      var node = lambda.Node;
+      var datatype = making ? node.MakingDatatype : node.ParameterDatatype;
+      string name = making ? node.MakingName : node.ParameterName;
       if (datatype == null || name == null) return null;
-      evaluator = evaluator ?? new ExpressionEvaluator(ctx.Store, ctx.EvaluationContext, ctx.Invoker, ctx.Rng, ctx.Profile);
-      var type = evaluator.Evaluate(datatype);
-      if (type.IsError) return type;
+      var type = making ? lambda.MakingType : lambda.ParameterType;
+      if (type == null)
+      {
+        evaluator = evaluator ?? new ExpressionEvaluator(ctx.Store, ctx.EvaluationContext, ctx.Invoker, ctx.Rng, ctx.Profile);
+        type = evaluator.LambdaVariableType(datatype);
+        if (type.IsError) return type;
+      }
       if (ExpressionEvaluator.Matches(value, type, ctx)) return null;
+      bool isTemporary = making ? node.MakingIsTemporary : node.ParameterIsTemporary;
       return HarloweValue.OfError($"I can't set {(isTemporary ? "_" : "$")}{name} to {value.ObjectName} because it's been restricted to {type.ToSource()}-type data.");
     }
 
@@ -226,7 +240,7 @@ namespace Harlowe.Runtime
       if (tooDeep != null) return tooDeep;
       var node = lambda.Node;
       var evaluator = new ExpressionEvaluator(ctx.Store, ctx.EvaluationContext, ctx.Invoker, ctx.Rng, ctx.Profile);
-      var typeError = CheckType(node.ParameterDatatype, node.ParameterName, node.ParameterIsTemporary, item, ctx, evaluator);
+      var typeError = CheckType(lambda, false, item, ctx, evaluator);
       if (typeError != null) return typeError;
 
       ctx.Store.SetIt(item);

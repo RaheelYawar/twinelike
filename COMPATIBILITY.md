@@ -52,6 +52,7 @@ Reference bugfixes between majors, fixed under **all** profiles per the rules ab
 - `(hsl:)` and `(hsla:)` truncating each RGB component in 3.3.9, so `(hsl: 0, 0.8, 0.5)'s r` is 229 there (4.0's `HSLToRGB` rounds, giving 230). Found while building `(source:)`, where three `(hsl:)` snippets show the difference.
 - `(source:)` of an `(align:)` changer printing its CSS object as JSON in 3.3.9, `(align:{"text-align":"center",…})`, which isn't Harlowe (4.0 prints the argument, `(align:"=><=")`).
 - A lambda given `0`, `""` or `false` setting `it` to an error in 3.3.9, whose `apply()` sets `it` only for an item JavaScript counts as true, so `(find: where it is 0, 0, 1, 2)` is an error there (4.0 sets `it` to every item). Putting `it` back after the `where` clause stays true-items-only, as in both.
+- `(folded:)` with a `where` clause first filtering the values after the total in 3.3.9, with positions counted from 1 and the total unset, and then folding the rest with positions from 2 (4.0 runs the clause inside the fold, with the total and the fold's positions). So `(folded: making _n via _n + 1 where pos > 1, 0, 1, 2)` is 1 there and 2 here, and a clause that reads the total is a JavaScript error there. Found in the PR #31 review.
 
 ## Watch items
 

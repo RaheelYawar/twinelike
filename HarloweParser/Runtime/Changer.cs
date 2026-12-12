@@ -325,7 +325,11 @@ namespace Harlowe.Runtime
     /// </summary>
     public bool Apply(IRenderOutput output, System.Action<IRenderOutput> renderHook, MacroContext ctx = null, bool aroundLink = false)
     {
-      var descriptor = BuildDescriptor(aroundLink);
+      var descriptor = BuildDescriptor(aroundLink, ctx, out string error);
+      // The error a (for:) first in the composition gave shows where the
+      // changer is, and the hook renders after it, as reference's section
+      // renders the error its changer's run returns and then the hook.
+      if (error != null) output.Error(error);
 
       // A conditional in the composition disabled the hook: render nothing,
       // register nothing — (if: false) + (click: ?a) must not arm a click.
@@ -340,7 +344,11 @@ namespace Harlowe.Runtime
     /// enabled.
     /// </summary>
     internal void ApplyLive(IRenderOutput output, System.Action<IRenderOutput> renderHook, MacroContext ctx)
-      => Execute(BuildDescriptor(), output, renderHook, ctx);
+    {
+      var descriptor = BuildDescriptor(false, ctx, out string error);
+      if (error != null) output.Error(error);
+      Execute(descriptor, output, renderHook, ctx);
+    }
 
     /// <summary>What the changer's <c>(live:)</c> or <c>(after:)</c> asks for, or null when it has neither.</summary>
     internal LiveSpec Live => BuildDescriptor().Live;
@@ -390,31 +398,13 @@ namespace Harlowe.Runtime
       var iter = d.Iteration;
       if (iter.Items == null) return;
       var items = iter.Items;
-      var node = iter.Lambda?.Node;
-      if (node != null && (node.WhereClause != null || node.ParameterDatatype != null))
-      {
-        // A `where` clause, or a typed variable, picks the items each time the
-        // changer is applied, as reference's (for:) filters with
-        // `lambda.filter`. An error there shows, and the hook renders once
-        // without the loop, as in 3.3.9.
-        items = new List<HarloweValue>(iter.Items.Count);
-        for (int i = 0; i < iter.Items.Count; i++)
-        {
-          var verdict = LambdaInvoker.EvalPredicate(iter.Lambda, iter.Items[i], i + 1, ctx);
-          if (verdict.IsError)
-          {
-            output.Error(verdict.ErrorMessage);
-            if (d.Revisions.Count > 0) RunRevision(d, output, renderHook, ctx);
-            else RunStyles(d.Styles, output, renderHook);
-            return;
-          }
-          if (verdict.AsBool) items.Add(iter.Items[i]);
-        }
-      }
       // Reference runs the loop's lambda over every item before the hook
       // renders, and each run sets `it` to its item, so the hook sees the
       // last one throughout: `(for: each _x, 4, 5)[(print: it)]` shows 55.
-      if (iter.Items.Count > 0) ctx.Store.SetIt(iter.Items[iter.Items.Count - 1]);
+      // A filter ran it as the descriptor was built (FilterLoop), and left
+      // what a `where` clause put there after an item JavaScript counts as
+      // false, so `(for: _x where 1 < 2, 0)[(print: it)]` shows 1, as in 3.3.9.
+      if (!Filters(iter) && items.Count > 0) ctx.Store.SetIt(items[items.Count - 1]);
       for (int i = 0; i < items.Count; i++)
       {
         // A custom macro's (output-data:) or a (goto:) in the loop ends it.
@@ -429,8 +419,8 @@ namespace Harlowe.Runtime
         if (item != null && item.IsError) { output.Error(item.ErrorMessage); continue; }
         // The iteration's own scope holds the loop variable, so a click armed
         // inside the loop still finds this iteration's value when it fires.
+        // `pos` belongs to lambda clauses alone, so the hook can't read it.
         using (ctx.Store.PushTempScope())
-        using (ctx.Store.PushPosBinding(i + 1))
         {
           // A temp loop variable just lives in that scope. A binding would take
           // it back out when the iteration ends, before any click could read it.
@@ -444,6 +434,33 @@ namespace Harlowe.Runtime
           }
         }
       }
+    }
+
+    /// <summary>
+    /// Runs a (for:) loop's <c>where</c> clause, or its typed variable, over
+    /// its values, and leaves the loop the values kept. Null, or the error the
+    /// filter gave, which leaves the loop as it was.
+    /// </summary>
+    private static string FilterLoop(HookDescriptor d, MacroContext ctx)
+    {
+      var iter = d.Iteration;
+      if (iter?.Items == null || !Filters(iter)) return null;
+      var kept = new List<HarloweValue>(iter.Items.Count);
+      for (int i = 0; i < iter.Items.Count; i++)
+      {
+        var verdict = LambdaInvoker.EvalPredicate(iter.Lambda, iter.Items[i], i + 1, ctx);
+        if (verdict.IsError) return verdict.ErrorMessage;
+        if (verdict.AsBool) kept.Add(iter.Items[i]);
+      }
+      d.Iteration = new IterationSpec { Lambda = iter.Lambda, Items = kept, ParamName = iter.ParamName, ParamIsTemporary = iter.ParamIsTemporary };
+      return null;
+    }
+
+    /// <summary>True when the loop's lambda picks its values: a <c>where</c> clause, or a typed variable.</summary>
+    private static bool Filters(IterationSpec iter)
+    {
+      var node = iter.Lambda?.Node;
+      return node != null && (node.WhereClause != null || node.ParameterDatatype != null);
     }
 
     private static void RunStyles(List<StyleSpec> styles, IRenderOutput output, System.Action<IRenderOutput> renderHook)
@@ -711,10 +728,35 @@ namespace Harlowe.Runtime
     }
 
     /// <summary>Run every patch against a fresh descriptor — the single place the patch list is folded, shared by <see cref="Apply"/> and <see cref="BuildStyles"/>.</summary>
-    private HookDescriptor BuildDescriptor(bool aroundLink = false)
+    private HookDescriptor BuildDescriptor(bool aroundLink = false) => BuildDescriptor(aroundLink, null, out _);
+
+    /// <summary>
+    /// <see cref="BuildDescriptor(bool)"/>, and with <paramref name="ctx"/> a
+    /// (for:) with a <c>where</c> clause or a typed variable also filters its
+    /// values as its patch applies, as reference's (for:) runs
+    /// <c>lambda.filter</c> when its changer runs. An error there ends the
+    /// run, as reference's <c>Changer.run</c> returns it: the changers joined
+    /// after the (for:) do nothing, and the hook renders once with those
+    /// before it. <c>run</c> drops the result of the changers after the first,
+    /// so <paramref name="error"/> is set only when the (for:) comes first, as
+    /// in 3.3.9 and 4.0: <c>(text-style: "bold")+(for: _x where "x", 1)[a]</c>
+    /// shows a bold a and no error.
+    /// </summary>
+    private HookDescriptor BuildDescriptor(bool aroundLink, MacroContext ctx, out string error)
     {
+      error = null;
       var descriptor = new HookDescriptor();
-      for (int i = 0; i < _patches.Count; i++) _patches[i].Apply(descriptor);
+      for (int i = 0; i < _patches.Count; i++)
+      {
+        var loopBefore = descriptor.Iteration;
+        _patches[i].Apply(descriptor);
+        if (ctx == null || !(_patches[i] is IterationPatch)) continue;
+        string failure = FilterLoop(descriptor, ctx);
+        if (failure == null) continue;
+        descriptor.Iteration = loopBefore;
+        if (i == 0) error = failure;
+        break;
+      }
       OpacityFirst(descriptor.Styles);
       // Reference wraps the hook's contents in its transition container, inside
       // every other style, and only when a transition is named: a time or delay

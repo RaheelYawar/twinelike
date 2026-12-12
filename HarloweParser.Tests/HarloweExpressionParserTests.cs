@@ -737,10 +737,43 @@ namespace Harlowe.Tests
     }
 
     [Fact]
-    public void Lambda_MakingWithoutVia_Throws()
+    public void Lambda_MakingWithoutVia_Parses()
     {
-      var ex = Assert.Throws<HarloweParseException>(() => ParseExpr("_x making _acc where _x > 0"));
-      Assert.Contains("via", ex.Message);
+      // Which clauses a lambda needs is the macro's check, as in 3.3.9, where
+      // `(set: $l to _x making _n)` stores one and (folded:) refuses it.
+      var l = Assert.IsType<LambdaNode>(ParseExpr("_x making _acc where _x > 0"));
+      Assert.Equal("acc", l.MakingName);
+      Assert.NotNull(l.WhereClause);
+      Assert.Null(l.ViaClause);
+    }
+
+    [Theory]
+    // Clauses come in any order, as reference's Lambda.create adds each to
+    // the lambda on its left.
+    [InlineData("_x making _n where _x > 1 via _n + _x")]
+    [InlineData("_x where _x > 1 making _n via _n + _x")]
+    [InlineData("_x via _n + _x making _n where _x > 1")]
+    [InlineData("_x via _n + _x where _x > 1 making _n")]
+    [InlineData("_x where _x > 1 via _n + _x making _n")]
+    [InlineData("_x making _n via _n + _x where _x > 1")]
+    public void Lambda_ClausesInAnyOrder_MakeOneLambda(string source)
+    {
+      var l = Assert.IsType<LambdaNode>(ParseExpr(source));
+      Assert.Equal("x", l.ParameterName);
+      Assert.Equal("n", l.MakingName);
+      Assert.IsType<BinaryOpNode>(l.WhereClause);
+      Assert.IsType<BinaryOpNode>(l.ViaClause);
+    }
+
+    [Theory]
+    [InlineData("_x where _x > 1 where _x < 3", "This lambda has two 'where' clauses.")]
+    [InlineData("_x via 1 where true via 2", "This lambda has two 'via' clauses.")]
+    [InlineData("_x making _n making _m via 1", "This lambda has two 'making' clauses.")]
+    [InlineData("each _x where true where false", "This lambda has two 'where' clauses.")]
+    public void Lambda_RepeatedClause_Throws(string source, string message)
+    {
+      var ex = Assert.Throws<HarloweParseException>(() => ParseExpr(source));
+      Assert.Contains(message, ex.Message);
     }
 
     // --- v2.3B: via clause ---

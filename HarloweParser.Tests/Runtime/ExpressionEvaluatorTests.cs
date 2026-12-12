@@ -2117,6 +2117,25 @@ namespace Harlowe.Tests.Runtime
     }
 
     [Fact]
+    public void SpreadVariable_FromAVariable_TakesTheRest()
+    {
+      // A deliberate difference: 3.3.9 errors on a rest whose source is a
+      // variable, as its VarRef refuses the slice the rest names. Here
+      // (unpack:) copies the rest, and (move:) takes it out of the variable
+      // with the value before it.
+      var store = StoreWith("s", Numbers(1, 2, 3));
+      Assert.False(EvalUnpackArg("$s into (a: $x, ...$rest)", store).IsError);
+      Assert.Equal(2, store.Get("rest", false).AsArray.Count);
+      Assert.Equal(3, store.Get("s", false).AsArray.Count);
+
+      store = StoreWith("s", Numbers(1, 2, 3));
+      Assert.False(EvalMoveArg("$s into (a: $x, ...$rest)", store).IsError);
+      Assert.Equal(1, store.Get("x", false).AsNumber);
+      Assert.Equal(2, store.Get("rest", false).AsArray.Count);
+      Assert.Empty(store.Get("s", false).AsArray);
+    }
+
+    [Fact]
     public void Unpack_SpreadVariable_InADatamapPatternTakesTheValue()
     {
       // 3.3.9: `(unpack: (dm: "a", 1) into (dm: "a", ..._r))` sets _r to 1,

@@ -11,13 +11,26 @@ namespace Harlowe.Runtime
   /// <para>
   /// Lambdas in Harlowe see the caller's variable store at invocation time
   /// rather than closing over construction-time bindings, so no environment
-  /// snapshot is needed here — just the AST. <see cref="LambdaInvoker"/>
-  /// handles parameter binding and clause evaluation.
+  /// snapshot is needed here: just the AST, and the types of its typed
+  /// variables, which 3.3.9 reads when it makes the lambda.
+  /// <see cref="LambdaInvoker"/> handles parameter binding and clause
+  /// evaluation.
   /// </para>
   /// </summary>
   public class LambdaValue
   {
     public LambdaNode Node;
+
+    /// <summary>
+    /// The type of a typed item variable, <c>num-type _x</c>, read once when
+    /// the lambda was made, as 3.3.9 makes the variable's <c>TypedVar</c>
+    /// then; null when the variable has no type, or the lambda was built from
+    /// <see cref="Node"/> alone, which reads the type when the lambda runs.
+    /// </summary>
+    public HarloweValue ParameterType;
+
+    /// <summary>The same for the <c>making</c> variable, <c>making num-type _n</c>.</summary>
+    public HarloweValue MakingType;
 
     /// <summary>
     /// Reference equality on the underlying AST. Two parses of the same source
