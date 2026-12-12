@@ -534,7 +534,22 @@ namespace Harlowe.Runtime
       {
         Plan(index, () =>
         {
-          adjacent.Attach(WritesIntoCutContent ? changer : ForRun(changer));
+          var run = changer;
+          if (!WritesIntoCutContent)
+          {
+            // A (for:) first in the changer that fails takes the command's
+            // place, and the command doesn't run, as 4.0 has it for every
+            // command ("if run() returns an error, then that should be
+            // considered instead" in section.ts) and 3.3.9 for a custom one.
+            run = changer.ForRun(_context, out string error);
+            if (error != null)
+            {
+              _output.Error(error);
+              RenderGapAndHook(GapOf(node), HookOf(node));
+              return;
+            }
+          }
+          adjacent.Attach(run);
           RenderGapAndHook(GapOf(node), HookOf(node));
         });
         return;
@@ -1380,13 +1395,16 @@ namespace Harlowe.Runtime
         hook.Accept(this);
         return;
       }
-      changer = ForRun(changer);
+      var run = ForRun(changer);
 
-      if (changer.HasOutputPatch)
+      // The command (output:) makes keeps the changer as written, to run it
+      // each time the command runs, as reference's CustomCommand does.
+      if (run.HasOutputPatch)
       {
         CaptureOutput(changer, hook);
         return;
       }
+      changer = run;
 
       // (hook:) names the hook, on a copy, since the AST is shared, and before
       // any path looks at it, so a hidden or timed hook takes the name too.
@@ -1788,11 +1806,16 @@ namespace Harlowe.Runtime
           _output.Error(Changer.TooManyPatchesMessage);
           return;
         }
-        var changer = attached != null ? attached.Compose(command.Changer) : command.Changer;
-        bool insideCollapse = CollapsesWhenRendered(changer);
-        var hook = new HookNode { Children = ViewChildren(changer, command.Hook.ChildrenFor(_context.Profile), command.Hook.Source, later: RendersLater(changer)) };
+        var composed = attached != null ? attached.Compose(command.Changer) : command.Changer;
         using (_context.Store.PushCapturedTemps(command.Temps))
+        {
+          // The command's changer runs each time the command does, with the
+          // temp variables it captured in view.
+          var changer = ForRun(composed);
+          bool insideCollapse = CollapsesWhenRendered(changer);
+          var hook = new HookNode { Children = ViewChildren(changer, command.Hook.ChildrenFor(_context.Profile), command.Hook.Source, later: RendersLater(changer)) };
           changer.Apply(_output, target => RenderHookInto(hook, target, insideCollapse), _context);
+        }
       }
       finally
       {
