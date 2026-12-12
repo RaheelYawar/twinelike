@@ -83,6 +83,16 @@ namespace Harlowe.Tests.Twee
 
     [Fact] public void Body_IsAnRoundTrip() => AssertBodyRoundTripStable("(if: $x is an array)[y]");
 
+    [Fact]
+    public void Expr_BracketedName_KeepsItsBrackets()
+    {
+      // `$a's (it)` reads what `it` holds and `$a's it` the name "it", so the
+      // brackets have to survive.
+      Assert.Equal("$a's (it)", PrintExpr("$a's (it)"));
+      Assert.Equal("(it) of $a", PrintExpr("(it) of $a"));
+      Assert.Equal("$a's it", PrintExpr("$a's it"));
+    }
+
     // ----- Body round-trips -----
 
     [Fact] public void Body_Plain() => AssertBodyRoundTripStable("Hello world.");

@@ -1405,7 +1405,7 @@ namespace Harlowe.Runtime
           case HarloweValueKind.Datamap:
           {
             var map = container.AsDatamap;
-            var keyValue = accessor is IdentifierNode id ? HarloweValue.OfString(id.Name) : Evaluate(accessor);
+            var keyValue = WrittenName(accessor) is string written ? HarloweValue.OfString(written) : Evaluate(accessor);
             if (keyValue.IsError) return keyValue;
             if (keyValue.Kind == HarloweValueKind.Array)
             {
@@ -1431,7 +1431,7 @@ namespace Harlowe.Runtime
           case HarloweValueKind.Array:
           {
             var arr = container.AsArray;
-            var arrayKey = accessor is IdentifierNode ? null : Evaluate(accessor);
+            var arrayKey = WrittenName(accessor) != null ? null : Evaluate(accessor);
             if (arrayKey != null && arrayKey.IsError) return arrayKey;
             if (arrayKey != null && arrayKey.Kind == HarloweValueKind.Array)
             {
@@ -1462,7 +1462,7 @@ namespace Harlowe.Runtime
           {
             string s = container.AsString;
             int count = CodePointCount(s);
-            var stringKey = accessor is IdentifierNode ? null : Evaluate(accessor);
+            var stringKey = WrittenName(accessor) != null ? null : Evaluate(accessor);
             if (stringKey != null && stringKey.IsError) return stringKey;
             if (stringKey != null && stringKey.Kind == HarloweValueKind.Array)
             {
@@ -1485,7 +1485,7 @@ namespace Harlowe.Runtime
           default:
           {
             string desc;
-            if (accessor is IdentifierNode id) desc = $"'{id.Name}'";
+            if (WrittenName(accessor) is string written) desc = $"'{written}'";
             else
             {
               var keyValue = Evaluate(accessor);
@@ -1521,7 +1521,7 @@ namespace Harlowe.Runtime
     private HarloweValue ResolveWriteIndex(IExpressionNode accessor, HarloweValue key, bool isLast, string containerNoun, int count, out int index)
     {
       index = 0;
-      string name = accessor is IdentifierNode id ? id.Name : key.Kind == HarloweValueKind.String ? key.AsString : null;
+      string name = WrittenName(accessor) ?? (key.Kind == HarloweValueKind.String ? key.AsString : null);
       if (name != null) return ResolveWriteName(name, isLast, containerNoun, count, out index);
       if (key.Kind != HarloweValueKind.Number)
         return isLast
@@ -2324,7 +2324,7 @@ namespace Harlowe.Runtime
           case HarloweValueKind.Datamap:
           {
             var map = container.AsDatamap;
-            var keyValue = accessor is IdentifierNode id ? HarloweValue.OfString(id.Name) : Evaluate(accessor);
+            var keyValue = WrittenName(accessor) is string written ? HarloweValue.OfString(written) : Evaluate(accessor);
             if (keyValue.IsError) return keyValue;
             if (keyValue.Kind == HarloweValueKind.Array)
             {
@@ -2368,7 +2368,7 @@ namespace Harlowe.Runtime
             int count = isString ? CodePointCount(container.AsString) : container.AsArray.Count;
             int index;
             int fromEndOrdinal = 0;
-            string name = accessor is IdentifierNode id ? id.Name : null;
+            string name = WrittenName(accessor);
             HarloweValue keyValue = null;
             if (name == null)
             {
@@ -2483,7 +2483,7 @@ namespace Harlowe.Runtime
             // Only its length and determiners can be read, and neither can
             // be deleted.
             string name;
-            if (accessor is IdentifierNode id) name = id.Name;
+            if (WrittenName(accessor) is string written) name = written;
             else
             {
               var keyValue = Evaluate(accessor);
@@ -2507,11 +2507,11 @@ namespace Harlowe.Runtime
           }
           case HarloweValueKind.Colour:
           {
-            if (accessor is IdentifierNode id)
+            if (WrittenName(accessor) is string written)
             {
-              var prop = container.AsColour.GetProperty(id.Name);
+              var prop = container.AsColour.GetProperty(written);
               if (prop == null)
-                return HarloweValue.OfError($"a colour has no property '{id.Name}'");
+                return HarloweValue.OfError($"a colour has no property '{written}'");
               // Readable, never deletable (reference's canSet catch-all).
               if (isLast)
               {
@@ -3354,6 +3354,15 @@ namespace Harlowe.Runtime
       => ResolveProperty(container, accessor, out _);
 
     /// <summary>
+    /// The name a property <paramref name="accessor"/> names as written, as in
+    /// <c>$a's name</c>, or null for one to evaluate. A name in brackets is
+    /// evaluated, as reference's grouping makes it, so <c>$a's (it)</c> reads
+    /// <c>it</c>'s value and <c>$a's (last)</c> is an error, as in 3.3.9.
+    /// </summary>
+    private static string WrittenName(IExpressionNode accessor)
+      => accessor is IdentifierNode id && !id.Grouped ? id.Name : null;
+
+    /// <summary>
     /// <see cref="ResolveProperty(HarloweValue, IExpressionNode)"/>, giving
     /// the value a computed <paramref name="accessor"/> evaluated to in
     /// <paramref name="key"/>, which is null for a name.
@@ -3363,8 +3372,8 @@ namespace Harlowe.Runtime
       key = null;
       if (container.IsError) return container;
 
-      if (accessor is IdentifierNode id)
-        return ResolveIdentifierAccessor(container, id.Name);
+      if (WrittenName(accessor) is string written)
+        return ResolveIdentifierAccessor(container, written);
 
       key = Evaluate(accessor);
       if (key.IsError) return key;

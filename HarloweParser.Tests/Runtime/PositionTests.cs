@@ -78,6 +78,35 @@ namespace Harlowe.Tests.Runtime
     }
 
     [Theory]
+    // A name in brackets is a value to evaluate, as in 3.3.9, so `(it)` names
+    // what `it` holds and `(last)` is an error. An error shows as !.
+    [InlineData("(set: $arr to (a: 5,6,7))(print: 1 < 3)(print: $arr's (it))", "true5")]
+    [InlineData("(set: $arr to (a: 5,6,7))(print: 2 < 3)(set: $arr's (it) to 9)(print: $arr)", "true5,9,7")]
+    [InlineData("(set: $arr to (a: 5,6,7))(set: $a to 2)(print: 1 < 3)(put: $a into $arr's (it))(print: $arr)", "true2,6,7")]
+    [InlineData("(set: $d to (dm: 'it', 4))(print: $d's (it))", "!")]
+    [InlineData("(set: $arr to (a: 5,6,7))(print: 2 < 3)(print: (it) of $arr)", "true6")]
+    [InlineData("(set: $arr to (a: 5,6,7))(print: 2 < 3)(move: $arr's (it) into $b)(print: $b) (print: $arr)", "true6 5,7")]
+    [InlineData("(set: $d to (dm: 'name', 4))(print: $d's (name))", "!")]
+    [InlineData("(set: $arr to (a: 5,6,7))(print: $arr's (last))", "!")]
+    [InlineData("(set: $s to 'abc')(print: 2 < 3)(print: $s's (it))", "trueb")]
+    [InlineData("(print: 2 < 3)(print: (a: 5,6,7)'s (it))", "true6")]
+    [InlineData("(set: $arr to (a: 5,6,7))(print: 2 < 3)(print: $arr's ((it)))", "true6")]
+    [InlineData("(set: $arr to (a: 5,6,7))(print: $arr's (length))", "!")]
+    [InlineData("(set: $arr to (a: 5,6,7))(print: $arr's it)", "!")]
+    [InlineData("(set: $d to (dm: 'it', 4))(print: $d's it)", "4")]
+    [InlineData("(set: $arr to (a: 5,6,7))(print: 2 < 3)(print: $arr's (it)'s 1st)", "true!")]
+    [InlineData("(set: $arr to (a: (a: 8, 9),6,7))(print: 1 < 3)(print: $arr's (it)'s 2nd)", "true9")]
+    [InlineData("(set: $arr to (a: 5,6,7))(set: $n to 3)(print: $arr's ($n))", "7")]
+    public void BracketedName_IsEvaluated(string source, string expected)
+    {
+      var shown = new System.Text.StringBuilder();
+      foreach (var entry in RenderRaw(source).Entries)
+        if (entry.Kind == BufferedRenderOutput.Kind.Text) shown.Append(entry.Content);
+        else if (entry.Kind == BufferedRenderOutput.Kind.Error) shown.Append('!');
+      Assert.Equal(expected, shown.ToString());
+    }
+
+    [Theory]
     [InlineData("(print: (a:5,6)'s (0))", "position 0")]
     [InlineData("(print: (a:5,6)'s (a:0))", "position 0")]
     [InlineData("(print: (a:5,6)'s (1.5))", "")]
