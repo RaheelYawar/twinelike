@@ -60,7 +60,9 @@ namespace Twinelike.Probe
 
     /// <summary>
     /// Cases <c>{ passages: { name: [tags, text] }, go: [name, …] }</c>: render
-    /// the first, then go to each in turn, where <c>&lt;undo&gt;</c> undoes.
+    /// the first, then go to each in turn, where <c>&lt;undo&gt;</c> undoes,
+    /// <c>&lt;redo&gt;</c> redoes and <c>&lt;click N&gt;</c> clicks the page's
+    /// Nth link, counted as <see cref="Links"/> counts them.
     /// </summary>
     public static int Nav(string casesFile, string outFile)
     {
@@ -79,12 +81,22 @@ namespace Twinelike.Probe
         story.StartNode = story.GetPassage(go[0]).Pid;
         var session = new StorySession(story, 42);
         var log = new List<string>();
+        RenderResult shown = null;
         for (int i = 0; i < go.Count; i++)
         {
           RenderResult r;
           if (i == 0) r = session.Render();
           else if (go[i] == "<undo>") { session.Undo(); r = session.Render(); }
+          else if (go[i] == "<redo>") { session.Redo(); r = session.Render(); }
+          else if (go[i].StartsWith("<click ", StringComparison.Ordinal) && go[i].EndsWith(">", StringComparison.Ordinal))
+          {
+            var links = Links(shown);
+            int n = int.Parse(go[i].Substring(7, go[i].Length - 8), System.Globalization.CultureInfo.InvariantCulture);
+            if (n >= links.Count) { log.Add(NoSuchLink); continue; }
+            r = Click(session, links[n]);
+          }
           else r = session.Goto(go[i]);
+          shown = r;
           log.Add(Text(r));
         }
         output.Add(log);
