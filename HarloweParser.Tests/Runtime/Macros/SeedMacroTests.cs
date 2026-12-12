@@ -251,7 +251,7 @@ namespace Harlowe.Tests.Runtime.Macros
       Assert.True(loaded.LoadGameFromString(save));
       Assert.True(loaded.Undo());
       Assert.Equal(expected, loaded.Goto("P3").Text);
-      Assert.Contains("\"x\"", loaded.SaveGameToString());
+      Assert.Contains("\"seed\":\"x\"", loaded.SaveGameToString().Replace(" ", ""));
     }
 
     [Fact]
