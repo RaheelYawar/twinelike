@@ -685,6 +685,8 @@ namespace Harlowe.Parsing
           if (cursor.Current.Type == TokenType.ParenClose) cursor.Advance();
           // Elided comparisons treat a group as opaque, so remember it.
           if (inner is BinaryOpNode grouped) grouped.Grouped = true;
+          // A property in brackets is evaluated, not read as a name.
+          if (inner is IdentifierNode groupedName) groupedName.Grouped = true;
           return inner;
 
         case TokenType.BracketOpen:

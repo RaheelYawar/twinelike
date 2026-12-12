@@ -28,6 +28,15 @@ namespace Harlowe.Ast.Expression
     /// </summary>
     public bool Implicit;
 
+    /// <summary>
+    /// True when the identifier was written in brackets, as in <c>$a's (it)</c>.
+    /// A bracketed identifier is a value to evaluate, as reference's grouping
+    /// makes it, so as a property it names what it evaluates to: <c>$a's (it)</c>
+    /// with <c>it</c> at 2 is <c>$a's 2nd</c>, and <c>$a's (last)</c> is an
+    /// error, as a bare <c>last</c> is.
+    /// </summary>
+    public bool Grouped;
+
     public void Accept(IExpressionVisitor visitor) => visitor.Visit(this);
   }
 }

@@ -305,10 +305,12 @@ namespace Harlowe.Twee
       }
     }
 
-    /// <summary>An implicit <c>it</c>, the left side of <c>(print: &lt; 4)</c>, prints as nothing.</summary>
+    /// <summary>An implicit <c>it</c>, the left side of <c>(print: &lt; 4)</c>, prints as nothing, and a bracketed one keeps its brackets.</summary>
     public void Visit(IdentifierNode node)
     {
-      if (!node.Implicit) _sb.Append(node.Name);
+      if (node.Implicit) return;
+      if (node.Grouped) _sb.Append('(').Append(node.Name).Append(')');
+      else _sb.Append(node.Name);
     }
 
     public void Visit(VariableRefNode node)
