@@ -112,6 +112,20 @@ namespace Harlowe.Runtime
     public Action<double> ForgetVisits;
 
     /// <summary>
+    /// Whether the session is in debug mode, reference's <c>options.debug</c>,
+    /// which <c>(mock-visits:)</c> and <c>(mock-turns:)</c> need
+    /// (<see cref="StorySession.DebugMode"/>). Null outside a session, which is
+    /// never in debug mode.
+    /// </summary>
+    public Func<bool> DebugMode;
+
+    /// <summary>Runs <c>(mock-visits:)</c> on the present turn. Null outside a session, where the macro does nothing.</summary>
+    public Action<List<string>> MockVisits;
+
+    /// <summary>Runs <c>(mock-turns:)</c> on the present turn. Null outside a session, where the macro does nothing.</summary>
+    public Action<double> MockTurns;
+
+    /// <summary>
     /// The active body-position render sink. <see cref="BodyRenderer"/> sets
     /// this around each macro dispatch and clears it on the way out; the
     /// expression evaluator never sets it. Command macros like

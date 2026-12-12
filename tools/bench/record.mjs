@@ -8,7 +8,8 @@
 //   lists         the same, keeping list structure as ⟦ul:⟦li:…⟧⟧
 //   errors        plain text, keeping each error's message as ⟦error: …⟧
 //   clicks        { source, clicks: [linkIndex, …] }: the page after each click
-//   nav           { passages: { name: [tags, text] }, go: [name | "<undo>" | "<redo>" | "<click N>", …] }: the page after each
+//   nav           { passages: { name: [tags, text] }, go: [name | "<undo>" | "<redo>" | "<click N>", …], debug? }: the page after each
+//                 step, in debug mode when debug is true
 //   live          { source, steps: [ms, …], clicks?, holds? }: the page after each stretch of time
 //   live-errors   the same, keeping each error's message
 //   walks         seeded random walks of the pinned stories that have "walks", into .cache/walks
@@ -174,8 +175,10 @@ async function nav() {
   await settle(page);
   const out = [];
   for (const c of cases) {
-    out.push(await page.evaluate(async ({ passages, go }) => {
-      const { $, State, Engine, Passages } = window.__H;
+    out.push(await page.evaluate(async ({ passages, go, debug }) => {
+      const { $, State, Engine, Passages, Utils } = window.__H;
+      // Debug mode as Twine's Test sets it, without opening the debugger panel.
+      Utils.options.debug = !!debug;
       $('tw-story').empty();
       State.reset();
       Passages.clear();
@@ -352,7 +355,7 @@ else if (kinds[kind] && casesFile && outFile) {
 
   markup, lists, errors   cases: ["snippet", …]
   clicks                  cases: [{ "source": "…", "clicks": [linkIndex, …] }, …]
-  nav                     cases: [{ "passages": { "name": ["tags", "text"] }, "go": ["name" | "<undo>" | "<redo>" | "<click N>", …] }, …]
+  nav                     cases: [{ "passages": { "name": ["tags", "text"] }, "go": ["name" | "<undo>" | "<redo>" | "<click N>", …], "debug": true? }, …]
   live, live-errors       cases: [{ "source": "…", "steps": [ms, …], "clicks": { "step": linkIndex }, "holds": { "step": true } }, …]`);
   process.exit(2);
 }

@@ -45,7 +45,15 @@ namespace Harlowe.Runtime.Saving
     /// </summary>
     public const int ForgottenTurns = 6;
 
+    /// <summary>
+    /// Adds what the debug-mode <c>(mock-visits:)</c> and <c>(mock-turns:)</c>
+    /// did: a turn's <c>mockVisits</c> and <c>mockTurns</c>, and the same on the
+    /// root's <c>forgotten</c> object. Written only when one ran, because an older
+    /// build would drop them.
+    /// </summary>
+    public const int Mocks = 7;
+
     /// <summary>The newest blob format this build can read.</summary>
-    public const int Current = ForgottenTurns;
+    public const int Current = Mocks;
   }
 }

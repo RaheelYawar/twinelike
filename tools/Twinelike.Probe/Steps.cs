@@ -59,10 +59,11 @@ namespace Twinelike.Probe
     }
 
     /// <summary>
-    /// Cases <c>{ passages: { name: [tags, text] }, go: [name, …] }</c>: render
-    /// the first, then go to each in turn, where <c>&lt;undo&gt;</c> undoes,
+    /// Cases <c>{ passages: { name: [tags, text] }, go: [name, …], debug? }</c>:
+    /// render the first, then go to each in turn, where <c>&lt;undo&gt;</c> undoes,
     /// <c>&lt;redo&gt;</c> redoes and <c>&lt;click N&gt;</c> clicks the page's
-    /// Nth link, counted as <see cref="Links"/> counts them.
+    /// Nth link, counted as <see cref="Links"/> counts them. <c>debug: true</c>
+    /// plays the case in debug mode.
     /// </summary>
     public static int Nav(string casesFile, string outFile)
     {
@@ -80,6 +81,7 @@ namespace Twinelike.Probe
         foreach (var g in c.GetProperty("go").EnumerateArray()) go.Add(g.GetString());
         story.StartNode = story.GetPassage(go[0]).Pid;
         var session = new StorySession(story, 42);
+        session.DebugMode = c.TryGetProperty("debug", out var debug) && debug.ValueKind == JsonValueKind.True;
         var log = new List<string>();
         RenderResult shown = null;
         for (int i = 0; i < go.Count; i++)

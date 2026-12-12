@@ -14,10 +14,10 @@ namespace Harlowe.Runtime
   /// <see cref="SeedIter"/> RNG state and the <see cref="Visits"/> redirect trail are
   /// recorded by the timeline; <c>visits</c>/<c>(history:)</c> are derived from the
   /// trails rather than snapshotted, and <see cref="ForgetVisits"/> records a
-  /// <c>(forget-visits:)</c>. The debug-mode <c>(mock-visits:)</c> and
-  /// <c>(mock-turns:)</c> fields are left out until their own slice. Turns
-  /// <c>(forget-undos:)</c> erased leave the timeline for
-  /// <see cref="ForgottenTurns"/>.</para>
+  /// <c>(forget-visits:)</c>, and <see cref="MockVisits"/> and
+  /// <see cref="MockTurns"/> the debug-mode <c>(mock-visits:)</c> and
+  /// <c>(mock-turns:)</c>. Turns <c>(forget-undos:)</c> erased leave the
+  /// timeline for <see cref="ForgottenTurns"/>.</para>
   /// </summary>
   public class Moment
   {
@@ -70,6 +70,20 @@ namespace Harlowe.Runtime
     /// visits back.
     /// </summary>
     public int? ForgetVisits;
+
+    /// <summary>
+    /// The passages this turn's <c>(mock-visits:)</c> last named, reference's
+    /// <c>mockVisits</c>, or null when the turn ran none. The latest turn to set
+    /// them decides, so undoing the turn brings back the earlier ones.
+    /// </summary>
+    public List<string> MockVisits;
+
+    /// <summary>
+    /// The count this turn's <c>(mock-turns:)</c> last gave, reference's
+    /// <c>mockTurns</c>, or null when the turn ran none. The latest turn to set
+    /// it decides. Whole and not negative, Infinity included.
+    /// </summary>
+    public double? MockTurns;
 
     /// <summary>
     /// Opaque host data attached to this turn through <see cref="StorySession.TurnData"/>,
