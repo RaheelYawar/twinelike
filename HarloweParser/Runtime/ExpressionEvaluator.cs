@@ -561,74 +561,129 @@ namespace Harlowe.Runtime
 
     /// <summary>
     /// Evaluates the source of a <c>(put:)</c> or <c>(unpack:)</c> and sets
-    /// <c>it</c> as the <c>into</c> half of reference's <c>setIt</c> does.
-    /// Reference reads such a source through a <c>VarRef</c> when it is a
-    /// variable, an identifier such as <c>visits</c>, or a data name of any
-    /// value, <c>its</c> included, and <c>it</c> becomes the value read, even
-    /// when that is an error: after <c>(put: _unset into $a)</c> or
-    /// <c>(put: (a: 1)'s 5th into $a)</c>, <c>it</c> holds the error. When
-    /// the value holding the data name is itself an error from further down
-    /// a chain, or has no data names, as in <c>5's 1st</c>, reference makes no
-    /// <c>VarRef</c> and <c>it</c> stays as it was. Any other source, such as
-    /// <c>(put: 5 into $a)</c>, leaves <c>it</c> alone. Each part is evaluated
-    /// once, exactly as <see cref="Evaluate"/> would.
+    /// <c>it</c> as the <c>into</c> half of reference's <c>setIt</c> does:
+    /// to the value read when the source is read through a <c>VarRef</c>, even
+    /// when that is an error, and not otherwise. Each part is evaluated once,
+    /// exactly as <see cref="Evaluate"/> would.
     /// </summary>
     private HarloweValue EvaluateIntoSource(IExpressionNode sourceNode)
     {
+      var value = ReadThroughRef(sourceNode, out bool madeRef);
+      if (madeRef) _store.SetIt(value);
+      return value;
+    }
+
+    /// <summary>
+    /// Evaluates <paramref name="node"/>, and says whether 3.3.9 reads it
+    /// through a <c>VarRef</c>: a variable, even an unset one, an identifier
+    /// such as <c>visits</c>, or a data name its <c>VarRef.create</c> accepts.
+    /// That refuses a name the value can't have, such as <c>(a: 1)'s foo</c>,
+    /// <c>0th</c>, a dataset's <c>1st</c> or any name of a number, but checks
+    /// no read but the last, so <c>_unset's 1st</c> and
+    /// <c>(a: (a: 7))'s 2nd's 1st</c> make one whose read fails. (4.0-unstable
+    /// checks every read, which 3.3.9's measured <c>it</c> contradicts.)
+    /// </summary>
+    private HarloweValue ReadThroughRef(IExpressionNode node, out bool madeRef)
+    {
       IExpressionNode containerNode;
       IExpressionNode accessor;
-      if (sourceNode is BinaryOpNode owner && owner.Operator == "'s")
+      if (node is BinaryOpNode owner && owner.Operator == "'s")
       {
         containerNode = owner.Left;
         accessor = owner.Right;
       }
-      else if (sourceNode is BinaryOpNode belonging && belonging.Operator == "of")
+      else if (node is BinaryOpNode belonging && belonging.Operator == "of")
       {
         containerNode = belonging.Right;
         accessor = belonging.Left;
       }
-      else if (sourceNode is UnaryOpNode its && its.Operator == "its")
+      else if (node is UnaryOpNode its && its.Operator == "its")
       {
         containerNode = null;
         accessor = its.Operand;
       }
       else
       {
-        var value = Evaluate(sourceNode);
-        if (sourceNode is VariableRefNode || sourceNode is IdentifierNode) _store.SetIt(value);
-        return value;
+        madeRef = node is VariableRefNode || (node is IdentifierNode id && IsIdentifier(id.Name));
+        return Evaluate(node);
       }
 
-      var container = containerNode == null ? ReadIt() : Evaluate(containerNode);
-      var result = ResolveProperty(container, accessor);
-      // An unset variable still makes a VarRef in reference, whose read fails.
-      bool madeRef = container.IsError ? containerNode is VariableRefNode : HasDataNames(container);
-      if (madeRef) _store.SetIt(result);
+      bool containerRef = false;
+      var container = containerNode == null ? ReadIt() : ReadThroughRef(containerNode, out containerRef);
+      if (container.IsError)
+      {
+        madeRef = containerRef;
+        return container;
+      }
+      var result = ResolveProperty(container, accessor, out var key);
+      if (key != null && key.IsError) madeRef = false;
+      else madeRef = !result.IsError
+        || NameCompiles(container, key ?? HarloweValue.OfString(((IdentifierNode)accessor).Name));
       return result;
     }
 
-    /// <summary>
-    /// Whether reference counts <paramref name="value"/> as having data names,
-    /// its <c>isIndexable</c> in <c>ts/internaltypes/varref.ts</c>: a string,
-    /// array, datamap or dataset, or a value with a <c>getProperty</c> method.
-    /// </summary>
-    private static bool HasDataNames(HarloweValue value)
+    /// <summary>The identifiers reference has, which an unknown bare word isn't.</summary>
+    private static bool IsIdentifier(string name)
     {
-      switch (value.Kind)
+      switch (name)
       {
-        case HarloweValueKind.String:
-        case HarloweValueKind.Array:
-        case HarloweValueKind.Datamap:
-        case HarloweValueKind.Dataset:
-        case HarloweValueKind.Colour:
-        case HarloweValueKind.CustomMacro:
-        case HarloweValueKind.TypedVar:
-        case HarloweValueKind.HookName:
+        case "it":
+        case "pos":
+        case "time":
+        case "visit":
+        case "visits":
+        case "turn":
+        case "turns":
           return true;
         default:
           return false;
       }
     }
+
+    /// <summary>
+    /// Whether 3.3.9's <c>compilePropertyIndex</c> accepts <paramref name="key"/>
+    /// as a data name of <paramref name="container"/>, once reading it has
+    /// failed. A sequence takes a non-zero position or range, <c>random</c>
+    /// when it isn't empty, and <c>length</c> and the determiners; a datamap
+    /// any name <see cref="CheckDataName"/> accepts; a dataset its length and
+    /// determiners. Numbers, booleans and values with a fixed list of
+    /// names refuse a name the read didn't find. Anything else, such as a
+    /// changer, makes the <c>VarRef</c>.
+    /// </summary>
+    private static bool NameCompiles(HarloweValue container, HarloweValue key)
+    {
+      switch (container.Kind)
+      {
+        case HarloweValueKind.Datamap:
+          return CheckDataName(container, key, out _) == null;
+        case HarloweValueKind.Array:
+        case HarloweValueKind.String:
+        {
+          if (key.Kind == HarloweValueKind.Number) return key.AsNumber != 0;
+          if (key.Kind != HarloweValueKind.String) return false;
+          string name = key.AsString;
+          if (Ordinals.TryParse(name, out int position, out _)) return position != 0;
+          if (Ordinals.TryParseRange(name, out _, out _)) return true;
+          if (name == "random")
+            return container.Kind == HarloweValueKind.Array ? container.AsArray.Count > 0 : container.AsString.Length > 0;
+          return name == "length" || IsDeterminer(name) || name == "start" || name == "end";
+        }
+        case HarloweValueKind.Dataset:
+          return key.Kind == HarloweValueKind.String && (key.AsString == "length" || IsDeterminer(key.AsString));
+        case HarloweValueKind.Number:
+        case HarloweValueKind.Bool:
+        case HarloweValueKind.Colour:
+        case HarloweValueKind.CustomMacro:
+        case HarloweValueKind.TypedVar:
+        case HarloweValueKind.HookName:
+          return false;
+        default:
+          return true;
+      }
+    }
+
+    private static bool IsDeterminer(string name)
+      => name == "some" || name == "any" || name == "all";
 
     /// <summary>
     /// Assignment into a property-chain target — <c>(set: $person's name to "Bob")</c>,
@@ -2354,13 +2409,22 @@ namespace Harlowe.Runtime
     /// container kind. Errors on the container short-circuit unchanged.
     /// </summary>
     private HarloweValue ResolveProperty(HarloweValue container, IExpressionNode accessor)
+      => ResolveProperty(container, accessor, out _);
+
+    /// <summary>
+    /// <see cref="ResolveProperty(HarloweValue, IExpressionNode)"/>, giving
+    /// the value a computed <paramref name="accessor"/> evaluated to in
+    /// <paramref name="key"/>, which is null for a name.
+    /// </summary>
+    private HarloweValue ResolveProperty(HarloweValue container, IExpressionNode accessor, out HarloweValue key)
     {
+      key = null;
       if (container.IsError) return container;
 
       if (accessor is IdentifierNode id)
         return ResolveIdentifierAccessor(container, id.Name);
 
-      var key = Evaluate(accessor);
+      key = Evaluate(accessor);
       if (key.IsError) return key;
       if (key.Kind == HarloweValueKind.String
           && (container.Kind == HarloweValueKind.CustomMacro || container.Kind == HarloweValueKind.TypedVar

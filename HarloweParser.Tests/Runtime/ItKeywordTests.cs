@@ -77,7 +77,7 @@ namespace Harlowe.Tests.Runtime
     [InlineData("(unpack: (a: 1, 2) into (a: _p, _q))(print: it)", "0")]
     [InlineData("(set: $a to (a: 1, 2))(unpack: $a into (a: _x, _y))(print: it)", "1,2")]
     [InlineData("(print: 2 < 3)(set: $a to (a: (a: 8)))(unpack: $a's 1st into (a: _x))(print: it)", "true8")]
-    [InlineData("(put: 5 into num-type $n)(print: it)", "0")]
+    [InlineData("(print: 2 < 3)(put: 5 into num-type $n)(print: it)", "true2")]
     [InlineData("(set: $a to 5)(put: $a into num-type $n)(print: it)", "5")]
     [InlineData("(set: $a to (a: 7, 8))(put: $a's 1st into $b)(print: it)", "7")]
     [InlineData("(set: $a to (a: 7, 8))(put: $a's (1 + 1) into $b)(print: it)", "8")]
@@ -89,6 +89,12 @@ namespace Harlowe.Tests.Runtime
     [InlineData("(print: (a: 10, 20) contains 10)(put: its 1st into $a)(print: it)", "true10")]
     [InlineData("(print: 2 < 3)(put: (a: (a: 7))'s 1st's 1st into $b)(print: it)", "true7")]
     [InlineData("(print: 2 < 3)(put: \"ab\"'s 1st into $b)(print: it)", "truea")]
+    [InlineData("(print: 2 < 3)(put: (a: 1)'s length into $b)(print: it)", "true1")]
+    [InlineData("(print: 2 < 3)(put: (ds: 1)'s length into $b)(print: it)", "true1")]
+    [InlineData("(print: 2 < 3)(put: (a: 1)'s 1ST into $b)(print: it)", "true1")]
+    [InlineData("(print: 2 < 3)(put: red's r into $b)(print: it)", "true230")]
+    [InlineData("(print: 2 < 3)(set: $a to (a: 1))(put: 5 into $a's 1st)(print: it)", "true0")]
+    [InlineData("(set: $a to (a: 1))(set: $x to 5)(put: $x into $a's 1st)(print: it)", "5")]
     // A lambda sets it to each item, and a comparison in the lambda to its
     // left side.
     [InlineData("(print: (altered: via it * 2, 5))(print: it)", "105")]
@@ -144,6 +150,34 @@ namespace Harlowe.Tests.Runtime
     [InlineData("(print: 2 < 3)(put: (a: 1)'s 5th into $b)(print: it)", "true", 2)]
     [InlineData("(print: 2 < 3)(put: (dm: 'a', 1)'s b into $b)(print: it)", "true", 2)]
     [InlineData("(print: 2 < 3)(put: _u's 1st into $b)(print: it)", "true", 2)]
+    [InlineData("(print: 2 < 3)(put: (a: (a: 7))'s 2nd's 1st into $b)(print: it)", "true", 2)]
+    [InlineData("(print: 2 < 3)(put: (a: 1)'s 2ndlast into $b)(print: it)", "true", 2)]
+    [InlineData("(print: 2 < 3)(put: (a: 1)'s (1.5) into $b)(print: it)", "true", 2)]
+    [InlineData("(print: 2 < 3)(put: (dm: 'a', 1)'s 1st into $b)(print: it)", "true", 2)]
+    [InlineData("(print: 2 < 3)(put: (dm: 'a', 1)'s (1) into $b)(print: it)", "true", 2)]
+    [InlineData("(print: 2 < 3)(put: (text-colour: red)'s foo into $b)(print: it)", "true", 2)]
+    [InlineData("(print: 2 < 3)(put: num's foo into $b)(print: it)", "true", 2)]
+    [InlineData("(print: 2 < 3)(put: pos into $a)(print: it)", "true", 2)]
+    // A name the value can't have makes no VarRef, so `it` stays.
+    [InlineData("(print: 2 < 3)(put: (a: 1)'s foo into $b)(print: it)", "true2", 1)]
+    [InlineData("(print: 2 < 3)(put: (a: 1)'s 0th into $b)(print: it)", "true2", 1)]
+    [InlineData("(print: 2 < 3)(put: (a: 1)'s 0thlast into $b)(print: it)", "true2", 1)]
+    [InlineData("(print: 2 < 3)(put: (a: 1)'s (0) into $b)(print: it)", "true2", 1)]
+    [InlineData("(print: 2 < 3)(put: (a: 1)'s LAST into $b)(print: it)", "true2", 1)]
+    [InlineData("(print: 2 < 3)(put: (a: 7)'s (\"1\") into $b)(print: it)", "true2", 1)]
+    [InlineData("(print: 2 < 3)(put: (a: )'s random into $b)(print: it)", "true2", 1)]
+    [InlineData("(print: 2 < 3)(put: \"\"'s random into $b)(print: it)", "true2", 1)]
+    [InlineData("(print: 2 < 3)(put: \"ab\"'s foo into $b)(print: it)", "true2", 1)]
+    [InlineData("(print: 2 < 3)(put: (ds: 1)'s 1st into $b)(print: it)", "true2", 1)]
+    [InlineData("(print: 2 < 3)(put: (dm: 'a', 1)'s (true) into $b)(print: it)", "true2", 1)]
+    [InlineData("(print: 2 < 3)(put: (dm: '1', 1)'s (1) into $b)(print: it)", "true2", 1)]
+    [InlineData("(print: 2 < 3)(put: red's foo into $b)(print: it)", "true2", 1)]
+    [InlineData("(print: 2 < 3)(put: true's foo into $b)(print: it)", "true2", 1)]
+    [InlineData("(print: 2 < 3)(put: (macro: [(output: 1)])'s foo into $b)(print: it)", "true2", 1)]
+    [InlineData("(print: 2 < 3)(put: (a: (a: 7))'s 1st's foo into $b)(print: it)", "true2", 1)]
+    [InlineData("(print: (a: 1) contains 1)(put: its foo into $b)(print: it)", "true1", 1)]
+    // An unknown bare word isn't an identifier.
+    [InlineData("(print: 2 < 3)(put: foo into $a)(print: it)", "true2", 1)]
     // A value with no data names makes no VarRef, so `it` stays.
     [InlineData("(print: 2 < 3)(put: 5's 1st into $b)(print: it)", "true2", 1)]
     [InlineData("(print: 2 < 3)(put: its 1st into $b)(print: it)", "true2", 1)]
@@ -209,10 +243,14 @@ namespace Harlowe.Tests.Runtime
     [Fact]
     public void AnIdentifierIntoAVariable_SetsIt()
     {
+      // On the second turn, so visits (1) and turns (2) differ.
       var story = new HarloweStory { FormatVersion = "3.3.9" };
-      story.AddPassage(new HarlowePassage { Name = "Start", RawBody = "(put: visits into $a)(print: it)(put: turns into $b)(print: it)" });
+      story.AddPassage(new HarlowePassage { Name = "Start", RawBody = "" });
+      story.AddPassage(new HarlowePassage { Name = "Next", RawBody = "(put: visits into $a)(print: it)(put: turns into $b)(print: it)" });
       story.StartNode = story.GetPassage("Start").Pid;
-      Assert.Equal("11", new StorySession(story).Render().Text);
+      var session = new StorySession(story);
+      session.Render();
+      Assert.Equal("12", session.Goto("Next").Text);
     }
   }
 }

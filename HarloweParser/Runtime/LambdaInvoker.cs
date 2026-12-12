@@ -77,8 +77,10 @@ namespace Harlowe.Runtime
     /// <c>it</c> or the random stream happens all the same:
     /// <c>(altered: _x where false via 3 &lt; 4, 5)(print: it)</c> shows 53.
     /// Returns the <c>via</c> result, or null for an item the <c>where</c>
-    /// clause rejected. An error from either clause comes back as an error
-    /// value, the <c>where</c> clause's first.
+    /// clause rejected. An error from the <c>where</c> clause, or a result
+    /// that isn't a boolean, comes back as an error value. An error from the
+    /// <c>via</c> clause comes back only for an item the <c>where</c> clause
+    /// accepted, as reference drops a rejected item's <c>via</c> result.
     /// </summary>
     public static HarloweValue EvalWhereVia(LambdaValue lambda, HarloweValue item, int pos, MacroContext ctx)
     {
