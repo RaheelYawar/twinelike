@@ -870,6 +870,9 @@ namespace Harlowe.Runtime
         : $"{value.ObjectName} can't be stored because it holds {unstorable.ObjectName}.");
     }
 
+    /// <summary>The value, or the first one it holds, that can't be stored: a typed variable name, hook name or determiner. Null when there is none.</summary>
+    internal static HarloweValue FindUnstorable(HarloweValue value) => FindUnstorable(value, 0);
+
     private static HarloweValue FindUnstorable(HarloweValue value, int depth)
     {
       if (depth >= MaxMatchDepth) return null;

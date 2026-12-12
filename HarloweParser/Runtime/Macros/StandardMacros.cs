@@ -143,6 +143,8 @@ namespace Harlowe.Runtime.Macros
       registry.Register(new FindMacro());
       registry.Register(new AllPassMacro());
       registry.Register(new AlteredMacro());
+      registry.Register(new DmAlteredMacro("dm-altered"));
+      registry.Register(new DmAlteredMacro("datamap-altered"));
       registry.Register(new SomePassMacro());
       registry.Register(new NonePassMacro());
       registry.Register(new ForMacro("for"));
