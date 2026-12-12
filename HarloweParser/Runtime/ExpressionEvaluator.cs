@@ -646,12 +646,21 @@ namespace Harlowe.Runtime
     /// failed. A sequence takes a non-zero position or range, <c>random</c>
     /// when it isn't empty, and <c>length</c> and the determiners; a datamap
     /// any name <see cref="CheckDataName"/> accepts; a dataset its length and
-    /// determiners. Numbers, booleans and values with a fixed list of
-    /// names refuse a name the read didn't find. Anything else, such as a
+    /// determiners, and an array of positions each of its positions.
+    /// Numbers, booleans and values with a fixed list of names refuse a name
+    /// the read didn't find. Anything else, such as a
     /// changer, makes the <c>VarRef</c>.
     /// </summary>
     private static bool NameCompiles(HarloweValue container, HarloweValue key)
     {
+      // An array of positions compiles one position at a time.
+      if (key.Kind == HarloweValueKind.Array)
+      {
+        var positions = key.AsArray;
+        for (int i = 0; i < positions.Count; i++)
+          if (!NameCompiles(container, positions[i])) return false;
+        return true;
+      }
       switch (container.Kind)
       {
         case HarloweValueKind.Datamap:
