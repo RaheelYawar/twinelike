@@ -64,11 +64,31 @@ namespace Harlowe.Tests.Runtime
     [InlineData("(set: $b to 2 < 3)(print: it)", "2")]
     [InlineData("(set: $a to 2)(set: $b to $a > 1)(print: it)", "2")]
     [InlineData("(print: 2 < 3)(set: $c to it + 1)$c", "true1")]
-    // `into` sets it only from a variable source.
+    [InlineData("(set: num-type $n to 4)(set: $n to it + 1)$n", "5")]
+    [InlineData("(set: const-type $c to 5)(print: it)", "0")]
+    // `into` sets it from a source reference reads through a VarRef: a
+    // variable, an identifier, or a data name of any value.
     [InlineData("(put: 5 into $a)(print: it)", "0")]
+    [InlineData("(print: 2 < 3)(put: (a: 9) into $q)(print: it)", "true2")]
+    [InlineData("(print: 2 < 3)(put: (a: 1)'s 1st + 1 into $b)(print: it)", "true2")]
     [InlineData("(print: 2 < 3)(put: it into $d)$d", "true2")]
+    [InlineData("(print: 2 < 3)(put: $u into $b)(print: it)", "true0")]
     [InlineData("(set: $a to 3)(move: $a into $b)(print: it)", "3")]
     [InlineData("(unpack: (a: 1, 2) into (a: _p, _q))(print: it)", "0")]
+    [InlineData("(set: $a to (a: 1, 2))(unpack: $a into (a: _x, _y))(print: it)", "1,2")]
+    [InlineData("(print: 2 < 3)(set: $a to (a: (a: 8)))(unpack: $a's 1st into (a: _x))(print: it)", "true8")]
+    [InlineData("(put: 5 into num-type $n)(print: it)", "0")]
+    [InlineData("(set: $a to 5)(put: $a into num-type $n)(print: it)", "5")]
+    [InlineData("(set: $a to (a: 7, 8))(put: $a's 1st into $b)(print: it)", "7")]
+    [InlineData("(set: $a to (a: 7, 8))(put: $a's (1 + 1) into $b)(print: it)", "8")]
+    [InlineData("(set: $p to (dm: 'n', 4))(put: $p's n into $b)(print: it)", "4")]
+    [InlineData("(set: $a to (a: 4, 5))(move: $a into (a: $x, $y))(print: it)", "4,5")]
+    [InlineData("(put: (a: 10, 20)'s 1st into $a)(print: it)", "10")]
+    [InlineData("(put: \"hello\"'s length into $a)(print: it)", "5")]
+    [InlineData("(put: 1st of (a: 10, 20) into $a)(print: it)", "10")]
+    [InlineData("(print: (a: 10, 20) contains 10)(put: its 1st into $a)(print: it)", "true10")]
+    [InlineData("(print: 2 < 3)(put: (a: (a: 7))'s 1st's 1st into $b)(print: it)", "true7")]
+    [InlineData("(print: 2 < 3)(put: \"ab\"'s 1st into $b)(print: it)", "truea")]
     // A lambda sets it to each item, and a comparison in the lambda to its
     // left side.
     [InlineData("(print: (altered: via it * 2, 5))(print: it)", "105")]
@@ -78,12 +98,67 @@ namespace Harlowe.Tests.Runtime
     [InlineData("(print: (sorted: via it * -1, 1, 2))(print: it)", "2,12")]
     [InlineData("(print: (all-pass: _x where _x > 0, 5, 6))(print: it)", "true6")]
     [InlineData("(print: 7 > 1)(print: (altered: via it * 2, 5))", "true10")]
+    [InlineData("(print: (altered: _x via (_x + 1) > 0, 5))(print: it)", "true6")]
+    // Once a `where` clause has run, `it` is the item again, unless the item
+    // is 0, "" or false.
+    [InlineData("(print: (find: where its 1st > 0, (a: 1, 2)))(print: it)", "1,21,2")]
+    [InlineData("(print: (find: _x where (_x + 1) > 0, 5))(print: it)", "55")]
+    [InlineData("(print: (find: _x where 1 < 2, 5))(print: it)", "55")]
+    [InlineData("(print: (altered: where its 1st > 5 via its 2nd, (a: 1, 2)))(print: it)", "1,21,2")]
+    [InlineData("(print: (altered: _x where 1 < 2 via it, 5))", "5")]
+    [InlineData("(print: (find: _x where 1 < 2, 0))(print: it)", "01")]
+    [InlineData("(print: (find: _x where 1 < 2, false))(print: it)", "false1")]
+    [InlineData("(print: (find: _x where 1 < 2, 0, 3))(print: it)", "0,33")]
+    [InlineData("(print: (altered: _x where 1 < 2 via it, 0))", "1")]
+    [InlineData("(print: (all-pass: _x where _x > 0, 0))(print: it)", "false0")]
+    // A `making` lambda doesn't put `it` back.
+    [InlineData("(print: (folded: _x making _t via _t + _x where 7 > 1, 1, 2))(print: it)", "37")]
+    // (altered:) runs the `via` clause for an item its `where` clause rejects.
+    [InlineData("(print: (altered: _x where false via 3 < 4, 5))(print: it)", "53")]
+    [InlineData("(print: (altered: _x where false via 3 < 4, 0))(print: it)", "03")]
+    [InlineData("(print: (altered: _x where _x > 9 via _x * 2, 5, 10))(print: it)", "5,2010")]
+    // The pass macros and (rotated-to:) run the lambda over every item.
+    [InlineData("(print: (some-pass: _x where _x > 0, 1, 2))(print: it)", "true2")]
+    [InlineData("(print: (all-pass: _x where _x > 5, 1, 2))(print: it)", "false2")]
+    [InlineData("(print: (none-pass: _x where _x > 0, 1, 2))(print: it)", "false2")]
+    [InlineData("(print: (rotated-to: _x where _x > 1, 1, 2, 3))(print: it)", "2,3,13")]
     // (for:) runs its lambda over every item before the hook renders.
     [InlineData("(for: each _x, 4, 5)[(print: it)]", "55")]
     public void It_IsWhatHarloweLeftThere(string source, string expected)
     {
       var buf = RenderRaw(source);
       Assert.Empty(Errors(buf));
+      Assert.Equal(expected, buf.Text);
+    }
+
+    [Theory]
+    // A comparison sets `it` even when its right side is an error.
+    [InlineData("(print: 2 < (1 / 0))(print: it)", "2", 1)]
+    // `to` sets `it` before its value runs, and the value's error leaves it.
+    [InlineData("(set: $a to 7)(set: $a to 1 / 0)(print: it)", "7", 1)]
+    [InlineData("(set: _t to 1)(print: it)", "", 1)]
+    [InlineData("(set: $d to (dm:))(set: $d's k to 5)(print: it)", "", 1)]
+    // A source reference reads through a VarRef sets `it` to the read's error.
+    [InlineData("(print: 2 < 3)(put: _unset into $a)(print: it)", "true", 2)]
+    [InlineData("(print: 2 < 3)(move: _unset into $a)(print: it)", "true", 2)]
+    [InlineData("(print: 2 < 3)(put: (a: 1)'s 5th into $b)(print: it)", "true", 2)]
+    [InlineData("(print: 2 < 3)(put: (dm: 'a', 1)'s b into $b)(print: it)", "true", 2)]
+    [InlineData("(print: 2 < 3)(put: _u's 1st into $b)(print: it)", "true", 2)]
+    // A value with no data names makes no VarRef, so `it` stays.
+    [InlineData("(print: 2 < 3)(put: 5's 1st into $b)(print: it)", "true2", 1)]
+    [InlineData("(print: 2 < 3)(put: its 1st into $b)(print: it)", "true2", 1)]
+    [InlineData("(print: 2 < 3)(set: $n to 5)(put: $n's 1st into $b)(print: it)", "true0", 1)]
+    // `it` goes back to the item even when the `where` clause errors.
+    [InlineData("(print: (find: _x where 1 < \"a\", 5))(print: it)", "5", 1)]
+    // Every item goes through the lambda, so a later item's error shows.
+    [InlineData("(print: (some-pass: _x where _x > 0, 1, \"a\"))", "", 1)]
+    [InlineData("(print: (all-pass: _x where _x > 0, 0, \"a\"))", "", 1)]
+    [InlineData("(print: (none-pass: _x where _x > 0, 1, \"a\"))", "", 1)]
+    [InlineData("(print: (rotated-to: _x where _x > 1, 1, 2, 3, \"a\"))", "", 1)]
+    public void It_WithErrors_IsWhatHarloweLeftThere(string source, string expected, int errors)
+    {
+      var buf = RenderRaw(source);
+      Assert.Equal(errors, Errors(buf).Count);
       Assert.Equal(expected, buf.Text);
     }
 
@@ -107,6 +182,37 @@ namespace Harlowe.Tests.Runtime
       var session = new StorySession(story);
       Assert.Equal("true2", session.Render().Text);
       Assert.Equal("0", session.Goto("Next").Text);
+    }
+
+    [Fact]
+    public void UndoRedoAndLoad_StartThePassageWithItUnset()
+    {
+      // Each passage shows `it` and then sets it. Reference shows a passage
+      // in a new section after an undo, redo or load, so `it` starts unset.
+      var story = new HarloweStory { FormatVersion = "3.3.9" };
+      story.AddPassage(new HarlowePassage { Name = "Start", RawBody = "(print: it)(print: 5 < 6)" });
+      story.AddPassage(new HarlowePassage { Name = "Next", RawBody = "(print: it)(print: 2 < 3)" });
+      story.StartNode = story.GetPassage("Start").Pid;
+      var session = new StorySession(story);
+      Assert.Equal("0true", session.Render().Text);
+      Assert.Equal("0true", session.Goto("Next").Text);
+      Assert.True(session.SaveGame("slot"));
+      Assert.True(session.Undo());
+      Assert.Equal("0true", session.Render().Text);
+      Assert.True(session.Redo());
+      Assert.Equal("0true", session.Render().Text);
+      Assert.Equal("0true", session.Goto("Start").Text);
+      Assert.True(session.LoadGame("slot"));
+      Assert.Equal("0true", session.Render().Text);
+    }
+
+    [Fact]
+    public void AnIdentifierIntoAVariable_SetsIt()
+    {
+      var story = new HarloweStory { FormatVersion = "3.3.9" };
+      story.AddPassage(new HarlowePassage { Name = "Start", RawBody = "(put: visits into $a)(print: it)(put: turns into $b)(print: it)" });
+      story.StartNode = story.GetPassage("Start").Pid;
+      Assert.Equal("11", new StorySession(story).Render().Text);
     }
   }
 }

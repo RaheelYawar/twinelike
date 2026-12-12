@@ -12,7 +12,8 @@ namespace Harlowe.Runtime.Macros
   /// rejects unchanged, so <c>(altered: via it * -1 where it is an odd,
   /// 1,2,3)</c> is <c>-1,2,-3</c>: reference's <c>lambda.apply</c> yields null
   /// for that item and <c>(altered:)</c> pushes the item itself
-  /// (<c>ts/macrolib/datastructures.ts</c>).</para>
+  /// (<c>ts/macrolib/datastructures.ts</c>). The <c>via</c> clause still runs
+  /// for a rejected item, as <c>apply()</c> runs it before choosing.</para>
   /// </summary>
   public class AlteredMacro : IMacro
   {
@@ -33,17 +34,12 @@ namespace Harlowe.Runtime.Macros
       {
         var item = items[i];
         if (item.IsError) return item;
-        if (lambda.Node?.WhereClause != null && lambda.Node.ViaClause != null)
+        var mapped = LambdaInvoker.EvalWhereVia(lambda, item, i + 1, context);
+        if (mapped == null)
         {
-          var keep = LambdaInvoker.EvalPredicate(lambda, item, i + 1, context);
-          if (keep.IsError) return keep;
-          if (!keep.AsBool)
-          {
-            transformed.Add(item);
-            continue;
-          }
+          transformed.Add(item);
+          continue;
         }
-        var mapped = LambdaInvoker.EvalTransform(lambda, item, i + 1, context);
         if (mapped.IsError) return mapped;
         transformed.Add(mapped);
       }

@@ -50,6 +50,7 @@ Reference bugfixes between majors, fixed under **all** profiles per the rules ab
 - `(trimmed:)` given only a datatype, which throws a JavaScript error in 3.3.9, calling `trim()` on the datatype (4.0 reports that only a trimming pattern was given). That report is the in-prose error here.
 - `(hsl:)` and `(hsla:)` truncating each RGB component in 3.3.9, so `(hsl: 0, 0.8, 0.5)'s r` is 229 there (4.0's `HSLToRGB` rounds, giving 230). Found while building `(source:)`, where three `(hsl:)` snippets show the difference.
 - `(source:)` of an `(align:)` changer printing its CSS object as JSON in 3.3.9, `(align:{"text-align":"center",…})`, which isn't Harlowe (4.0 prints the argument, `(align:"=><=")`).
+- A lambda given `0`, `""` or `false` setting `it` to an error in 3.3.9, whose `apply()` sets `it` only for an item JavaScript counts as true, so `(find: where it is 0, 0, 1, 2)` is an error there (4.0 sets `it` to every item). Putting `it` back after the `where` clause stays true-items-only, as in both.
 
 ## Watch items
 

@@ -6,7 +6,7 @@ namespace Harlowe.Runtime
   /// Storage for the two namespaces a Harlowe story manipulates: story-scoped
   /// variables (<c>$foo</c>, persistent across passages) and passage-scoped
   /// "temporary" variables (<c>_foo</c>, cleared on every navigation). Also
-  /// owns the implicit <c>it</c> slot — the most recently set value, used by
+  /// owns the implicit <c>it</c> slot, which the evaluator writes, used by
   /// shorthand expressions like <c>(set: $hp to it + 1)</c>.
   ///
   /// <para>
@@ -29,8 +29,8 @@ namespace Harlowe.Runtime
 
     /// <summary>
     /// Store <paramref name="value"/> under <paramref name="name"/> in the
-    /// story-scoped or temporary namespace, and update the implicit <c>it</c>
-    /// slot to the same value. Macros like <c>(set:)</c>, <c>(put:)</c>, and
+    /// story-scoped or temporary namespace, leaving the implicit <c>it</c>
+    /// slot alone. Macros like <c>(set:)</c>, <c>(put:)</c>, and
     /// <c>(move:)</c> route through here.
     /// </summary>
     void Set(string name, bool isTemporary, HarloweValue value);
@@ -63,8 +63,9 @@ namespace Harlowe.Runtime
     /// The implicit <c>it</c> value, or null when nothing in this passage has
     /// set it. As in reference Harlowe, it's one slot that's never restored:
     /// a comparison writes its left side, <c>to</c> its target's current
-    /// value, a lambda each item it runs on, and <c>(move:)</c> the value it
-    /// moves. <see cref="Set"/> leaves it alone.
+    /// value, a lambda each item it runs on, and <c>into</c> its source when
+    /// that is a variable or a data name, as in <c>(put:)</c>, <c>(move:)</c>
+    /// and <c>(unpack:)</c>. <see cref="Set"/> leaves it alone.
     /// </summary>
     HarloweValue It { get; }
 

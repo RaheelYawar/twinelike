@@ -214,10 +214,9 @@ namespace Harlowe.Runtime
     {
       // 'to' and 'into' are assignment forms — the target side must be a
       // variable reference or a property chain rooted in one, not an evaluated
-      // value. Handle them before either side is evaluated. Only 'to' rebinds
-      // `it` to the target before the value runs (reference runner.ts: the
-      // `to` arm calls `setIt(run(before))` on the destination, the `into`
-      // arm does not).
+      // value. Handle them before either side is evaluated. Reference's runner
+      // calls `setIt` on the destination of a `to`, before its value runs, and
+      // on the source of an `into`.
       if (node.Operator == "to") { AssignTo(node.Left, node.Right, bindItToTarget: true); return; }
       if (node.Operator == "into") { AssignTo(node.Right, node.Left, bindItToTarget: false); return; }
 
@@ -395,8 +394,7 @@ namespace Harlowe.Runtime
       }
       else
       {
-        value = Evaluate(valueNode);
-        SetItToVariableSource(valueNode, value);
+        value = EvaluateIntoSource(valueNode);
       }
       if (value.IsError) { _result = value; return; }
       _result = StoreTyped(typed, value) ?? value;
@@ -555,23 +553,81 @@ namespace Harlowe.Runtime
       }
       else
       {
-        value = Evaluate(valueNode);
-        SetItToVariableSource(valueNode, value);
+        value = EvaluateIntoSource(valueNode);
       }
       if (value.IsError) { _result = value; return; }
       _result = WriteVariable(target.Name, target.IsTemporary, value) ?? value;
     }
 
     /// <summary>
-    /// The <c>into</c> half of reference's <c>setIt</c>: when the source of a
-    /// <c>(put:)</c>, <c>(move:)</c> or <c>(unpack:)</c> is a variable, or a
-    /// data name of one, <c>it</c> becomes its value. Any other source, such
-    /// as <c>(put: 5 into $a)</c>, leaves <c>it</c> alone.
+    /// Evaluates the source of a <c>(put:)</c> or <c>(unpack:)</c> and sets
+    /// <c>it</c> as the <c>into</c> half of reference's <c>setIt</c> does.
+    /// Reference reads such a source through a <c>VarRef</c> when it is a
+    /// variable, an identifier such as <c>visits</c>, or a data name of any
+    /// value, <c>its</c> included, and <c>it</c> becomes the value read, even
+    /// when that is an error: after <c>(put: _unset into $a)</c> or
+    /// <c>(put: (a: 1)'s 5th into $a)</c>, <c>it</c> holds the error. When
+    /// the value holding the data name is itself an error from further down
+    /// a chain, or has no data names, as in <c>5's 1st</c>, reference makes no
+    /// <c>VarRef</c> and <c>it</c> stays as it was. Any other source, such as
+    /// <c>(put: 5 into $a)</c>, leaves <c>it</c> alone. Each part is evaluated
+    /// once, exactly as <see cref="Evaluate"/> would.
     /// </summary>
-    private void SetItToVariableSource(IExpressionNode sourceNode, HarloweValue value)
+    private HarloweValue EvaluateIntoSource(IExpressionNode sourceNode)
     {
-      if (value.IsError) return;
-      if (sourceNode is VariableRefNode || TryDecomposeAssignmentTarget(sourceNode, out _, out _)) _store.SetIt(value);
+      IExpressionNode containerNode;
+      IExpressionNode accessor;
+      if (sourceNode is BinaryOpNode owner && owner.Operator == "'s")
+      {
+        containerNode = owner.Left;
+        accessor = owner.Right;
+      }
+      else if (sourceNode is BinaryOpNode belonging && belonging.Operator == "of")
+      {
+        containerNode = belonging.Right;
+        accessor = belonging.Left;
+      }
+      else if (sourceNode is UnaryOpNode its && its.Operator == "its")
+      {
+        containerNode = null;
+        accessor = its.Operand;
+      }
+      else
+      {
+        var value = Evaluate(sourceNode);
+        if (sourceNode is VariableRefNode || sourceNode is IdentifierNode) _store.SetIt(value);
+        return value;
+      }
+
+      var container = containerNode == null ? ReadIt() : Evaluate(containerNode);
+      var result = ResolveProperty(container, accessor);
+      // An unset variable still makes a VarRef in reference, whose read fails.
+      bool madeRef = container.IsError ? containerNode is VariableRefNode : HasDataNames(container);
+      if (madeRef) _store.SetIt(result);
+      return result;
+    }
+
+    /// <summary>
+    /// Whether reference counts <paramref name="value"/> as having data names,
+    /// its <c>isIndexable</c> in <c>ts/internaltypes/varref.ts</c>: a string,
+    /// array, datamap or dataset, or a value with a <c>getProperty</c> method.
+    /// </summary>
+    private static bool HasDataNames(HarloweValue value)
+    {
+      switch (value.Kind)
+      {
+        case HarloweValueKind.String:
+        case HarloweValueKind.Array:
+        case HarloweValueKind.Datamap:
+        case HarloweValueKind.Dataset:
+        case HarloweValueKind.Colour:
+        case HarloweValueKind.CustomMacro:
+        case HarloweValueKind.TypedVar:
+        case HarloweValueKind.HookName:
+          return true;
+        default:
+          return false;
+      }
     }
 
     /// <summary>
@@ -609,8 +665,7 @@ namespace Harlowe.Runtime
       }
       else
       {
-        value = Evaluate(valueNode);
-        SetItToVariableSource(valueNode, value);
+        value = EvaluateIntoSource(valueNode);
       }
       if (value.IsError) { _result = value; return; }
       FinishPropertyWrite(root, steps, value);
@@ -1105,7 +1160,14 @@ namespace Harlowe.Runtime
       {
         srcRoot = srcVar;
         value = ReadVariable(srcVar.Name, srcVar.IsTemporary);
-        if (value == null) { _result = UnsetError(srcVar); return; }
+        if (value == null)
+        {
+          // Reference's VarRef for an unset variable is made, and its read
+          // fails, so `it` holds that error.
+          _result = UnsetError(srcVar);
+          _store.SetIt(_result);
+          return;
+        }
         frozen = new List<WriteStep>();
       }
       else if (TryDecomposeAssignmentTarget(node.Left, out srcRoot, out var srcAccessors))
@@ -1123,7 +1185,10 @@ namespace Harlowe.Runtime
       }
 
       // `into` sets `it` to its source when the source is a variable
-      // (`setIt` in runner.ts), as a (move:)'s always is.
+      // (`setIt` in runner.ts), as a (move:)'s always is. A failed read through
+      // a data name leaves `it` alone here, and the source is read before a
+      // computed destination is: reference reads the destination first, and
+      // sets `it` to a read error when only the last name failed.
       _store.SetIt(value);
 
       if (IsPatternShapedDest(node.Right))
@@ -1188,9 +1253,8 @@ namespace Harlowe.Runtime
     /// </summary>
     private void UnpackAssign(BinaryOpNode node)
     {
-      var source = Evaluate(node.Left);
+      var source = EvaluateIntoSource(node.Left);
       if (source.IsError) { _result = source; return; }
-      SetItToVariableSource(node.Left, source);
       ExecutePattern(node.Right, source, null, null);
     }
 

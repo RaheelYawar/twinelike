@@ -75,8 +75,9 @@ namespace Harlowe.Runtime
     /// <summary>
     /// Construct a changer that wraps a hook in a per-item iteration. The
     /// renderer reads the descriptor's <see cref="IterationSpec"/> and runs
-    /// the hook contents once per item, with the lambda's parameter (and
-    /// the <c>it</c> slot) bound to that item. Used by <c>(for:)</c>.
+    /// the hook contents once per item, with the lambda's parameter bound to
+    /// that item; <c>it</c> is the last item throughout, as reference's lambda
+    /// has set it to each item before the hook renders. Used by <c>(for:)</c>.
     /// </summary>
     public static Changer FromIteration(IterationSpec iteration)
       => new Changer(new List<IChangerPatch> { new IterationPatch { Iteration = iteration } });

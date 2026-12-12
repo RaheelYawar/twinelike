@@ -6,8 +6,8 @@ namespace Harlowe.Runtime.Macros
   /// <c>(for: each _x, items...)</c>. Body-position iteration changer:
   /// produced as a Changer carrying an <see cref="IterationSpec"/> patch.
   /// When the renderer applies this changer to an attached hook, the hook
-  /// contents are rendered once per item, with the lambda's parameter (and
-  /// the <c>it</c> slot) bound to that item.
+  /// contents are rendered once per item, with the lambda's parameter bound
+  /// to that item and <c>it</c> set to the last item throughout.
   ///
   /// <para>
   /// Requires an <c>each</c>-form lambda — <c>where</c>/<c>via</c>/<c>making</c>

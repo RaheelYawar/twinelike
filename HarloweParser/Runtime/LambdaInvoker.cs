@@ -3,20 +3,23 @@ using Harlowe.Ast.Expression;
 namespace Harlowe.Runtime
 {
   /// <summary>
-  /// Shared utility every lambda-consuming macro routes through. Binds the
-  /// lambda's parameter to one item, binds the implicit <c>it</c> and
-  /// <c>pos</c> identifiers for the iteration, runs the appropriate clause
-  /// through a fresh <see cref="ExpressionEvaluator"/> built from the
-  /// caller's <see cref="MacroContext"/>, and restores the prior bindings
-  /// before returning. Errors short-circuit; the lambda sees the caller's
-  /// variable store at invocation time rather than at construction time, so
-  /// no closure capture is needed.
+  /// Shared utility every lambda-consuming macro routes through, reference's
+  /// <c>apply()</c> in <c>ts/datatypes/lambda.ts</c>. Binds the lambda's
+  /// parameter and <c>pos</c> to one item for the clause, sets the implicit
+  /// <c>it</c>, runs the clauses through a fresh
+  /// <see cref="ExpressionEvaluator"/> built from the caller's
+  /// <see cref="MacroContext"/>, and restores the parameter and <c>pos</c>
+  /// before returning. <c>it</c> is never restored, as in reference. Errors
+  /// short-circuit; the lambda sees the caller's variable store at invocation
+  /// time rather than at construction time, so no closure capture is needed.
   ///
   /// <para>
   /// Shipped: <see cref="EvalPredicate"/> for <c>where</c>-clause lambdas
   /// (<c>(find:)</c>, <c>(all-pass:)</c>, <c>(some-pass:)</c>,
   /// <c>(none-pass:)</c>), <see cref="EvalTransform"/> for <c>via</c>-clause
-  /// lambdas (<c>(altered:)</c>), and <see cref="EvalFold"/> for
+  /// lambdas (<c>(sorted:)</c>), <see cref="EvalWhereVia"/> for a
+  /// <c>via</c> lambda that may also have a <c>where</c> clause
+  /// (<c>(altered:)</c>), and <see cref="EvalFold"/> for
   /// <c>making</c>+<c>via</c> fold lambdas (<c>(folded:)</c>). Body-position
   /// iteration for <c>(for:)</c> binds inline in <c>Changer.Apply</c> rather
   /// than routing here.
@@ -33,10 +36,11 @@ namespace Harlowe.Runtime
   public static class LambdaInvoker
   {
     /// <summary>
-    /// Bind <paramref name="item"/> to the lambda's parameter (or to the
-    /// <c>it</c> slot when the parameter is implicit), bind <c>pos</c> to
-    /// <paramref name="pos"/>, evaluate the <c>where</c> clause, and return
-    /// its boolean result. A non-boolean clause result or a clause-side
+    /// Bind <paramref name="item"/> to the lambda's parameter, set <c>it</c>
+    /// to it and bind <c>pos</c> to <paramref name="pos"/>, evaluate the
+    /// <c>where</c> clause, and return its boolean result. Afterwards <c>it</c>
+    /// is the item again, unless the item is one JavaScript counts as false
+    /// (see <see cref="Run"/>). A non-boolean clause result or a clause-side
     /// error surfaces as a <see cref="HarloweValueKind.Error"/> value; the
     /// caller is expected to short-circuit on it.
     /// </summary>
@@ -45,28 +49,43 @@ namespace Harlowe.Runtime
       if (item.IsError) return item;
       if (lambda == null || lambda.Node == null) return HarloweValue.OfError("missing lambda");
       if (lambda.Node.WhereClause == null) return HarloweValue.OfError("lambda has no 'where' clause");
-
-      var result = EvaluateClause(lambda, item, pos, ctx, lambda.Node.WhereClause);
-      if (result.IsError) return result;
-      if (result.Kind != HarloweValueKind.Bool)
-        return HarloweValue.OfError($"lambda 'where' clause must produce a Bool; got {result.Kind}");
-      return result;
+      return Run(lambda, item, pos, ctx, lambda.Node.WhereClause, null);
     }
 
     /// <summary>
-    /// Bind <paramref name="item"/> to the lambda's parameter (or to the
-    /// <c>it</c> slot) and <c>pos</c> to <paramref name="pos"/>, evaluate
-    /// the <c>via</c> clause, and return its result. Used by
-    /// transform-flavoured macros (<c>(altered:)</c>, etc.). Unlike
+    /// Bind <paramref name="item"/> to the lambda's parameter, set <c>it</c>
+    /// to it and bind <c>pos</c> to <paramref name="pos"/>, evaluate the
+    /// <c>via</c> clause, and return its result. Used by transform-flavoured
+    /// macros (<c>(sorted:)</c>, <c>(replaced:)</c>). Unlike
     /// <see cref="EvalPredicate"/>, the result kind is unconstrained — a
-    /// transform can produce any value.
+    /// transform can produce any value. Any <c>where</c> clause is ignored;
+    /// <see cref="EvalWhereVia"/> runs both.
     /// </summary>
     public static HarloweValue EvalTransform(LambdaValue lambda, HarloweValue item, int pos, MacroContext ctx)
     {
       if (item.IsError) return item;
       if (lambda == null || lambda.Node == null) return HarloweValue.OfError("missing lambda");
       if (lambda.Node.ViaClause == null) return HarloweValue.OfError("lambda has no 'via' clause");
-      return EvaluateClause(lambda, item, pos, ctx, lambda.Node.ViaClause);
+      return Run(lambda, item, pos, ctx, null, lambda.Node.ViaClause);
+    }
+
+    /// <summary>
+    /// Run a <c>via</c> lambda that may also have a <c>where</c> clause on
+    /// one item, as reference's <c>apply()</c> does for <c>(altered:)</c>:
+    /// the <c>where</c> clause runs, then the <c>via</c> clause runs even when
+    /// the item was rejected, so whatever the <c>via</c> clause does to
+    /// <c>it</c> or the random stream happens all the same:
+    /// <c>(altered: _x where false via 3 &lt; 4, 5)(print: it)</c> shows 53.
+    /// Returns the <c>via</c> result, or null for an item the <c>where</c>
+    /// clause rejected. An error from either clause comes back as an error
+    /// value, the <c>where</c> clause's first.
+    /// </summary>
+    public static HarloweValue EvalWhereVia(LambdaValue lambda, HarloweValue item, int pos, MacroContext ctx)
+    {
+      if (item.IsError) return item;
+      if (lambda == null || lambda.Node == null) return HarloweValue.OfError("missing lambda");
+      if (lambda.Node.ViaClause == null) return HarloweValue.OfError("lambda has no 'via' clause");
+      return Run(lambda, item, pos, ctx, lambda.Node.WhereClause, lambda.Node.ViaClause);
     }
 
     /// <summary>
@@ -149,15 +168,24 @@ namespace Harlowe.Runtime
     }
 
     /// <summary>
-    /// Shared binding-and-evaluation core for predicate and transform
-    /// clauses. Sets <c>it</c> to the item, as reference's <c>apply()</c>
-    /// does, and never restores it, so after a macro runs a lambda <c>it</c>
-    /// is the last item it saw, or what a comparison in the clause left
-    /// there. <c>pos</c> is bound to the iteration position for the clause
-    /// only, and the named parameter on top when the lambda has one. Errors
-    /// propagate as-is — the caller layer adds clause-kind validation.
+    /// The binding-and-evaluation core of every lambda without a
+    /// <c>making</c> clause, reference's <c>apply()</c>. It sets <c>it</c> to
+    /// the item and never restores it, so after a macro runs a lambda <c>it</c>
+    /// is the last item it saw, or what the last clause left there. Once a
+    /// <c>where</c> clause has run, <c>it</c> goes back to the item, but only
+    /// when JavaScript counts the item as true (reference's
+    /// <c>if (loopArg &amp;&amp; …)</c>): after <c>0</c>, <c>""</c> or
+    /// <c>false</c>, <c>it</c> keeps what the clause left there, so
+    /// <c>(find: _x where 1 &lt; 2, 0)(print: it)</c> shows 01. <c>pos</c> and
+    /// the named parameter are bound for the clauses only.
+    ///
+    /// <para>With a <c>where</c> clause, returns its verdict when there is no
+    /// <paramref name="via"/>; otherwise the <c>via</c> result, or null when
+    /// the <c>where</c> clause rejected the item. The <c>where</c> clause's
+    /// error, or its non-boolean result, wins over the <c>via</c> clause's
+    /// error, as reference's <c>where()</c> takes both results.</para>
     /// </summary>
-    private static HarloweValue EvaluateClause(LambdaValue lambda, HarloweValue item, int pos, MacroContext ctx, IExpressionNode clause)
+    private static HarloweValue Run(LambdaValue lambda, HarloweValue item, int pos, MacroContext ctx, IExpressionNode where, IExpressionNode via)
     {
       var tooDeep = TooDeep(ctx);
       if (tooDeep != null) return tooDeep;
@@ -166,11 +194,34 @@ namespace Harlowe.Runtime
 
       ctx.Store.SetIt(item);
       using (ctx.Store.PushPosBinding(pos))
+      using (node.ParameterName != null
+               ? ctx.Store.PushBinding(node.ParameterName, node.ParameterIsTemporary, item)
+               : null)
       {
-        if (node.ParameterName == null)
-          return evaluator.Evaluate(clause);
-        using (ctx.Store.PushBinding(node.ParameterName, node.ParameterIsTemporary, item))
-          return evaluator.Evaluate(clause);
+        if (where == null) return evaluator.Evaluate(via);
+        var verdict = evaluator.Evaluate(where);
+        if (IsTruthy(item)) ctx.Store.SetIt(item);
+        var result = via == null ? null : evaluator.Evaluate(via);
+        if (verdict.IsError) return verdict;
+        if (verdict.Kind != HarloweValueKind.Bool)
+          return HarloweValue.OfError($"lambda 'where' clause must produce a Bool; got {verdict.Kind}");
+        if (via == null) return verdict;
+        return verdict.AsBool ? result : null;
+      }
+    }
+
+    /// <summary>
+    /// Whether JavaScript counts <paramref name="value"/> as true: every value
+    /// but <c>false</c>, the number 0 (and NaN) and the empty string.
+    /// </summary>
+    private static bool IsTruthy(HarloweValue value)
+    {
+      switch (value.Kind)
+      {
+        case HarloweValueKind.Bool: return value.AsBool;
+        case HarloweValueKind.Number: return value.AsNumber != 0 && !double.IsNaN(value.AsNumber);
+        case HarloweValueKind.String: return value.AsString.Length > 0;
+        default: return true;
       }
     }
   }

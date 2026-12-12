@@ -272,10 +272,11 @@ namespace Harlowe.Runtime
     /// Replaces the story (<c>$</c>) namespace with deep copies of
     /// <paramref name="flattened"/> and resets the temp stack to a single fresh
     /// scope — the state-installation half of an undo. The deep copy keeps the
-    /// timeline's deltas independent of the live store. Temp variables are
-    /// passage-local and cleared here (undo does not re-enter the passage and
-    /// the post-undo render does not call <see cref="BeginPassage"/>);
-    /// <c>it</c>/<c>pos</c> are left as-is, matching <see cref="BeginPassage"/>.
+    /// timeline's deltas independent of the live store. Temp variables and
+    /// <c>it</c> are passage-local and cleared here, as
+    /// <see cref="BeginPassage"/> clears them, since the render after an undo,
+    /// redo or load doesn't call it: reference shows that passage in a new
+    /// section, whose <c>it</c> is unset. <c>pos</c> is left as-is.
     /// Story type restrictions are replaced by <paramref name="flattenedTypes"/>,
     /// so an undone restriction is gone.
     /// </summary>
@@ -290,6 +291,7 @@ namespace Harlowe.Runtime
       _tempStack = new List<Dictionary<string, HarloweValue>>();
       _tempStack.Add(new Dictionary<string, HarloweValue>());
       _tempTypes = new List<Dictionary<string, HarloweValue>> { null };
+      _it = null;
     }
 
     /// <summary>
