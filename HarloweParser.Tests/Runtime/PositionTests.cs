@@ -117,6 +117,13 @@ namespace Harlowe.Tests.Runtime
     [Theory]
     [InlineData("(print: (a:5,6)'s (0))", "position 0")]
     [InlineData("(print: (a:5,6)'s (a:0))", "position 0")]
+    // The ordinals 0th and 0thlast have reference's noZeroth wording.
+    [InlineData("(print: (a:5,6)'s 0th)", "'0th' or '0thlast'")]
+    [InlineData("(print: (a:5,6)'s 0thlast)", "'0th' or '0thlast'")]
+    [InlineData("(print: \"ab\"'s 0th)", "'0th' or '0thlast'")]
+    [InlineData("(print: (a:5,6)'s (a:\"0thlast\"))", "'0th' or '0thlast'")]
+    [InlineData("(set: $a to (a: 5, 6))(move: $a's 0th into $b)", "'0th' or '0thlast'")]
+    [InlineData("(set: $a to (a: 5, 6))(move: $a's (a: \"0thlast\") into $b)", "'0th' or '0thlast'")]
     [InlineData("(print: (a:5,6)'s (1.5))", "")]
     [InlineData("(print: (a:5,6)'s (-1.5))", "")]
     [InlineData("(print: (a:5,6)'s (a:3))", "")]
@@ -218,9 +225,9 @@ namespace Harlowe.Tests.Runtime
     [InlineData("(set: const-type $a to (a: 5, 6, 7))(set: $a's (a: 1, 2) to 0)(print: $a)", "restricted to a constant value", "5,6,7")]
     [InlineData("(set: const-type $d to (dm: \"a\", 1))(set: $d's (a: \"a\") to 0)(print: $d's a)", "restricted to a constant value", "1")]
     [InlineData("(set: $a to (a: 5, 6, 7))(set: $a's (a: 1, 2) to $a's some)(print: $a)", "can't be stored", "5,6,7")]
-    [InlineData("(set: $a to (a: 5, 6, 7))(set: $a's (\"0thlast\") to 9)(print: $a)", "position 0", "5,6,7")]
-    [InlineData("(set: $a to (a: 5, 6, 7))(set: $a's (a: \"0thlast\") to (a: 9))(print: $a)", "position 0", "5,6,7")]
-    [InlineData("(set: $a to (a: 5, 6, 7))(set: $a's 0thlast to 9)(print: $a)", "position 0", "5,6,7")]
+    [InlineData("(set: $a to (a: 5, 6, 7))(set: $a's (\"0thlast\") to 9)(print: $a)", "'0th' or '0thlast'", "5,6,7")]
+    [InlineData("(set: $a to (a: 5, 6, 7))(set: $a's (a: \"0thlast\") to (a: 9))(print: $a)", "'0th' or '0thlast'", "5,6,7")]
+    [InlineData("(set: $a to (a: 5, 6, 7))(set: $a's 0thlast to 9)(print: $a)", "'0th' or '0thlast'", "5,6,7")]
     public void Write_Errors(string source, string message, string expected)
     {
       var buf = RenderRaw(source);
@@ -254,6 +261,7 @@ namespace Harlowe.Tests.Runtime
     [InlineData("(set: $a to (a: 5, 6, 7))(move: $a's (a: -1, 1) into $a's 4th)(print: $a)", "6,7")]
     [InlineData("(set: $c to red)(move: $c's (\"r\") into $x)(print: $x)", "230")]
     [InlineData("(set: $c to red)(move: $c's (a: \"r\", \"g\") into $x)(print: $x)", "230,25")]
+    [InlineData("(set: $d to (ds: 1, 2))(move: $d's (a: \"length\", \"length\") into $x)(print: $x)/(print: $d's length)", "2,2/2")]
     [InlineData("(set: $c to red)(print: \"r\" is \"r\")(move: $c's (it) into $x)(print: $x)", "true230")]
     [InlineData("(set: $d to (dm: \"it\", 1, \"x\", 2))(print: \"x\" is \"x\")(move: $d's (it) into $b)(print: $b)", "true2")]
     // These only copy: a length, a range, positions mid-chain, or a

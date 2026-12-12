@@ -1321,11 +1321,6 @@ namespace Harlowe.Runtime
     private enum WriteKind { DatamapKey, ArrayIndex, StringIndex, ArrayPositions, StringPositions, DatamapNames }
 
     /// <summary>
-    /// A value's items, for writing to several positions at once: an array's
-    /// values, or a string's characters. Null for any other value, which 3.3.9
-    /// writes to no position.
-    /// </summary>
-    /// <summary>
     /// The values an array-of-positions <paramref name="step"/> writes:
     /// <see cref="SequenceItems"/>, or <paramref name="value"/> whole at an
     /// array's one position.
@@ -1334,6 +1329,10 @@ namespace Harlowe.Runtime
       => SequenceItems(value)
         ?? (step.Kind == WriteKind.ArrayPositions && step.Indices.Count == 1 ? new List<HarloweValue> { value } : null);
 
+    /// <summary>
+    /// A value's items, for writing to several positions at once: an array's
+    /// values, or a string's characters. Null for any other value.
+    /// </summary>
     private static List<HarloweValue> SequenceItems(HarloweValue value)
     {
       if (value.Kind == HarloweValueKind.Array) return value.AsArray;
@@ -1459,7 +1458,7 @@ namespace Harlowe.Runtime
               if (positionsError != null) return positionsError;
               break;
             }
-            var indexError = ResolveWriteIndex(accessor, arrayKey, isLast, "array", arr.Count, out int index);
+            var indexError = ResolveWriteIndex(container, accessor, arrayKey, isLast, "array", arr.Count, out int index);
             if (indexError != null) return indexError;
             step.Kind = WriteKind.ArrayIndex;
             step.Index = index;
@@ -1490,7 +1489,7 @@ namespace Harlowe.Runtime
               if (positionsError != null) return positionsError;
               break;
             }
-            var indexError = ResolveWriteIndex(accessor, stringKey, isLast, "string", count, out int index);
+            var indexError = ResolveWriteIndex(container, accessor, stringKey, isLast, "string", count, out int index);
             if (indexError != null) return indexError;
             if (index < 1 || index > count)
               return HarloweValue.OfError($"string index {index} is out of range (1..{count})");
@@ -1538,11 +1537,11 @@ namespace Harlowe.Runtime
     /// unknown-property wording mid-chain. A negative number counts from the
     /// end.
     /// </summary>
-    private HarloweValue ResolveWriteIndex(IExpressionNode accessor, HarloweValue key, bool isLast, string containerNoun, int count, out int index)
+    private HarloweValue ResolveWriteIndex(HarloweValue container, IExpressionNode accessor, HarloweValue key, bool isLast, string containerNoun, int count, out int index)
     {
       index = 0;
       string name = WrittenName(accessor) ?? (key.Kind == HarloweValueKind.String ? key.AsString : null);
-      if (name != null) return ResolveWriteName(name, isLast, containerNoun, count, out index);
+      if (name != null) return ResolveWriteName(container, name, isLast, containerNoun, count, out index);
       if (key.Kind != HarloweValueKind.Number)
         return isLast
           ? HarloweValue.OfError($"the {containerNoun} can only have position data names ('3rd', '1st', (5), etc.), not {DescribeKey(key)}.")
@@ -1555,7 +1554,7 @@ namespace Harlowe.Runtime
     }
 
     /// <summary>The name half of <see cref="ResolveWriteIndex"/>: <c>last</c>, <c>2nd</c>, <c>random</c> and the like.</summary>
-    private HarloweValue ResolveWriteName(string name, bool isLast, string containerNoun, int count, out int index)
+    private HarloweValue ResolveWriteName(HarloweValue container, string name, bool isLast, string containerNoun, int count, out int index)
     {
       index = 0;
       if (name == "length" || IsDeterminerName(name, ordered: true))
@@ -1573,8 +1572,7 @@ namespace Harlowe.Runtime
           : HarloweValue.OfError($"{containerNoun} has no property '{name}'");
       // Reference's compilePropertyIndex refuses 0th and 0thlast alike, so
       // 0thlast can't name the slot past the end.
-      if (ordIdx == 0)
-        return HarloweValue.OfError($"You can't access elements at position 0 of the {containerNoun}.");
+      if (ordIdx == 0) return NoZerothError(container);
       index = fromEnd ? count - ordIdx + 1 : ordIdx;
       return null;
     }
@@ -1600,7 +1598,7 @@ namespace Harlowe.Runtime
         var position = positions[i];
         if (position.Kind != HarloweValueKind.String && position.Kind != HarloweValueKind.Number)
           return PositionNameError(container, position);
-        var indexError = ResolveWriteIndex(null, position, true, noun, count, out int index);
+        var indexError = ResolveWriteIndex(container, null, position, true, noun, count, out int index);
         if (indexError != null) return indexError;
         if (index < 1 || (index > count && (isString || !isLast)))
           return HarloweValue.OfError($"{noun} index {index} is out of range (1..{count})");
@@ -2476,6 +2474,8 @@ namespace Harlowe.Runtime
               }
               else if (!Ordinals.TryParse(name, out int ordIdx, out bool fromEnd))
                 return PositionNameError(container, name);
+              else if (ordIdx == 0)
+                return NoZerothError(container);
               else
               {
                 index = fromEnd ? count - ordIdx + 1 : ordIdx;
@@ -2512,6 +2512,15 @@ namespace Harlowe.Runtime
             {
               var keyValue = Evaluate(accessor);
               if (keyValue.IsError) return keyValue;
+              if (keyValue.Kind == HarloweValueKind.Array)
+              {
+                var several = ResolvePositions(container, keyValue.AsArray);
+                if (several.IsError) return several;
+                deletable = false;
+                if (isLast) { value = several; return null; }
+                container = several;
+                continue;
+              }
               name = keyValue.Kind == HarloweValueKind.String ? keyValue.AsString : null;
             }
             if (name != null && IsDeterminerName(name, ordered: false))
@@ -2619,6 +2628,7 @@ namespace Harlowe.Runtime
           }
           else if (Ordinals.TryParse(name, out int ordinal, out bool fromTheEnd))
           {
+            if (ordinal == 0) return NoZerothError(container);
             index = fromTheEnd ? count - ordinal + 1 : ordinal;
             if (fromTheEnd) fromEnd = ordinal;
           }
@@ -3615,6 +3625,7 @@ namespace Harlowe.Runtime
           }
           if (Ordinals.TryParse(name, out int aIdx, out bool aFromEnd))
           {
+            if (aIdx == 0) return NoZerothError(container);
             int target = aFromEnd ? container.AsArray.Count - aIdx + 1 : aIdx;
             return IndexArray(container.AsArray, target);
           }
@@ -3637,6 +3648,7 @@ namespace Harlowe.Runtime
           }
           if (Ordinals.TryParse(name, out int sIdx, out bool sFromEnd))
           {
+            if (sIdx == 0) return NoZerothError(container);
             int target = sFromEnd ? CodePointCount(container.AsString) - sIdx + 1 : sIdx;
             return IndexString(container.AsString, target);
           }
@@ -3706,6 +3718,10 @@ namespace Harlowe.Runtime
 
     private static HarloweValue ZerothError(HarloweValue container)
       => HarloweValue.OfError($"You can't access elements at position 0 of {container.ObjectName}.");
+
+    /// <summary>Reference's <c>noZeroth</c> error, for the ordinals 0th and 0thlast.</summary>
+    private static HarloweValue NoZerothError(HarloweValue container)
+      => HarloweValue.OfError($"You can't access the '0th' or '0thlast' position of {container.ObjectName}.");
 
     private static HarloweValue ReadDataName(HarloweValue map, HarloweValue key)
     {
