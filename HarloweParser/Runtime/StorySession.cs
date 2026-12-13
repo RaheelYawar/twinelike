@@ -922,7 +922,7 @@ namespace Harlowe.Runtime
       if (reseeded || _rng.SeedIter != _turnStartIter)
         _present.SeedIter = _rng.SeedIter;
       if (reseeded) _present.Seed = _rng.Seed;
-      else if (_past.Count == 0) _present.Seed = _turnStartSeed;
+      else if (_past.Count == 0 && ForgottenCount == 0) _present.Seed = _turnStartSeed;
       else _present.Seed = null;
     }
 
@@ -1150,7 +1150,7 @@ namespace Harlowe.Runtime
         // and revisions only reach what's before them.
         Rendering.RenderNodes.StartBuilding(builder.Root, builder);
         ctx.RenderingPassage = true;
-        var startups = depth == 0 && (_past.Count == 0 || !_startupHasRun) ? StartupPassages() : null;
+        var startups = depth == 0 && ((_past.Count == 0 && ForgottenCount == 0) || !_startupHasRun) ? StartupPassages() : null;
         _startupHasRun = true;
         renderer.RenderWithStartups(startups, passage.Ast);
         ctx.RenderingPassage = false;
@@ -1565,6 +1565,10 @@ namespace Harlowe.Runtime
     /// </summary>
     private string FirstUnresolvedTimelinePassage()
     {
+      if (_forgotten != null)
+        for (int i = 0; i < _forgotten.Visits.Count; i++)
+          for (int j = 0; j < _forgotten.Visits[i].Count; j++)
+            if (_story.GetPassage(_forgotten.Visits[i][j]) == null) return _forgotten.Visits[i][j];
       for (int i = 0; i <= _past.Count; i++)
       {
         var moment = i < _past.Count ? _past[i] : _present;

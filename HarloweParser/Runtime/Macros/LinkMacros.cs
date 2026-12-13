@@ -169,6 +169,7 @@ namespace Harlowe.Runtime.Macros
         Kind = InteractionKind.Click,
         Undo = true,
         UndoAlternative = alt,
+        TempScopes = context.Store?.CaptureScopeChain(),
         RegionId = regionId
       });
       return null;
@@ -190,7 +191,7 @@ namespace Harlowe.Runtime.Macros
       {
         var link = links[i];
         context.Interactions.Remove(link);
-        if (context.LiveRoot == null) continue;
+        if (context.LiveRoot == null || context.RenderBlocked) continue;
         var labels = new List<Rendering.RenderNode>();
         Rendering.RenderNodes.CollectWhere(context.LiveRoot,
           n => n is Rendering.RenderHookNode h && h.LabelRegionId == link.RegionId, labels);
@@ -202,7 +203,8 @@ namespace Harlowe.Runtime.Macros
           places.Add(new Changer.RevisionTarget(label, RevisionMode.Replace));
         }
         string alternative = link.UndoAlternative ?? string.Empty;
-        Changer.RenderInPlace(places, null, output => BodyRenderer.PrintMarkup(alternative, output, context), context.LiveRoot, context);
+        using (link.TempScopes != null ? context.Store?.EnterScopeChain(link.TempScopes) : null)
+          Changer.RenderInPlace(places, null, output => BodyRenderer.PrintMarkup(alternative, output, context), context.LiveRoot, context);
       }
     }
   }

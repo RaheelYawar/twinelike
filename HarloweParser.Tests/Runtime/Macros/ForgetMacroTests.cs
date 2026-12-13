@@ -589,5 +589,80 @@ namespace Harlowe.Tests.Runtime.Macros
       Assert.False(session.LoadGameFromString(blob));
       Assert.NotNull(session.LastLoadError);
     }
+
+    [Fact]
+    public void ForgetUndos_DoesNotRerunStartupPassagesOnUndoOrLoad()
+    {
+      var story = new HarloweStory { FormatVersion = "3.3.9" };
+      story.AddPassage(new HarlowePassage { Name = "init", Tags = new List<string> { "startup" }, RawBody = "(set:$n to $n + 1)S" });
+      story.AddPassage(new HarlowePassage { Name = "a", RawBody = "A$n" });
+      story.AddPassage(new HarlowePassage { Name = "b", RawBody = "(forget-undos:-1)B$n" });
+      story.AddPassage(new HarlowePassage { Name = "c", RawBody = "C$n" });
+      story.StartNode = story.GetPassage("a").Pid;
+
+      var session = new StorySession(story, 42);
+      Assert.Equal("SA1", session.Render().Text);
+      Assert.Equal("B1", session.Goto("b").Text);
+      string save = session.SaveGameToString();
+      Assert.Equal("C1", session.Goto("c").Text);
+      Assert.True(session.Undo());
+      Assert.Equal("B1", session.Render().Text);
+
+      var loaded = new StorySession(story, 42);
+      Assert.True(loaded.LoadGameFromString(save));
+      Assert.Equal("B1", loaded.Render().Text);
+    }
+
+    [Fact]
+    public void Save_RefusesWhenForgottenVisitPassageWasRemoved()
+    {
+      var story = new HarloweStory { FormatVersion = "3.3.9" };
+      story.AddPassage(new HarlowePassage { Name = "a", RawBody = "A" });
+      story.AddPassage(new HarlowePassage { Name = "b", RawBody = "(forget-undos:-1)B" });
+      story.StartNode = story.GetPassage("a").Pid;
+
+      var session = new StorySession(story, 42);
+      session.Render();
+      session.Goto("b");
+      story.RemovePassage("a");
+
+      Assert.Null(session.SaveGameToString());
+      Assert.Contains("a", session.LastSaveError);
+    }
+
+    [Fact]
+    public void LinkUndo_WithVerbatimOnFirstTurn_ShowsAlternativeLiterally()
+    {
+      var result = Session(("test", "(verbatim:)(link-undo:\"back\",\"''none''\")")).Render();
+      Assert.Empty(Errors(result));
+      Assert.Equal("''none''", result.Text);
+    }
+
+    [Fact]
+    public void LinkUndo_AlternativeFromClick_SeesCapturedTempVariables()
+    {
+      var session = Session(
+        ("test", "T"),
+        ("b", "(set:_msg to \"gone\")(link-undo:\"back\",\"_msg\")(link:\"f\")[(forget-undos:-1)]"));
+      session.Render();
+      var b = session.Goto("b");
+      var after = session.DispatchEvent(Region(b, 1));
+      Assert.Empty(Errors(after));
+      Assert.Equal("gone", after.Text);
+    }
+
+    [Fact]
+    public void LinkUndo_AlternativeThatNavigates_StopsLaterLinkUndoAlternatives()
+    {
+      var session = Session(
+        ("test", "T"),
+        ("b", "(link-undo:\"u1\",\"(go-to:'c')\")(link-undo:\"u2\",\"(set:$leaked to 1)\")(forget-undos:-1)"),
+        ("c", "C$leaked"));
+      session.Render();
+      var result = session.Goto("b");
+      Assert.Equal("c", result.PassageName);
+      Assert.Equal("C0", result.Text);
+      Assert.False(session.TryGetVariable("leaked", out _));
+    }
   }
 }
