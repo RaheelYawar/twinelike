@@ -127,8 +127,15 @@ namespace Harlowe.Runtime
     /// </summary>
     public Saving.DeserialiseResult PendingLoad;
 
-    /// <summary>True when render should stop and hand control back to the session for a navigation — a pending <c>(goto:)</c> or <c>(load-game:)</c>.</summary>
-    public bool NavigationHalt => PendingGoto != null || PendingLoad != null;
+    /// <summary>
+    /// Set by <c>(undo:)</c> when there is a turn to undo. Like
+    /// <see cref="PendingGoto"/> it halts the body render; the session then
+    /// undoes the turn and renders the one it returns to.
+    /// </summary>
+    public bool PendingUndo;
+
+    /// <summary>True when render should stop and hand control back to the session for a navigation — a pending <c>(goto:)</c>, <c>(undo:)</c> or <c>(load-game:)</c>.</summary>
+    public bool NavigationHalt => PendingGoto != null || PendingUndo || PendingLoad != null;
 
     /// <summary>The custom macro whose body is running, or null. Each call saves and restores the one it interrupts.</summary>
     internal CustomMacroFrame CurrentCustomMacro;
@@ -473,13 +480,16 @@ namespace Harlowe.Runtime
     /// <summary>Convenience setter for <see cref="PendingGoto"/>; equivalent to <c>ctx.PendingGoto = name</c> but reads better in macro implementations.</summary>
     public void RequestGoto(string passageName) => PendingGoto = passageName;
 
+    /// <summary>Sets <see cref="PendingUndo"/>: the session undoes the turn once the render halts.</summary>
+    public void RequestUndo() => PendingUndo = true;
+
     /// <summary>Pull and consume the next unique region id for an interactive wrap. Format <c>"r-N"</c>.</summary>
     public string AllocateRegionId() => "r-" + NextRegionIndex++;
 
     /// <summary>
     /// Snapshot the session-owned mutable state that a pass-time expression
     /// evaluation must not leak — pending navigation
-    /// (<see cref="PendingGoto"/>/<see cref="PendingLoad"/>), the persistent
+    /// (<see cref="PendingGoto"/>/<see cref="PendingUndo"/>/<see cref="PendingLoad"/>), the persistent
     /// <see cref="Enchantments"/>/<see cref="Interactions"/> registration lists,
     /// and the <see cref="Rng"/> stream position — and restore it on dispose.
     /// Used to sandbox <c>via</c>-lambda evaluation inside
@@ -499,6 +509,7 @@ namespace Harlowe.Runtime
     {
       private readonly MacroContext _ctx;
       private readonly string _pendingGoto;
+      private readonly bool _pendingUndo;
       private readonly Saving.DeserialiseResult _pendingLoad;
       private readonly int _enchantments;
       private readonly int _interactions;
@@ -510,6 +521,7 @@ namespace Harlowe.Runtime
       {
         _ctx = ctx;
         _pendingGoto = ctx.PendingGoto;
+        _pendingUndo = ctx.PendingUndo;
         _pendingLoad = ctx.PendingLoad;
         _enchantments = ctx.Enchantments?.Count ?? 0;
         _interactions = ctx.Interactions?.Count ?? 0;
@@ -521,6 +533,7 @@ namespace Harlowe.Runtime
       public void Dispose()
       {
         _ctx.PendingGoto = _pendingGoto;
+        _ctx.PendingUndo = _pendingUndo;
         _ctx.PendingLoad = _pendingLoad;
         Truncate(_ctx.Enchantments, _enchantments);
         Truncate(_ctx.Interactions, _interactions);

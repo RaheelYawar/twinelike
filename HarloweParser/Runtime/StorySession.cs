@@ -974,154 +974,180 @@ namespace Harlowe.Runtime
     {
       if (!_loadedPresentUnplayed) return;
       _loadedPresentUnplayed = false;
-      if (_present.StoreDelta == null) RenderInternal(0);
+      if (_present.StoreDelta == null) RenderInternal(0, followUndo: false);
     }
 
-    private RenderResult RenderInternal(int depth)
+    private RenderResult RenderInternal(int depth, bool followUndo = true)
     {
-      if (depth == 0) _loadedPresentUnplayed = false;
-      // Reset live state at the start of each top-level render. If this
-      // render fails (missing passage, goto-depth exceeded), there is no
-      // tree for DispatchEvent to mutate — and dispatching into a stale
-      // tree from a previous passage under the new passage name would be a
-      // correctness bug. The success path sets _liveRoot/_liveContext
-      // again below. Recursive calls (goto chains) pass depth > 0 and skip
-      // the reset so the outer-most clear stays authoritative.
-      if (depth == 0)
+      bool loadedInRender = _loadedGame;
+      while (true)
       {
-        _liveRoot = null;
-        _liveContext = null;
-        _registry.EvaluationDepth = 0;
-        // A replay of a restored turn starts from its entry passage and rebuilds
-        // the redirect trail from scratch — seeded with the entry so the derived
-        // `visits` counts it mid-replay (a restored Moment's PassageName is the
-        // *resting* passage, which would undercount the entry by one and e.g.
-        // skip a `(if: visits is 1)`-gated redirect on replay). A plain re-render
-        // keeps the existing trail: the resting passage doesn't re-fire the
-        // entry's redirects, so resetting it here would silently drop the trail
-        // from visits/(history:)/saves.
-        if (_replayFrom != null)
+        if (depth == 0) _loadedPresentUnplayed = false;
+        // Reset live state at the start of each top-level render. If this
+        // render fails (missing passage, goto-depth exceeded), there is no
+        // tree for DispatchEvent to mutate — and dispatching into a stale
+        // tree from a previous passage under the new passage name would be a
+        // correctness bug. The success path sets _liveRoot/_liveContext
+        // again below. Redirect hops pass depth > 0 and skip the reset so the
+        // outer-most clear stays authoritative.
+        if (depth == 0)
         {
-          _currentPassage = _replayFrom;
-          _present.Visits = new List<string> { _replayFrom };
-          _replayFrom = null;
-        }
-        // From here the render rebuilds the present turn's end-state, so the live
-        // store/RNG are no longer at the turn start.
-        _liveAtTurnStart = false;
-        // Snapshot the turn's entry so an aborted redirect chain can roll back.
-        // Visits is copied — RecordRedirect appends to the live list in place.
-        _renderEntryPassage = _currentPassage;
-        _renderEntryVisits = _present.Visits == null ? null : new List<string>(_present.Visits);
-      }
-
-      if (string.IsNullOrEmpty(_currentPassage))
-        return EmptyResult(_currentPassage, false);
-
-      var passage = _story.GetPassage(_currentPassage);
-      if (passage == null)
-        return EmptyResult(_currentPassage, false);
-
-      var ctx = new MacroContext
-      {
-        Store = _store,
-        EvaluationContext = this,
-        Invoker = _registry,
-        Rng = _rng,
-        // Author-facing semantics follow the story's declared major. Note the
-        // save context (NewSaveContext) deliberately does NOT — see there.
-        Profile = _story.Profile,
-        NextRegionIndex = _nextRegionIndex
-      };
-      ctx.RenderPassage = (name, output) => InlineDisplayPassage(name, output, ctx);
-      ctx.MaxRenderDepth = () => MaxDisplayDepth;
-      ctx.PassageExists = name => _story.GetPassage(name) != null;
-      ctx.FindPassage = name => _story.GetPassage(name);
-      ctx.AllPassages = () => _story.Passages;
-      ctx.CanUndo = () => _past.Count > 0;
-      ctx.SaveGame = (s, fn) => SaveGame(s, fn);
-      ctx.SavedGames = SavedGames;
-      ctx.PrepareLoad = PrepareLoad;
-      ctx.LoadedGame = _loadedGame;
-      _registry.Context = ctx;
-
-      // Render into a tree, then flush the finished tree to the buffer the
-      // RenderResult is built from. The tree is kept alive on the session so
-      // DispatchEvent can mutate it (render click-deferred content, re-run
-      // enchantments) without re-rendering the whole passage.
-      var builder = new Rendering.RenderTreeBuilder();
-      ctx.LiveRoot = builder.Root;
-      var renderer = new BodyRenderer(builder, _registry, ctx);
-      // While the passage renders, a (hide: ?passage) waits for it to finish,
-      // and revisions only reach what's before them.
-      Rendering.RenderNodes.StartBuilding(builder.Root, builder);
-      ctx.RenderingPassage = true;
-      var startups = depth == 0 && (_past.Count == 0 || !_startupHasRun) ? StartupPassages() : null;
-      _startupHasRun = true;
-      renderer.RenderWithStartups(startups, passage.Ast);
-      ctx.RenderingPassage = false;
-      builder.FinishBase();
-      // Before any early return below: an abandoned render's ids stay spent.
-      _nextRegionIndex = ctx.NextRegionIndex;
-
-      // A staged (load-game:) replaces the whole timeline and shows the loaded
-      // passage. Install after the body render (not mid-macro), then render the
-      // loaded present from scratch — depth resets to 0, a fresh navigation. The
-      // loop guard (LoadedGame) keeps that render from re-loading forever.
-      if (ctx.PendingLoad != null)
-      {
-        var loaded = ctx.PendingLoad;
-        ctx.PendingLoad = null;
-        InstallTimeline(loaded.Past, loaded.Present, loaded.InitialSeed);
-        return RenderInternal(0);
-      }
-
-      if (ctx.PendingGoto != null)
-      {
-        if (depth >= MaxGotoDepth)
-        {
-          // Roll the turn back to its entry: every hop already committed
-          // RecordRedirect + EnterPassage, so without this the aborted loop's
-          // hops pollute visits/(history:) and get persisted by SaveGame,
-          // with _currentPassage stranded wherever the loop was cut. The
-          // session rests at the entry passage as if the turn had just begun
-          // (a re-render re-runs the chain and errors again, reproducibly).
-          _present.Visits = _renderEntryVisits;
-          EnterPassage(_renderEntryPassage);
-          var errEntries = new List<BufferedRenderOutput.Entry>();
-          errEntries.Add(new BufferedRenderOutput.Entry
+          _liveRoot = null;
+          _liveContext = null;
+          _registry.EvaluationDepth = 0;
+          // A replay of a restored turn starts from its entry passage and rebuilds
+          // the redirect trail from scratch — seeded with the entry so the derived
+          // `visits` counts it mid-replay (a restored Moment's PassageName is the
+          // *resting* passage, which would undercount the entry by one and e.g.
+          // skip a `(if: visits is 1)`-gated redirect on replay). A plain re-render
+          // keeps the existing trail: the resting passage doesn't re-fire the
+          // entry's redirects, so resetting it here would silently drop the trail
+          // from visits/(history:)/saves.
+          if (_replayFrom != null)
           {
-            Kind = BufferedRenderOutput.Kind.Error,
-            Content = "too many (goto:) redirects"
-          });
-          return new RenderResult { PassageName = _currentPassage, Text = string.Empty, Entries = errEntries };
+            _currentPassage = _replayFrom;
+            _present.Visits = new List<string> { _replayFrom };
+            _replayFrom = null;
+          }
+          // From here the render rebuilds the present turn's end-state, so the live
+          // store/RNG are no longer at the turn start.
+          _liveAtTurnStart = false;
+          // Snapshot the turn's entry so an aborted redirect chain can roll back.
+          // Visits is copied — RecordRedirect appends to the live list in place.
+          _renderEntryPassage = _currentPassage;
+          _renderEntryVisits = _present.Visits == null ? null : new List<string>(_present.Visits);
         }
-        RecordRedirect(ctx.PendingGoto);
-        EnterPassage(ctx.PendingGoto);
-        return RenderInternal(depth + 1);
+
+        if (string.IsNullOrEmpty(_currentPassage))
+          return EmptyResult(_currentPassage, false);
+
+        var passage = _story.GetPassage(_currentPassage);
+        if (passage == null)
+          return EmptyResult(_currentPassage, false);
+
+        var ctx = new MacroContext
+        {
+          Store = _store,
+          EvaluationContext = this,
+          Invoker = _registry,
+          Rng = _rng,
+          // Author-facing semantics follow the story's declared major. Note the
+          // save context (NewSaveContext) deliberately does NOT — see there.
+          Profile = _story.Profile,
+          NextRegionIndex = _nextRegionIndex
+        };
+        ctx.RenderPassage = (name, output) => InlineDisplayPassage(name, output, ctx);
+        ctx.MaxRenderDepth = () => MaxDisplayDepth;
+        ctx.PassageExists = name => _story.GetPassage(name) != null;
+        ctx.FindPassage = name => _story.GetPassage(name);
+        ctx.AllPassages = () => _story.Passages;
+        ctx.CanUndo = () => _past.Count > 0;
+        ctx.SaveGame = (s, fn) => SaveGame(s, fn);
+        ctx.SavedGames = SavedGames;
+        ctx.PrepareLoad = PrepareLoad;
+        ctx.LoadedGame = _loadedGame;
+        _registry.Context = ctx;
+
+        // Render into a tree, then flush the finished tree to the buffer the
+        // RenderResult is built from. The tree is kept alive on the session so
+        // DispatchEvent can mutate it (render click-deferred content, re-run
+        // enchantments) without re-rendering the whole passage.
+        var builder = new Rendering.RenderTreeBuilder();
+        ctx.LiveRoot = builder.Root;
+        var renderer = new BodyRenderer(builder, _registry, ctx);
+        // While the passage renders, a (hide: ?passage) waits for it to finish,
+        // and revisions only reach what's before them.
+        Rendering.RenderNodes.StartBuilding(builder.Root, builder);
+        ctx.RenderingPassage = true;
+        var startups = depth == 0 && (_past.Count == 0 || !_startupHasRun) ? StartupPassages() : null;
+        _startupHasRun = true;
+        renderer.RenderWithStartups(startups, passage.Ast);
+        ctx.RenderingPassage = false;
+        builder.FinishBase();
+        // Before any early return below: an abandoned render's ids stay spent.
+        _nextRegionIndex = ctx.NextRegionIndex;
+
+        // A staged (load-game:) replaces the whole timeline and shows the loaded
+        // passage. Install after the body render (not mid-macro), then render the
+        // loaded present from scratch — depth resets to 0, a fresh navigation. The
+        // loop guard (LoadedGame) keeps that render from re-loading forever.
+        if (ctx.PendingLoad != null)
+        {
+          var loaded = ctx.PendingLoad;
+          ctx.PendingLoad = null;
+          InstallTimeline(loaded.Past, loaded.Present, loaded.InitialSeed);
+          loadedInRender = true;
+          depth = 0;
+          continue;
+        }
+
+        // An (undo:) returns to the previous turn, which renders afresh, as
+        // reference's Engine.goBack shows the passage the rewind lands on.
+        // (undo:) only asks when there is a turn to undo, so Undo succeeds.
+        // Handled in the loop so chained undos stay O(1) on the call stack, and
+        // skipped when PlayLoadedPresent is only replaying the turn to leave it.
+        if (ctx.PendingUndo)
+        {
+          ctx.PendingUndo = false;
+          if (followUndo && Undo())
+          {
+            // Keep the load-game loop guard armed if this render already loaded
+            // a game, so a load -> (undo:) -> (load-game:) cycle reports an
+            // error rather than looping forever.
+            if (loadedInRender) _loadedGame = true;
+            depth = 0;
+            continue;
+          }
+        }
+
+        if (ctx.PendingGoto != null)
+        {
+          if (depth >= MaxGotoDepth)
+          {
+            // Roll the turn back to its entry: every hop already committed
+            // RecordRedirect + EnterPassage, so without this the aborted loop's
+            // hops pollute visits/(history:) and get persisted by SaveGame,
+            // with _currentPassage stranded wherever the loop was cut. The
+            // session rests at the entry passage as if the turn had just begun
+            // (a re-render re-runs the chain and errors again, reproducibly).
+            _present.Visits = _renderEntryVisits;
+            EnterPassage(_renderEntryPassage);
+            var errEntries = new List<BufferedRenderOutput.Entry>();
+            errEntries.Add(new BufferedRenderOutput.Entry
+            {
+              Kind = BufferedRenderOutput.Kind.Error,
+              Content = "too many (goto:) redirects"
+            });
+            return new RenderResult { PassageName = _currentPassage, Text = string.Empty, Entries = errEntries };
+          }
+          RecordRedirect(ctx.PendingGoto);
+          EnterPassage(ctx.PendingGoto);
+          depth++;
+          continue;
+        }
+
+        // Re-resolve interactions ((click:)/(mouseover:)) then enchantments over
+        // the finished tree. By now every later-declared hook is in the tree and
+        // every revision mutation has happened, so the first pass catches
+        // everything — including forward-referenced (click: ?b) targets that the
+        // old eager apply-time resolution missed. Both passes are idempotent
+        // (strip + re-apply), so DispatchEvent re-runs them after click-driven
+        // mutations without double-wrapping. Interactions first so enchantment
+        // restylings layer outside the interactive wraps, matching prior nesting.
+        // Whitespace collapses before both, because reference finishes collapsing
+        // before it runs updateEnchantments, so string targets see collapsed text.
+        if (ctx.UsesCollapsedWhitespace) Rendering.WhitespaceCollapser.Apply(builder.Root);
+        ctx.CollapseEachRender = true;
+        InteractionPass.Update(builder.Root, ctx.Interactions, ctx.ClickHandlers, ctx);
+        EnchantmentPass.Update(builder.Root, ctx.Enchantments, ctx);
+        _nextRegionIndex = ctx.NextRegionIndex;
+
+        // Remember the live tree + context for DispatchEvent.
+        _liveRoot = builder.Root;
+        _liveContext = ctx;
+
+        return BuildResultFromLiveTree(false);
       }
-
-      // Re-resolve interactions ((click:)/(mouseover:)) then enchantments over
-      // the finished tree. By now every later-declared hook is in the tree and
-      // every revision mutation has happened, so the first pass catches
-      // everything — including forward-referenced (click: ?b) targets that the
-      // old eager apply-time resolution missed. Both passes are idempotent
-      // (strip + re-apply), so DispatchEvent re-runs them after click-driven
-      // mutations without double-wrapping. Interactions first so enchantment
-      // restylings layer outside the interactive wraps, matching prior nesting.
-      // Whitespace collapses before both, because reference finishes collapsing
-      // before it runs updateEnchantments, so string targets see collapsed text.
-      if (ctx.UsesCollapsedWhitespace) Rendering.WhitespaceCollapser.Apply(builder.Root);
-      ctx.CollapseEachRender = true;
-      InteractionPass.Update(builder.Root, ctx.Interactions, ctx.ClickHandlers, ctx);
-      EnchantmentPass.Update(builder.Root, ctx.Enchantments, ctx);
-      _nextRegionIndex = ctx.NextRegionIndex;
-
-      // Remember the live tree + context for DispatchEvent.
-      _liveRoot = builder.Root;
-      _liveContext = ctx;
-
-      return BuildResultFromLiveTree(false);
     }
 
     /// <summary>
@@ -1306,6 +1332,13 @@ namespace Harlowe.Runtime
         return RenderInternal(0);
       }
 
+      // An (undo:) inside the deferred hook undoes the turn now.
+      if (_liveContext.PendingUndo)
+      {
+        _liveContext.PendingUndo = false;
+        if (Undo()) return Render();
+      }
+
       // A (goto:) inside the deferred hook navigates now.
       if (_liveContext.PendingGoto != null)
       {
@@ -1353,8 +1386,8 @@ namespace Harlowe.Runtime
     ///
     /// <para>A live hook whose node was replaced keeps rendering off the page,
     /// as reference's does, so its macros still run. Returns the page after the
-    /// renders, or null when no hook rendered. A <c>(goto:)</c> or
-    /// <c>(load-game:)</c> in a live hook navigates, and returns that page.</para>
+    /// renders, or null when no hook rendered. A <c>(goto:)</c>, <c>(undo:)</c>
+    /// or <c>(load-game:)</c> in a live hook navigates, and returns that page.</para>
     ///
     /// <para>As with <see cref="DispatchEvent"/>, what a live render changes
     /// isn't part of a save, which reproduces the turn by rendering it again.</para>
@@ -1418,6 +1451,11 @@ namespace Harlowe.Runtime
         _liveContext.PendingLoad = null;
         InstallTimeline(loaded.Past, loaded.Present, loaded.InitialSeed);
         return RenderInternal(0);
+      }
+      if (_liveContext.PendingUndo)
+      {
+        _liveContext.PendingUndo = false;
+        if (Undo()) return Render();
       }
       if (_liveContext.PendingGoto != null)
       {
