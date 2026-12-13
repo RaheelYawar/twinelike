@@ -636,8 +636,9 @@ namespace Harlowe.Runtime
             {
               // (undo:) takes a changer only for the text it shows when there
               // is no turn to undo: an undo ignores it, (if: false) included,
-              // as 3.3.9 measured.
-              if (BuiltinCommands.CanonicalName(command.BuiltinName) == "undo" && Macros.UndoMacro.CanUndo(_context))
+              // as 3.3.9 measured. (output:) still captures or blocks first, as
+              // reference's changer.run() runs before the command does.
+              if (BuiltinCommands.CanonicalName(command.BuiltinName) == "undo" && Macros.UndoMacro.CanUndo(_context) && !changer.HasOutputPatch)
                 RunBuiltin(command.BuiltinName, command.Arguments);
               // The link takes the changer's styles; what it reveals takes all of it.
               else if (BuiltinCommands.CanonicalName(command.BuiltinName) == "link-show" && !changer.HasOutputPatch)

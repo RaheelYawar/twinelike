@@ -356,5 +356,67 @@ namespace Harlowe.Tests.Runtime.Macros
       Assert.Equal("C2", session.Goto("b").Text);
       Assert.Equal("C2", session.Goto("d").Text);
     }
+
+    [Fact]
+    public void Undo_WithOutputChangerOutsideCustomMacro_BlocksRatherThanUndoing()
+    {
+      var session = Session(("test", "T"), ("b", "B(output:)(undo:)(print:\"after\")"));
+      session.Render();
+      var result = session.Goto("b");
+      Assert.Equal("b", result.PassageName);
+      Assert.Equal("B", result.Text);
+      Assert.Empty(Errors(result));
+    }
+
+    [Fact]
+    public void Undo_WithOutputChangerInsideCustomMacro_DoesNotUndoAtCallTime()
+    {
+      var session = Session(
+        ("test", "(set:$m to (macro:[(output:)(undo:)]))T"),
+        ("b", "B(set:$c to ($m:))after"));
+      session.Render();
+      var result = session.Goto("b");
+      Assert.Equal("b", result.PassageName);
+      Assert.Empty(Errors(result));
+      Assert.Equal("Bafter", result.Text);
+    }
+
+    [Fact]
+    public void Undo_AfterLoadingATurnThatUndoes_DoesNotCrashOrDoubleUndo()
+    {
+      var storage = new Harlowe.Runtime.Saving.InMemorySaveStorage();
+      var story = new HarloweStory { FormatVersion = "3.3.9", Ifid = "UNDO-LOAD-TEST" };
+      story.AddPassage(new HarlowePassage { Name = "a", RawBody = "A" });
+      story.AddPassage(new HarlowePassage { Name = "b", RawBody = "(if: (saved-games:) contains \"s\")[(undo:)](save-game: \"s\")B" });
+      story.StartNode = story.GetPassage("a").Pid;
+      var session = new StorySession(story, 42, storage);
+      session.Render();
+      Assert.Equal("B", session.Goto("b").Text);
+
+      // Load the save at turn 2 ("b") and undo straight away without calling Render().
+      Assert.True(session.LoadGame("s"));
+      Assert.True(session.Undo());
+      Assert.Equal("a", session.CurrentPassage);
+      Assert.False(session.CanUndo);
+      Assert.Equal("A", session.Render().Text);
+    }
+
+    [Fact]
+    public void Undo_AndLoadGameCycle_StopsWithLoopGuardError()
+    {
+      var storage = new Harlowe.Runtime.Saving.InMemorySaveStorage();
+      var story = new HarloweStory { FormatVersion = "3.3.9", Ifid = "UNDO-LOAD-CYCLE" };
+      story.AddPassage(new HarlowePassage { Name = "a", RawBody = "A(if: (saved-games:) contains \"s\")[(load-game: \"s\")]" });
+      story.AddPassage(new HarlowePassage { Name = "b", RawBody = "(save-game: \"s\")(undo:)" });
+      story.StartNode = story.GetPassage("a").Pid;
+      var session = new StorySession(story, 42, storage);
+      Assert.Equal("A", session.Render().Text);
+
+      // b saves [a, b] and undoes to a -> a loads s -> b undoes to a -> loop guard stops a's second load.
+      var result = session.Goto("b");
+      Assert.Equal("a", result.PassageName);
+      Assert.Single(Errors(result));
+      Assert.Contains("immediately after loading a game", Errors(result)[0]);
+    }
   }
 }
