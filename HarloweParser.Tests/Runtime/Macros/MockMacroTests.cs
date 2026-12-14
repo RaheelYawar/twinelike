@@ -424,5 +424,79 @@ namespace Harlowe.Tests.Runtime.Macros
       Assert.True(session.LoadGameFromString("{\"version\":7,\"moments\":[{\"passage\":\"b\",\"mockVisits\":[\"b\"],\"mockTurns\":3},\"test\"]}"));
       Assert.Equal("T5/b,b/1", session.Render().Text);
     }
+
+    [Fact]
+    public void Save_RoundTripsStoredMockCommandsInDebugMode()
+    {
+      (string, string)[] story =
+      {
+        ("test", "(set:$mv to (mock-visits:\"b\"))(set:$mt to (mock-turns:3))T"),
+        ("b", "$mv$mt" + Counts)
+      };
+      var session = Debug(story);
+      session.Render();
+      string save = session.SaveGameToString();
+      Assert.NotNull(save);
+
+      var loaded = Debug(story);
+      Assert.True(loaded.LoadGameFromString(save));
+      loaded.Render();
+      Assert.Equal("5/b,test/2", loaded.Goto("b").Text);
+    }
+
+    [Fact]
+    public void Save_WithStoredMockCommands_LoadsOutsideDebugModeAndErrorsWhenRun()
+    {
+      (string, string)[] story =
+      {
+        ("test", "(set:$mv to (mock-visits:\"b\"))(set:$mt to (mock-turns:3))T"),
+        ("b", "B$mv$mt")
+      };
+      var session = Debug(story);
+      session.Render();
+      session.Goto("b");
+      string save = session.SaveGameToString();
+      Assert.NotNull(save);
+
+      var loaded = Session(false, story);
+      Assert.True(loaded.LoadGameFromString(save));
+      var result = loaded.Render();
+      Assert.Equal(2, Errors(result).Count);
+      Assert.All(Errors(result), e => Assert.EndsWith("cannot be used outside of debug mode.", e));
+    }
+
+    [Fact]
+    public void Save_RefusesWhenMockVisitPassageWasRemoved()
+    {
+      var story = new HarloweStory { FormatVersion = "3.3.9" };
+      story.AddPassage(new HarlowePassage { Name = "test", RawBody = "(mock-visits:\"b\")T" });
+      story.AddPassage(new HarlowePassage { Name = "b", RawBody = "B" });
+      story.StartNode = story.GetPassage("test").Pid;
+
+      var session = new StorySession(story, 42) { DebugMode = true };
+      session.Render();
+      story.RemovePassage("b");
+
+      Assert.Null(session.SaveGameToString());
+      Assert.Contains("b", session.LastSaveError);
+    }
+
+    [Fact]
+    public void Save_RefusesWhenErasedMockVisitPassageWasRemoved()
+    {
+      var story = new HarloweStory { FormatVersion = "3.3.9" };
+      story.AddPassage(new HarlowePassage { Name = "test", RawBody = "(mock-visits:\"gone\")T" });
+      story.AddPassage(new HarlowePassage { Name = "b", RawBody = "(forget-undos:-1)B" });
+      story.AddPassage(new HarlowePassage { Name = "gone", RawBody = "G" });
+      story.StartNode = story.GetPassage("test").Pid;
+
+      var session = new StorySession(story, 42) { DebugMode = true };
+      session.Render();
+      session.Goto("b");
+      story.RemovePassage("gone");
+
+      Assert.Null(session.SaveGameToString());
+      Assert.Contains("gone", session.LastSaveError);
+    }
   }
 }

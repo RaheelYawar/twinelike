@@ -90,8 +90,14 @@ namespace Harlowe.Runtime.Macros
   /// <summary>What the two debug-only macros share.</summary>
   internal static class MockMacros
   {
+    /// <summary>
+    /// True when the session is in debug mode, or while a save blob is
+    /// deserialising stored values: a stored <c>(mock-visits:)</c> or
+    /// <c>(mock-turns:)</c> command still restores cleanly on load (and still
+    /// errors if run in prose outside debug mode).
+    /// </summary>
     internal static bool InDebugMode(MacroContext context)
-      => context != null && context.DebugMode != null && context.DebugMode();
+      => context != null && (context.IsRestoringSave || (context.DebugMode != null && context.DebugMode()));
 
     /// <summary>Reference's <c>debugonly</c> error.</summary>
     internal static HarloweValue DebugOnly(string name)

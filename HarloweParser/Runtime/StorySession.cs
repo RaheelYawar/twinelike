@@ -1598,9 +1598,14 @@ namespace Harlowe.Runtime
     private string FirstUnresolvedTimelinePassage()
     {
       if (_forgotten != null)
+      {
         for (int i = 0; i < _forgotten.Visits.Count; i++)
           for (int j = 0; j < _forgotten.Visits[i].Count; j++)
             if (_story.GetPassage(_forgotten.Visits[i][j]) == null) return _forgotten.Visits[i][j];
+        if (_forgotten.MockVisits != null)
+          for (int i = 0; i < _forgotten.MockVisits.Count; i++)
+            if (_story.GetPassage(_forgotten.MockVisits[i]) == null) return _forgotten.MockVisits[i];
+      }
       for (int i = 0; i <= _past.Count; i++)
       {
         var moment = i < _past.Count ? _past[i] : _present;
@@ -1608,6 +1613,9 @@ namespace Harlowe.Runtime
         if (moment.Visits != null)
           for (int j = 0; j < moment.Visits.Count; j++)
             if (_story.GetPassage(moment.Visits[j]) == null) return moment.Visits[j];
+        if (moment.MockVisits != null)
+          for (int j = 0; j < moment.MockVisits.Count; j++)
+            if (_story.GetPassage(moment.MockVisits[j]) == null) return moment.MockVisits[j];
       }
       return null;
     }

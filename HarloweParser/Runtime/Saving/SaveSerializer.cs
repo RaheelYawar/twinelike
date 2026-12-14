@@ -112,11 +112,15 @@ namespace Harlowe.Runtime.Saving
     /// number, an unstamped changer, …) so the caller can fail the save loudly.
     ///
     /// <para>The blob is stamped with the lowest <see cref="SaveBlobVersion"/> that
-    /// can represent it: <see cref="SaveBlobVersion.TypeRestrictions"/> when a saved
-    /// turn restricted a variable's type, <see cref="SaveBlobVersion.DeletedVariables"/>
-    /// when one removed a variable, <see cref="SaveBlobVersion.TurnData"/> when one
-    /// carries host <see cref="Moment.TurnData"/>, <see cref="SaveBlobVersion.Seeds"/>
-    /// when a turn reseeded (see the overload that takes the initial seed), and
+    /// can represent it: <see cref="SaveBlobVersion.Mocks"/> when any turn or erased
+    /// turn ran <c>(mock-visits:)</c>/<c>(mock-turns:)</c>,
+    /// <see cref="SaveBlobVersion.ForgottenTurns"/> when turns were erased or forgot
+    /// visits, <see cref="SaveBlobVersion.Seeds"/> when a turn reseeded (see the
+    /// overload that takes the initial seed),
+    /// <see cref="SaveBlobVersion.TypeRestrictions"/> when a saved turn restricted a
+    /// variable's type, <see cref="SaveBlobVersion.DeletedVariables"/> when one
+    /// removed a variable, <see cref="SaveBlobVersion.TurnData"/> when one carries
+    /// host <see cref="Moment.TurnData"/>, and
     /// <see cref="SaveBlobVersion.Original"/> otherwise — so a timeline using
     /// none of them serialises byte-identically to builds that predate them.</para>
     /// </summary>
@@ -140,7 +144,8 @@ namespace Harlowe.Runtime.Saving
     /// session whose <c>(forget-undos:)</c> erased <paramref name="forgotten"/> from
     /// the start of its timeline. They are written at the root, under
     /// <c>forgotten</c>, as <see cref="DeserialiseResult.Forgotten"/> reads them
-    /// back, and the blob is stamped <see cref="SaveBlobVersion.ForgottenTurns"/>,
+    /// back, and the blob is stamped <see cref="SaveBlobVersion.ForgottenTurns"/>
+    /// (or <see cref="SaveBlobVersion.Mocks"/> when mock calls are present),
     /// as it is when a turn ran <c>(forget-visits:)</c>.
     /// </summary>
     public static string SerialiseTimeline(IReadOnlyList<Moment> past, Moment present, string initialSeed, ForgottenTurns forgotten)
