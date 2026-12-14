@@ -112,11 +112,15 @@ namespace Harlowe.Runtime.Saving
     /// number, an unstamped changer, …) so the caller can fail the save loudly.
     ///
     /// <para>The blob is stamped with the lowest <see cref="SaveBlobVersion"/> that
-    /// can represent it: <see cref="SaveBlobVersion.TypeRestrictions"/> when a saved
-    /// turn restricted a variable's type, <see cref="SaveBlobVersion.DeletedVariables"/>
-    /// when one removed a variable, <see cref="SaveBlobVersion.TurnData"/> when one
-    /// carries host <see cref="Moment.TurnData"/>, <see cref="SaveBlobVersion.Seeds"/>
-    /// when a turn reseeded (see the overload that takes the initial seed), and
+    /// can represent it: <see cref="SaveBlobVersion.Mocks"/> when any turn or erased
+    /// turn ran <c>(mock-visits:)</c>/<c>(mock-turns:)</c>,
+    /// <see cref="SaveBlobVersion.ForgottenTurns"/> when turns were erased or forgot
+    /// visits, <see cref="SaveBlobVersion.Seeds"/> when a turn reseeded (see the
+    /// overload that takes the initial seed),
+    /// <see cref="SaveBlobVersion.TypeRestrictions"/> when a saved turn restricted a
+    /// variable's type, <see cref="SaveBlobVersion.DeletedVariables"/> when one
+    /// removed a variable, <see cref="SaveBlobVersion.TurnData"/> when one carries
+    /// host <see cref="Moment.TurnData"/>, and
     /// <see cref="SaveBlobVersion.Original"/> otherwise — so a timeline using
     /// none of them serialises byte-identically to builds that predate them.</para>
     /// </summary>
@@ -140,7 +144,8 @@ namespace Harlowe.Runtime.Saving
     /// session whose <c>(forget-undos:)</c> erased <paramref name="forgotten"/> from
     /// the start of its timeline. They are written at the root, under
     /// <c>forgotten</c>, as <see cref="DeserialiseResult.Forgotten"/> reads them
-    /// back, and the blob is stamped <see cref="SaveBlobVersion.ForgottenTurns"/>,
+    /// back, and the blob is stamped <see cref="SaveBlobVersion.ForgottenTurns"/>
+    /// (or <see cref="SaveBlobVersion.Mocks"/> when mock calls are present),
     /// as it is when a turn ran <c>(forget-visits:)</c>.
     /// </summary>
     public static string SerialiseTimeline(IReadOnlyList<Moment> past, Moment present, string initialSeed, ForgottenTurns forgotten)
@@ -185,7 +190,13 @@ namespace Harlowe.Runtime.Saving
         for (int i = 0; i < past.Count; i++) if (past[i].ForgetVisits.HasValue) hasForgetting = true;
       if (present != null && present.ForgetVisits.HasValue) hasForgetting = true;
 
-      int version = hasForgetting ? SaveBlobVersion.ForgottenTurns
+      bool hasMocks = forgotten != null && forgotten.Count > 0 && HasMocks(forgotten.MockVisits, forgotten.MockTurns);
+      if (past != null)
+        for (int i = 0; i < past.Count; i++) if (HasMocks(past[i].MockVisits, past[i].MockTurns)) hasMocks = true;
+      if (present != null && HasMocks(present.MockVisits, present.MockTurns)) hasMocks = true;
+
+      int version = hasMocks ? SaveBlobVersion.Mocks
+        : hasForgetting ? SaveBlobVersion.ForgottenTurns
         : hasReseed ? SaveBlobVersion.Seeds
         : hasTypes ? SaveBlobVersion.TypeRestrictions
         : hasDeletion ? SaveBlobVersion.DeletedVariables
@@ -204,6 +215,55 @@ namespace Harlowe.Runtime.Saving
         root["forgotten"] = erased;
       }
       return new JsonWriter().Write(root);
+    }
+
+    private static bool HasMocks(List<string> visits, double? turns) => visits != null || turns.HasValue;
+
+    /// <summary>
+    /// A <c>(mock-turns:)</c> count as JSON: a number, or the string
+    /// <c>"Infinity"</c>, which JSON has no number for.
+    /// </summary>
+    private static object MockTurnsJson(double turns)
+      => double.IsPositiveInfinity(turns) ? (object)"Infinity" : turns;
+
+    /// <summary>Writes a turn's or the erased turns' mock calls into <paramref name="obj"/>.</summary>
+    private static void WriteMocks(Dictionary<string, object> obj, List<string> visits, double? turns)
+    {
+      if (visits != null)
+      {
+        var list = new List<object>(visits.Count);
+        for (int i = 0; i < visits.Count; i++) list.Add(visits[i]);
+        obj["mockVisits"] = list;
+      }
+      if (turns.HasValue) obj["mockTurns"] = MockTurnsJson(turns.Value);
+    }
+
+    /// <summary>
+    /// Reads <c>mockVisits</c> and <c>mockTurns</c> from <paramref name="obj"/>,
+    /// either one absent leaving its value null. Returns the error, or null.
+    /// </summary>
+    private static string ReadMocks(Dictionary<string, object> obj, HarloweStory story, out List<string> visits, out double? turns)
+    {
+      visits = null;
+      turns = null;
+      if (obj.TryGetValue("mockVisits", out var visitsObj))
+      {
+        if (!(visitsObj is List<object> list) || list.Count == 0) return "mock visits are malformed";
+        visits = new List<string>(list.Count);
+        for (int i = 0; i < list.Count; i++)
+        {
+          if (!(list[i] is string passage)) return "mock visits are malformed";
+          if (story.GetPassage(passage) == null) return $"saved passage '{passage}' no longer exists";
+          visits.Add(passage);
+        }
+      }
+      if (obj.TryGetValue("mockTurns", out var turnsObj))
+      {
+        if (turnsObj is string text && text == "Infinity") turns = double.PositiveInfinity;
+        else if (turnsObj is double number && number >= 0 && number == System.Math.Floor(number)) turns = number;
+        else return "mock turns are malformed";
+      }
+      return null;
     }
 
     /// <summary>The turns <c>(forget-undos:)</c> erased → an object; null if a value can't be serialised.</summary>
@@ -226,6 +286,7 @@ namespace Harlowe.Runtime.Saving
       if (types.Count > 0) obj["types"] = types;
       if (forgotten.Seed != null) obj["seed"] = forgotten.Seed;
       if (forgotten.SeedIter.HasValue) obj["seedIter"] = (long)forgotten.SeedIter.Value;
+      WriteMocks(obj, forgotten.MockVisits, forgotten.MockTurns);
       return obj;
     }
 
@@ -264,8 +325,9 @@ namespace Harlowe.Runtime.Saving
       bool hasTurnData = m.TurnData != null;
       bool hasTypes = m.TypeDelta != null && m.TypeDelta.Count > 0;
       bool hasForgetVisits = m.ForgetVisits.HasValue;
+      bool hasMocks = HasMocks(m.MockVisits, m.MockTurns);
 
-      if (!hasVars && !hasVisits && !hasSeed && !hasSeedIter && !hasTurnData && !hasTypes && !hasForgetVisits)
+      if (!hasVars && !hasVisits && !hasSeed && !hasSeedIter && !hasTurnData && !hasTypes && !hasForgetVisits && !hasMocks)
         return m.PassageName ?? string.Empty;
 
       var obj = new Dictionary<string, object> { { "passage", m.PassageName ?? string.Empty } };
@@ -302,6 +364,7 @@ namespace Harlowe.Runtime.Saving
       if (hasSeedIter) obj["seedIter"] = (long)m.SeedIter.Value;
       if (hasTurnData) obj["turnData"] = m.TurnData;
       if (hasForgetVisits) obj["forgetVisits"] = (long)m.ForgetVisits.Value;
+      WriteMocks(obj, m.MockVisits, m.MockTurns);
       return obj;
     }
 
@@ -464,6 +527,9 @@ namespace Harlowe.Runtime.Saving
         moment.ForgetVisits = forget;
       }
 
+      error = ReadMocks(obj, story, out moment.MockVisits, out moment.MockTurns);
+      if (error != null) return null;
+
       return moment;
     }
 
@@ -534,6 +600,8 @@ namespace Harlowe.Runtime.Saving
         if (!TryReadCount(iterObj, out int iter)) { error = malformed; return null; }
         forgotten.SeedIter = iter;
       }
+      error = ReadMocks(obj, story, out forgotten.MockVisits, out forgotten.MockTurns);
+      if (error != null) return null;
       return forgotten;
     }
 

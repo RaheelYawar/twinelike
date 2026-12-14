@@ -51,6 +51,10 @@ if (session.Undo()) {
 // Enable back and forward buttons. Reading these changes nothing.
 backButton.Enabled = session.CanUndo;
 forwardButton.Enabled = session.CanRedo;
+
+// In a development build, let the story use Harlowe's debug-only macros,
+// (mock-visits:) and (mock-turns:). Off by default.
+session.DebugMode = true;
 ```
 
 A story's JavaScript and stylesheet are kept, not run or applied: `story.StoryJavaScript` and `story.StoryStylesheet` hold them, and `HasStoryJavaScript` and `HasStoryStylesheet` say whether there's any, so a host can warn. `HarloweStory.CountStoriesInHtml(html)` says how many stories an HTML file holds: 0 for a page that isn't a Twine story, and more than 1 for an archive, of which the first loads.
@@ -204,7 +208,8 @@ A story keeps the semantics of the Harlowe major it declares. `format-version` s
 | `(random:)`, `(either:)`, `(history:)` | ✓ |
 | `(save-game:)`, `(load-game:)`, `(saved-games:)` | ✓ |
 | `(undo:)`, `(forget-undos:)`, `(forget-visits:)` | ✓ |
-| `(mock-visits:)`, `(mock-turns:)`, `(icon-undo:)`, `(icon-redo:)` | ✗ |
+| `(mock-visits:)`, `(mock-turns:)` — in debug mode (`StorySession.DebugMode`) | ✓ |
+| `(icon-undo:)`, `(icon-redo:)` | ✗ |
 | `(a:)` / `(array:)`, `(dm:)` / `(datamap:)`, `(ds:)`, `(range:)`, `(text:)`, `(num:)`, `(cond:)` | ✓ |
 | `(modulo:)` — an extra of this library, in no Harlowe (use `%`; `MACRO-DIVERGENCES.md` #56) | ✓ |
 | `(dm-names:)`, `(dm-values:)`, `(dm-entries:)`, `(passage:)`, `(passages:)` | ✓ |
