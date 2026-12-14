@@ -832,6 +832,18 @@ namespace Harlowe.Runtime
             return;
           }
           break;
+        case "link-undo":
+          // On the first turn (link-undo:) shows its optional second string as
+          // markup, so (verbatim:) prints it literally, as for (undo:).
+          if (_context.CanUndo != null && !_context.CanUndo()
+              && args.Count == 2
+              && args[0].Kind == HarloweValueKind.String && args[0].AsString.Length > 0
+              && args[1].Kind == HarloweValueKind.String)
+          {
+            RunBuiltin("verbatim-print", new List<HarloweValue> { args[1] });
+            return;
+          }
+          break;
       }
       RunBuiltin(name, args);
     }
@@ -2050,6 +2062,21 @@ namespace Harlowe.Runtime
           _output.Text(value.ToHarloweString());
           return;
       }
+    }
+
+    /// <summary>
+    /// Renders <paramref name="source"/> into <paramref name="output"/> as
+    /// <c>(print:)</c> renders a string, for a macro that shows markup somewhere
+    /// other than where it runs.
+    /// </summary>
+    internal static void PrintMarkup(string source, IRenderOutput output, MacroContext context)
+    {
+      if (!(context.Invoker is MacroRegistry registry))
+      {
+        output.Text(CharacterReferences.DecodePiece(source));
+        return;
+      }
+      new BodyRenderer(output, registry, context).RenderPrintedMarkup(source);
     }
 
     /// <summary>
