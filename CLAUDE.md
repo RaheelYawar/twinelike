@@ -7,7 +7,7 @@ A C# library (netstandard2.0) for parsing and running Twine/Harlowe interactive 
 - `TODO.md` — open bugs and the roadmap. `MACRO-DIVERGENCES.md` — per-macro gaps vs reference Harlowe. `COMPATIBILITY.md` — deliberate Harlowe-version differences (the compatibility-profile switch table).
 - `tools/README.md` — the test bench that compares Twinelike with real Harlowe 3.3.9.
 - `RELEASING.md` — how to cut a release, from changelog to nuget.org.
-- `docs/plans/` — finished design plans, kept for their reasoning. Active plans sit at the root.
+- `docs/plans/` — the two finished plans other docs still cite: `SAVE-LOAD-PLAN.md` (the save model) and `COMPATIBILITY-PLAN.md` (how to add a compatibility switch). Active plans sit at the root; delete one once it ships, since git history keeps it.
 
 ## Build & Run
 - **Framework:** Library targets `netstandard2.0` for maximum consumer reach (Unity 2018.1+, Godot 3/4, .NET Framework 4.6.1+, .NET 5+, Mono, Xamarin). Test project multi-targets `net48` + `net8.0`. Both SDK-style csprojs.
