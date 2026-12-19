@@ -6,6 +6,7 @@
  * Twine/tweego publishes a Harlowe story: template.html with {{CSS}} / {{HARLOWE}}
  * / {{STORY_DATA}} / {{STORY_NAME}} substituted. Open the output in any browser to
  * capture ground-truth output for validating the C# library against real Harlowe.
+ * The output is gitignored: it embeds the locally built engine, so rebuild it here.
  *
  * It adds a generated "_Index" start passage linking to every feature passage, so
  * each can be visited (click a link; use the sidebar undo arrow to return). The
