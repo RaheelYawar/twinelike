@@ -39,8 +39,10 @@ namespace Harlowe.Runtime
     /// <summary>
     /// The transition fields the <c>(transition:)</c> family set, merged into one
     /// layer, later values winning, as reference keeps them on one descriptor.
-    /// Joins <see cref="Styles"/> as the innermost layer once every patch has
-    /// run, if it names a transition. Null when none was given.
+    /// A copy joins <see cref="Styles"/> as the innermost layer once every patch
+    /// has run, if it names a transition. Its depart and arrive fields count only
+    /// around a passage link (<see cref="StyleSpec.PassageLink"/>), and so does a
+    /// time on its own. Null when none was given.
     /// </summary>
     public StyleSpec Transition;
 

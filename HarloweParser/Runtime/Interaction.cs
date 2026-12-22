@@ -254,7 +254,7 @@ namespace Harlowe.Runtime
           // one node tagged with the region id so StripWraps removes it
           // alongside the interactive node next pass.
           RenderNode wrapped = interactiveNode;
-          var armStyles = armChanger?.GetStyleLayers();
+          var armStyles = armChanger?.GetStyleLayers(aroundLink: TargetWraps.IsPassageLink(targets[j]));
           if (armStyles != null && armStyles.Count > 0)
           {
             var styleNode = Changer.StyleNodeFor(armStyles, null);

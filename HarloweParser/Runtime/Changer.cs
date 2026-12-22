@@ -267,13 +267,15 @@ namespace Harlowe.Runtime
     /// <summary>
     /// This changer without its transitions, for the link <c>(link-show:)</c>
     /// draws, which reference styles with <c>transitionDeferred</c> so the
-    /// transition plays on what the link reveals.
+    /// transition plays on what the link reveals. <c>(link-undo:)</c>'s link is
+    /// drawn the same way, but <paramref name="keepPassage"/>: undoing with it
+    /// plays the passage transition, so only its <c>(transition:)</c> goes.
     /// </summary>
-    internal Changer WithoutTransitions()
+    internal Changer WithoutTransitions(bool keepPassage = false)
     {
       var kept = new List<IChangerPatch>(_patches.Count);
       for (int i = 0; i < _patches.Count; i++)
-        if (!(_patches[i] is TransitionPatch)) kept.Add(_patches[i]);
+        if (!(_patches[i] is TransitionPatch t) || (keepPassage && t.Fields?.Transition == null)) kept.Add(_patches[i]);
       return new Changer(kept);
     }
 
@@ -339,8 +341,9 @@ namespace Harlowe.Runtime
     /// in which case nothing renders and nothing registers. The renderer feeds
     /// this into the <c>(else:)</c> pairing (reference's <c>lastHookShown</c>).</para>
     ///
-    /// <para><paramref name="aroundLink"/> says the hook is a passage link, where
-    /// a <c>(transition-time:)</c> on its own still reaches the host.</para>
+    /// <para><paramref name="aroundLink"/> says the hook is a passage link or a
+    /// <c>(link-undo:)</c>'s link, whose transition layer also holds its passage
+    /// transition: see <see cref="StyleSpec.PassageLink"/>.</para>
     /// </summary>
     public bool Apply(IRenderOutput output, System.Action<IRenderOutput> renderHook, MacroContext ctx = null, bool aroundLink = false)
     {
@@ -803,12 +806,14 @@ namespace Harlowe.Runtime
       MergeStyles(descriptor.Styles);
       // Reference wraps the hook's contents in its transition container, inside
       // every other style, and only when a transition is named: a time or delay
-      // on its own changes nothing. Around a passage link a time on its own
-      // still counts, because (transition-time:) also sets how long the passage
-      // transition takes.
-      var t = descriptor.Transition;
-      if (t != null && (t.Transition != null || t.TransitionDepart != null || t.TransitionArrive != null
-          || (aroundLink && t.TransitionTime != null)))
+      // on its own changes nothing. A passage link's layer also holds its passage
+      // transition, whose time counts on its own. Reference reads that from
+      // nothing but the link's own changers, so no other layer has it.
+      var t = descriptor.Transition?.Clone();
+      if (t == null) return descriptor;
+      t.PassageLink = aroundLink;
+      if (!aroundLink) t.TransitionDepart = t.TransitionArrive = null;
+      if (t.Transition != null || t.TransitionDepart != null || t.TransitionArrive != null || (aroundLink && t.TransitionTime != null))
         descriptor.Styles.Add(t);
       return descriptor;
     }
@@ -833,7 +838,7 @@ namespace Harlowe.Runtime
       }
     }
 
-    /// <summary>Build the descriptor and return its style layers, which <see cref="EnchantmentPass"/> wraps a target in and <see cref="InteractionPass"/> an armed region. <paramref name="aroundLink"/> keeps a transition time of its own, as around a passage link. Empty when a composed conditional disabled the descriptor, so <c>(change: ?x, (if: false) + (colour: red))</c> applies nothing.</summary>
+    /// <summary>Build the descriptor and return its style layers, which <see cref="EnchantmentPass"/> wraps a target in and <see cref="InteractionPass"/> an armed region. <paramref name="aroundLink"/> says that target is a passage link, as for <see cref="Apply"/>. Empty when a composed conditional disabled the descriptor, so <c>(change: ?x, (if: false) + (colour: red))</c> applies nothing.</summary>
     internal List<StyleSpec> GetStyleLayers(bool aroundLink = false) => BuildStyles(aroundLink);
 
     private List<StyleSpec> BuildStyles(bool aroundLink = false)

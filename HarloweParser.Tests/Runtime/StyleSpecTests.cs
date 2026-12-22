@@ -186,9 +186,10 @@ namespace Harlowe.Tests.Runtime
     /// <summary>
     /// Every public field must take part in <see cref="StyleSpec.IsEmpty"/>,
     /// <see cref="StyleSpec.Equals"/>, <see cref="StyleSpec.GetHashCode"/> and
-    /// <see cref="StyleSpec.Clone"/>, except that <see cref="StyleSpec.WholePage"/>
-    /// styles nothing by itself, so a layer with only it is empty. Setting one
-    /// field at a time catches a new field left out of any of them.
+    /// <see cref="StyleSpec.Clone"/>, except that the marks,
+    /// <see cref="StyleSpec.WholePage"/> and <see cref="StyleSpec.PassageLink"/>,
+    /// style nothing by themselves, so a layer with only one is empty. Setting
+    /// one field at a time catches a new field left out of any of them.
     /// </summary>
     [Fact]
     public void EveryField_TakesPartInIsEmptyEqualsHashAndClone()
@@ -201,7 +202,8 @@ namespace Harlowe.Tests.Runtime
         var spec = new StyleSpec();
         SetSample(spec, field);
 
-        if (field.Name == nameof(StyleSpec.WholePage)) Assert.True(spec.IsEmpty, "WholePage alone styles nothing");
+        if (field.Name == nameof(StyleSpec.WholePage) || field.Name == nameof(StyleSpec.PassageLink))
+          Assert.True(spec.IsEmpty, field.Name + " alone styles nothing");
         else Assert.False(spec.IsEmpty, field.Name + " is left out of IsEmpty");
         Assert.False(spec.Equals(blank), field.Name + " is left out of Equals");
         Assert.NotEqual(blank.GetHashCode(), spec.GetHashCode());

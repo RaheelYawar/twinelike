@@ -125,6 +125,9 @@ namespace Harlowe.Runtime.Macros
 
     HarloweValue ICommandCheck.Check(List<HarloweValue> args, MacroContext context) => Validate(args, out _, out _);
 
+    /// <summary>True when the command shows its link, false when nothing can be undone and it shows its second string.</summary>
+    internal static bool ShowsLink(MacroContext context) => context.CanUndo == null || context.CanUndo();
+
     private static HarloweValue Validate(List<HarloweValue> args, out string text, out string alt)
     {
       alt = string.Empty;
@@ -149,7 +152,7 @@ namespace Harlowe.Runtime.Macros
         return HarloweValue.OfError("(link-undo:) can only be used in passage prose in this engine");
 
       // Markup, which the renderer prints as (print:)'s, measured on 3.3.9.
-      if (context.CanUndo != null && !context.CanUndo())
+      if (!ShowsLink(context))
         return alt.Length > 0 ? HarloweValue.OfString(alt) : null;
 
       // Outside a tree-building render (a bare buffer in standalone tests)
@@ -161,7 +164,7 @@ namespace Harlowe.Runtime.Macros
       }
 
       string regionId = context.AllocateRegionId();
-      builder.PlantLinkLabel(regionId, text, revealReplacesLabel: false);
+      builder.PlantLinkLabel(regionId, text, revealReplacesLabel: false).IsUndoLabel = true;
       context.Interactions.Add(new Interaction
       {
         Order = context.NextWrapOrder(),
@@ -179,7 +182,8 @@ namespace Harlowe.Runtime.Macros
     /// Replaces each <c>(link-undo:)</c> link on the page with its second string,
     /// as markup, once nothing can be undone: reference's
     /// <c>forgetUndosEvent</c>, which <c>(forget-undos:)</c> fires when it erases
-    /// the last past turn. The link stops being one.
+    /// the last past turn. The link stops being one, and what was around only the
+    /// link goes with it (<see cref="Rendering.TargetWraps.TakeOffLink"/>).
     /// </summary>
     internal static void ShowAlternatives(MacroContext context)
     {
@@ -187,6 +191,7 @@ namespace Harlowe.Runtime.Macros
       var links = new List<Interaction>();
       for (int i = 0; i < context.Interactions.Count; i++)
         if (context.Interactions[i].Undo && context.Interactions[i].LabelTarget) links.Add(context.Interactions[i]);
+      var parents = new Rendering.NodeParents(context.LiveRoot);
       for (int i = 0; i < links.Count; i++)
       {
         var link = links[i];
@@ -199,7 +204,9 @@ namespace Harlowe.Runtime.Macros
         for (int j = 0; j < labels.Count; j++)
         {
           var label = (Rendering.RenderHookNode)labels[j];
+          Rendering.TargetWraps.TakeOffLink(parents, label);
           label.LabelRegionId = null;
+          label.IsUndoLabel = false;
           places.Add(new Changer.RevisionTarget(label, RevisionMode.Replace));
         }
         string alternative = link.UndoAlternative ?? string.Empty;

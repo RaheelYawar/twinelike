@@ -165,7 +165,7 @@ namespace Harlowe.Runtime
 
         // Only the changer's styles restyle what's already rendered: a
         // revision or a (for:) makes content, so it's ignored here.
-        var styles = changer.GetStyleLayers(aroundLink: target is RenderLinkNode);
+        var styles = changer.GetStyleLayers(aroundLink: TargetWraps.IsPassageLink(target));
         if (styles.Count == 0) continue;
         var wrap = Changer.StyleNodeFor(styles, source);
         if (page) MarkWholePage(wrap);

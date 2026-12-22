@@ -82,6 +82,7 @@ namespace Harlowe.Runtime
       _into.TransitionArrive = layer.TransitionArrive ?? _into.TransitionArrive;
       if (layer.TransitionId != 0) _into.TransitionId = layer.TransitionId;
       _into.WholePage |= layer.WholePage;
+      _into.PassageLink |= layer.PassageLink;
     }
 
     /// <summary>The one layer they come to. It's the merge's own, so ask for it once, after the last <see cref="Add"/>.</summary>

@@ -67,6 +67,13 @@ namespace Harlowe.Runtime
   /// (<c>harlowe-blink</c>, <c>harlowe-shudder</c>, etc.) in their own
   /// stylesheet; this adapter does not inject them.</para>
   ///
+  /// <para><b>Transitions</b> are named, not played: a span has the layer's in
+  /// <c>data-t8n</c>, <c>data-t8n-time</c>, <c>data-t8n-delay</c>,
+  /// <c>data-t8n-skip</c>, <c>data-t8n-depart</c> and <c>data-t8n-arrive</c>, for
+  /// a page's own script or stylesheet to play. <c>data-passage-link</c> marks
+  /// the spans whose times, departs and arrives a link's passage transition is
+  /// made of: see <see cref="StyleSpec.PassageLink"/>.</para>
+  ///
   /// <para><b>Buttons</b> from <c>(button:)</c> are spans with Harlowe's
   /// <c>enchantment-button</c> class and the button's width. Their look, in
   /// Harlowe's stylesheet <c>display: block; text-align: center; padding: 0 8px; border: 2px solid; border-radius: 16px;</c>,
@@ -341,6 +348,7 @@ namespace Harlowe.Runtime
       AppendData(sb, "data-t8n-skip", Milliseconds(style.TransitionSkip));
       AppendData(sb, "data-t8n-depart", style.TransitionDepart);
       AppendData(sb, "data-t8n-arrive", style.TransitionArrive);
+      if (style.PassageLink) sb.Append(" data-passage-link");
       return sb.ToString();
     }
 

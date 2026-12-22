@@ -24,6 +24,16 @@ namespace Harlowe.Tests.Runtime
 
     private static RenderResult Render(string body) => new StorySession(Story(body)).Render();
 
+    /// <summary>The page <paramref name="body"/> makes on the second turn, so there's a turn to undo.</summary>
+    private static RenderResult RenderSecond(string body)
+    {
+      var story = Story(body);
+      story.StartNode = story.GetPassage("b").Pid;
+      var session = new StorySession(story);
+      session.Render();
+      return session.Goto("test");
+    }
+
     private static readonly Dictionary<string, string> Colours = new Dictionary<string, string>
     {
       { "rgba(230, 25, 25, 1)", "red" },
@@ -115,6 +125,19 @@ namespace Harlowe.Tests.Runtime
       // Reference puts it on the link's <tw-expression>, around its <tw-link>.
       Assert.Equal("[green [red Link(x) ] ]",
         Events(Render("(text-colour: green)[[x->b]](enchant: ?link, (text-colour: red))")));
+    }
+
+    [Theory]
+    [InlineData("(text-colour: green)(link-undo: \"x\")(enchant: ?link, (text-colour: red))", "[green [red <I 'x' I> ] ]")]
+    [InlineData("(enchant: ?link, (text-colour: red))(text-colour: green)(link-undo: \"x\")", "[green [red <I 'x' I> ] ]")]
+    [InlineData("(text-colour: green)(link-undo: \"x\")(click: ?link, (text-colour: red))[y]", "[green [red <I <I 'x' I> I> ] ]")]
+    [InlineData("(text-colour: green)(link-undo: \"x\")(change: ?link, (text-colour: red))", "[green [red <I 'x' I> ] ]")]
+    [InlineData("(text-colour: green)(link-undo: \"x\")(enchant: ?link, (text-colour: red))(change: ?link, (text-colour: blue))", "[green [blue [red <I 'x' I> ] ] ]")]
+    [InlineData("{(text-colour: green)(link-undo: \"x\")}(enchant: ?link, (text-colour: red))", "[green [red <I 'x' I> ] ]")]
+    [InlineData("(text-colour: green)(link-show: \"x\", ?z)|z)[y](enchant: ?link, (text-colour: red))", "[green [red <I 'x' I> ] ]")]
+    public void SoDoesALinkCommandsOwnChanger(string source, string events)
+    {
+      Assert.Equal(events, Events(RenderSecond(source)));
     }
 
     [Theory]

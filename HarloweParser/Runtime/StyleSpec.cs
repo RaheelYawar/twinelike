@@ -108,14 +108,12 @@ namespace Harlowe.Runtime
     /// transition names in lower case with hyphens removed, such as
     /// <c>"dissolve"</c>, <c>"fade"</c> or <c>"slideleft"</c>. Harlowe's
     /// transitions last 800 ms unless <see cref="TransitionTime"/> says otherwise.
-    /// A layer with transition fields names a transition here or in
-    /// <see cref="TransitionDepart"/> or <see cref="TransitionArrive"/>, except
-    /// around a passage link, where <see cref="TransitionTime"/> alone sets how
-    /// long the passage transition takes.
+    /// On a layer with <see cref="PassageLink"/>, how the link itself appears, not
+    /// the passage it leads to.
     /// </summary>
     public string Transition;
 
-    /// <summary>Milliseconds the transition takes, from <c>(transition-time:)</c>. Around a passage link, how long the passage transition takes.</summary>
+    /// <summary>Milliseconds the transition takes, from <c>(transition-time:)</c>. On a layer with <see cref="PassageLink"/>, the passage transition takes that long too, and this can be the only transition field set. Any other layer with it has a <see cref="Transition"/>.</summary>
     public double? TransitionTime;
 
     /// <summary>Milliseconds before the transition starts, from <c>(transition-delay:)</c>. The hook is hidden until then.</summary>
@@ -136,16 +134,30 @@ namespace Harlowe.Runtime
     /// expedited by the time since then, and keeps it until that hook is
     /// written into again. Ids only grow for a session's life, so none comes
     /// back. 0 where nothing is to play: on a layer without
-    /// <see cref="Transition"/>, around a passage link, on an armed region's
-    /// layers, and on an enchantment's over what was shown before.
+    /// <see cref="Transition"/>, on an armed region's layers, and on an
+    /// enchantment's over what was shown before.
     /// </summary>
     public long TransitionId;
 
-    /// <summary>Around a passage link, how the current passage leaves when it's followed, from <c>(transition-depart:)</c>. Same names as <see cref="Transition"/>.</summary>
+    /// <summary>How the current passage leaves when the link inside is followed, from <c>(transition-depart:)</c>. Same names as <see cref="Transition"/>. Set only on a layer with <see cref="PassageLink"/>, which says when it counts.</summary>
     public string TransitionDepart;
 
-    /// <summary>Around a passage link, how the next passage arrives, from <c>(transition-arrive:)</c>. Same names as <see cref="Transition"/>.</summary>
+    /// <summary>How the next passage arrives when the link inside is followed, from <c>(transition-arrive:)</c>. Same names as <see cref="Transition"/>. Set only on a layer with <see cref="PassageLink"/>, which says when it counts.</summary>
     public string TransitionArrive;
+
+    /// <summary>
+    /// True on the transition layer of a passage link's changer: one attached to
+    /// a <c>[[link]]</c>, <c>(link-goto:)</c> or <c>(link-undo:)</c>, one that
+    /// <c>(enchant:)</c> or <c>(change:)</c> put on such a link, or the styling
+    /// of a click or hover region on one. Following the link plays the innermost
+    /// <see cref="TransitionDepart"/>, <see cref="TransitionArrive"/> and
+    /// <see cref="TransitionTime"/> among the marked layers around it, each on
+    /// its own, and Harlowe's <c>"instant"</c>, <c>"dissolve"</c> and 800 ms where
+    /// none is set. A layer without the mark takes no part, such as one of a hook
+    /// the link is in. The mark styles nothing by itself, so
+    /// <see cref="IsEmpty"/> ignores it.
+    /// </summary>
+    public bool PassageLink;
 
     /// <summary>From <c>(box:)</c>: the hook is a block of the given width, margin and height, or <c>null</c> when it isn't a box. A composed layer has a box or a float box, not both, and it already holds what the composition's buttons and alignments do to its width and margin.</summary>
     public BoxSpec Box;
@@ -173,7 +185,7 @@ namespace Harlowe.Runtime
     /// </summary>
     public bool WholePage;
 
-    /// <summary>True iff every field but <see cref="WholePage"/> is unset. A no-op spec; a renderer can skip emitting events for one.</summary>
+    /// <summary>True iff every field but the marks, <see cref="WholePage"/> and <see cref="PassageLink"/>, is unset. A no-op spec; a renderer can skip emitting events for one.</summary>
     public bool IsEmpty =>
       !Bold && !Italic && !Underline && !Strikethrough && !Superscript &&
       Color == null && BackgroundColor == null && BackgroundImage == null &&
@@ -210,7 +222,8 @@ namespace Harlowe.Runtime
           || !Equals(Box, other.Box)
           || !Equals(FloatBox, other.FloatBox)
           || !Equals(Button, other.Button)
-          || WholePage != other.WholePage)
+          || WholePage != other.WholePage
+          || PassageLink != other.PassageLink)
         return false;
       return EffectsEqual(Effects, other.Effects);
     }
@@ -242,6 +255,7 @@ namespace Harlowe.Runtime
       h = (h * 397) ^ (FloatBox?.GetHashCode() ?? 0);
       h = (h * 397) ^ (Button?.GetHashCode() ?? 0);
       h = (h * 397) ^ WholePage.GetHashCode();
+      h = (h * 397) ^ PassageLink.GetHashCode();
       if (Effects != null)
       {
         h = (h * 397) ^ Effects.Count;
@@ -297,6 +311,7 @@ namespace Harlowe.Runtime
         FloatBox = FloatBox,
         Button = Button,
         WholePage = WholePage,
+        PassageLink = PassageLink,
       };
       for (int i = 0; i < Effects.Count; i++) copy.Effects.Add(Effects[i]);
       return copy;

@@ -17,8 +17,9 @@ namespace Harlowe.Runtime.Rendering
   /// A hook or a link is wrapped node and all, so its contents stay its
   /// children. A link's own changer sits on reference's
   /// <c>&lt;tw-expression&gt;</c>, outside the <c>&lt;tw-link&gt;</c>, so a
-  /// link's wraps go inside it. The page can't be wrapped from outside, so its
-  /// wraps go around its children, inside the page-wide wraps already there.
+  /// link's wraps go inside it, a <c>(link-undo:)</c>'s label's included. The
+  /// page can't be wrapped from outside, so its wraps go around its children,
+  /// inside the page-wide wraps already there.
   /// </para>
   /// </summary>
   internal static class TargetWraps
@@ -28,6 +29,14 @@ namespace Harlowe.Runtime.Rendering
 
     /// <summary>The order of a <c>(change:)</c> applied <paramref name="order"/>th: outside every enchantment and interaction, inside every earlier <c>(change:)</c>.</summary>
     internal static long ChangeOrder(long order) => order - ChangeOffset;
+
+    /// <summary>
+    /// Whether a changer on <paramref name="target"/> sets a passage transition:
+    /// true for a passage link and a <c>(link-undo:)</c>'s label. Reference runs
+    /// a <c>(link:)</c>'s or <c>(link-show:)</c>'s click before it reads any.
+    /// </summary>
+    internal static bool IsPassageLink(RenderNode target)
+      => target is RenderLinkNode || (target is RenderHookNode hook && hook.IsUndoLabel);
 
     /// <summary>
     /// Places the wrap whose outermost node is <paramref name="outer"/> and
@@ -52,8 +61,9 @@ namespace Harlowe.Runtime.Rendering
 
       if (parents == null) parents = new NodeParents(root);
       RenderNode below = target;
-      // A hook's own changer stays on the hook, inside everything else.
-      if (target is RenderHookNode
+      // A hook's own changer stays on the hook, inside everything else. A
+      // link's label is a hook here, but in reference it's a link.
+      if (target is RenderHookNode hook && hook.LabelRegionId == null
           && parents.TryGetParent(target, out var owner)
           && owner is RenderStyleNode own && own.IsAttachedChanger && own.Children.Count == 1)
         below = own;
@@ -74,6 +84,33 @@ namespace Harlowe.Runtime.Rendering
       for (var node = outer; !ReferenceEquals(node, inner); node = ((IRenderContainer)node).Children[0])
         parents.Moved(((IRenderContainer)node).Children[0], (IRenderContainer)node, 0);
       return true;
+    }
+
+    /// <summary>
+    /// Takes off what was around <paramref name="label"/>, a
+    /// <c>(link-undo:)</c>'s, only because it was a link: every wrap of it, and
+    /// the passage transition of the command's own changer. Reference renders
+    /// the string that takes the link's place straight into the command's
+    /// element, so only that changer's styles stay.
+    /// </summary>
+    internal static void TakeOffLink(NodeParents parents, RenderNode label)
+    {
+      RenderNode outer = label;
+      IRenderContainer parent;
+      while (parents.TryGetParent(outer, out parent) && IsWrapOf(parent, label, out _)) outer = (RenderNode)parent;
+      if (parent == null) return;
+      if (!ReferenceEquals(outer, label))
+      {
+        int at = parents.IndexOf(outer);
+        parent.Children[at] = label;
+        parents.Moved(label, parent, at);
+      }
+
+      // A {…} span around the command, or a (collapse:) on it, puts whitespace
+      // layers between its changer and its output.
+      while (parent is RenderHookNode layer && layer.Whitespace != WhitespaceMode.Inherit && parents.TryGetParent(layer, out var up))
+        parent = up;
+      if (parent is RenderStyleNode own) own.Styles.RemoveAll(style => style != null && style.PassageLink);
     }
 
     /// <summary>

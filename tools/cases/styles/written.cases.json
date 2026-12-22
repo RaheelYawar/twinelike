@@ -64,7 +64,14 @@
 "(enchant: ?link, (text-colour: red))(text-colour: blue)(link-undo: \"x\")",
 "(text-colour: blue)(link-undo: \"x\")(change: ?link, (text-colour: red))",
 "(text-colour: blue)(link-undo: \"x\")(click: ?link, (text-colour: red))[y]",
+"(t8n: \"fade\")(link-undo: \"x\")",
+"(t8n: \"fade\")+(text-colour: blue)(link-undo: \"x\")",
+"(enchant: ?link, (t8n: \"fade\"))(link-undo: \"x\")",
+"(forget-undos: -1)(t8n: \"fade\")(link-undo: \"Back\", \"x\")",
+"(text-colour: blue)(link-undo: \"Back\", \"x\")(change: ?link, (text-colour: red))(forget-undos: -1)",
+"(text-colour: blue)(link-undo: \"Back\", \"x\")(enchant: ?link, (text-colour: red))(forget-undos: -1)",
 "(enchant: \"x\", (text-colour: red))[[x->b]]",
 "|a>[x](enchant: ?a, (bg: blue)+(t8n: \"fade\"))",
-"|a>[x](append: ?a)+(bg: blue)[y]"
+"|a>[x](append: ?a)+(bg: blue)[y]",
+"(t8n: \"fade\")(link-undo: \"Back\", \"x\")(forget-undos: -1)"
 ]

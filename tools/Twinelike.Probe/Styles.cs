@@ -45,8 +45,9 @@ namespace Twinelike.Probe
 
     /// <summary>
     /// For each snippet, the depart, arrive and milliseconds of the passage
-    /// transition its first link plays: the innermost layer around the link that
-    /// sets each, or Harlowe's own.
+    /// transition its first link plays, by the rule <see cref="StyleSpec.PassageLink"/>
+    /// gives a host: the innermost marked layer around the link that sets each,
+    /// or Harlowe's own.
     /// </summary>
     public static int LinkTransitions(string casesFile, string outFile)
     {
@@ -63,6 +64,7 @@ namespace Twinelike.Probe
         double time = 800;
         foreach (var layer in layers)
         {
+          if (!layer.PassageLink) continue;
           depart = layer.TransitionDepart ?? depart;
           arrive = layer.TransitionArrive ?? arrive;
           time = layer.TransitionTime ?? time;
@@ -140,8 +142,9 @@ namespace Twinelike.Probe
       if (s.FontSize != null || shifted) parts.Add("size " + Number(size, 2));
       if (s.Opacity != null) parts.Add("opacity " + Number(s.Opacity.Value, 2));
       if (s.Transition != null) parts.Add("transition " + s.Transition + " " + Number(s.TransitionTime ?? 800, 0));
-      if (s.TransitionDepart != null) parts.Add("depart " + s.TransitionDepart);
-      if (s.TransitionArrive != null) parts.Add("arrive " + s.TransitionArrive);
+      // A link's passage transition is link-t8n's to check. Nothing else has one.
+      if (s.TransitionDepart != null && !s.PassageLink) parts.Add("depart " + s.TransitionDepart);
+      if (s.TransitionArrive != null && !s.PassageLink) parts.Add("arrive " + s.TransitionArrive);
       return string.Join("; ", parts);
     }
 

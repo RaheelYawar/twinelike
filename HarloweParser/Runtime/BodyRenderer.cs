@@ -643,6 +643,11 @@ namespace Harlowe.Runtime
               // The link takes the changer's styles; what it reveals takes all of it.
               else if (BuiltinCommands.CanonicalName(command.BuiltinName) == "link-show" && !changer.HasOutputPatch)
                 ApplyToCommand(changer.WithoutTransitions(), renderer => renderer.RunLinkShow(command.Arguments, changer));
+              // So does (link-undo:)'s link, and undoing with it plays the
+              // changer's passage transition. When nothing can be undone there's
+              // no link, and its second string takes all of the changer.
+              else if (BuiltinCommands.CanonicalName(command.BuiltinName) == "link-undo" && Macros.LinkUndoMacro.ShowsLink(_context) && !changer.HasOutputPatch)
+                ApplyToCommand(changer.WithoutTransitions(keepPassage: true), renderer => renderer.RunBuiltin(command.BuiltinName, command.Arguments), aroundLink: true);
               else if (changer.IsVerbatim) ApplyToCommand(changer, renderer => renderer.RunVerbatim(command.BuiltinName, command.Arguments));
               else ApplyToCommand(changer, renderer => renderer.RunBuiltin(command.BuiltinName, command.Arguments));
             };
@@ -835,7 +840,7 @@ namespace Harlowe.Runtime
         case "link-undo":
           // On the first turn (link-undo:) shows its optional second string as
           // markup, so (verbatim:) prints it literally, as for (undo:).
-          if (_context.CanUndo != null && !_context.CanUndo()
+          if (!Macros.LinkUndoMacro.ShowsLink(_context)
               && args.Count == 2
               && args[0].Kind == HarloweValueKind.String && args[0].AsString.Length > 0
               && args[1].Kind == HarloweValueKind.String)
