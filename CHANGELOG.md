@@ -23,6 +23,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **`InteractiveRegion.WholePage` and `IsLink`.** `WholePage` marks a region whose target is `?page` or `?passage`, and `IsLink` a `(link:)`-family label. **For hosts:** Harlowe fires the outermost region of a kind around the point of an event, page-wide ones included, so a `(click: ?page)` takes clicks anywhere on the page, but a passage link or a `(link:)` label acts alone.
 - **`StyleSpec.WholePage`**, true on a layer around the whole page: one that `(enchant:)` or `(change:)` aimed at `?page` or `?passage`, or the styling of a click or hover region there. `IsEmpty` ignores it. **For hosts:** Harlowe puts such a layer on the page's own element, so paint its background over the whole page, blank space included.
 - **`IReportingSaveStorage`**, an optional addition to `ISaveStorage` whose `LastError` says why a read, write or delete failed. A slot it can't read is reported as "the save in slot '…' can't be read: …", in `LastLoadError` and in `(load-game:)`'s error, rather than as an empty slot, and a failed write's reason is added to `LastSaveError`. `ISaveStorage` itself is unchanged. **For hosts:** implement it in a backend that can tell a damaged save from a missing one.
+- **`StyleSpec.TransitionId`**, which rendering a transition layer belongs to. A hook gets a new id each time it renders anew and keeps it while it stays shown. An `(enchant:)` or `(change:)` layer gets one only over what the same render made or wrote into, because Harlowe plays it expedited by the time since then. Ids never come back within a session, and changers, passage links and armed regions carry 0. **For hosts:** play a transition when its id first appears, carry on across later results that still show it, and play none for 0.
 - **`CharacterReferences.Decode` and `DecodeAttribute`**, which decode character references as a browser does, in text and in an attribute's value. **For hosts:** read the values in the `Html` a passage sends, such as an image's `alt`.
 
 ### Changed
@@ -34,6 +35,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- **`StyleSpec.TransitionSkip` is per frame.** Its doc comment said per millisecond held. 3.3.9 advances a transition by the skip on each animation frame that a key, button or touch is held, its delay included.
 - **`(text-size:)` with a negative number is an error**, as in 3.3.9.
 - **A save made without a name has an empty name**, as in Harlowe: after `(save-game: "A")`, `(saved-games:)'s "A"` is empty, as in real 3.3.9, not `A`. `StorySession.SaveGame(slot)` saves an empty name too. **For hosts:** a save menu that showed the name should show something else, such as the slot, when it's empty.
 - **A Twee passage tagged `script` or `stylesheet` is the story's code, not a passage**, as the Twee 3 spec, Tweego and Extwee have it. It was playable, counted by `(passages:)`, and checked for broken links and markup errors.

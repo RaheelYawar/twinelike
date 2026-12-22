@@ -530,6 +530,8 @@ namespace Harlowe.Runtime
       {
         var target = targets[i].Target;
         if (target is IHideable hideable && hideable.Writer != null) hideable.Writer.MoveAside(hideable);
+        // 3.3.9 dates the element a revision renders into, appending or not.
+        liveRoot?.TransitionIds?.MarkRendered(target as RenderNode);
         var placeholder = new RenderHookNode();
         switch (targets[i].Mode)
         {

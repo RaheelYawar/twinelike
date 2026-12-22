@@ -64,6 +64,7 @@ namespace Harlowe.Runtime.Rendering
       _stack.Add(into);
       _baseWasBuilding = into is IHideable hideable && hideable.Writer != null;
       if (!_baseWasBuilding) RenderNodes.StartBuilding(into, this);
+      _root.TransitionIds?.MarkRendered(into as RenderNode);
     }
 
     /// <summary>
@@ -244,9 +245,22 @@ namespace Harlowe.Runtime.Rendering
       // that mutates a node's style can't bleed back into the changer's
       // descriptor or every other node sharing the same reference.
       var node = new RenderStyleNode();
-      node.Styles.Add(style?.Clone());
+      var copy = style?.Clone();
+      StampTransition(copy);
+      node.Styles.Add(copy);
       Current.Children.Add(node);
       _stack.Add(node);
+    }
+
+    // A hook's transition plays once per rendering, so a layer that names one
+    // gets a new id where a rendering writes it into the page's tree. One that
+    // has an id already keeps it. A tree built aside has no source, so its
+    // layers get theirs when they're written into the page's.
+    private void StampTransition(StyleSpec layer)
+    {
+      if (layer == null || layer.Transition == null || layer.TransitionId != 0) return;
+      var ids = _root.TransitionIds;
+      if (ids != null) layer.TransitionId = ids.Next();
     }
 
     /// <summary>
@@ -259,7 +273,12 @@ namespace Harlowe.Runtime.Rendering
     {
       if (styles == null || styles.Count == 0) return false;
       var node = new RenderStyleNode();
-      for (int i = 0; i < styles.Count; i++) node.Styles.Add(styles[i]?.Clone());
+      for (int i = 0; i < styles.Count; i++)
+      {
+        var copy = styles[i]?.Clone();
+        StampTransition(copy);
+        node.Styles.Add(copy);
+      }
       Current.Children.Add(node);
       _stack.Add(node);
       return true;
@@ -284,6 +303,7 @@ namespace Harlowe.Runtime.Rendering
     internal void BeginHook(string name, HookAnchor anchor, HiddenHookContent hidden)
     {
       var node = new RenderHookNode { Name = name, Anchor = anchor, Hidden = hidden };
+      _root.TransitionIds?.MarkRendered(node);
       Current.Children.Add(node);
       RenderNodes.StartBuilding(node, this);
       _stack.Add(node);
