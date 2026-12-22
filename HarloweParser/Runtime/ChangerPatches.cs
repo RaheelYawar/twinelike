@@ -193,10 +193,9 @@ namespace Harlowe.Runtime
   }
 
   /// <summary>
-  /// Patch produced by <c>(for:)</c>. Sets the descriptor's iteration spec.
-  /// If a prior iteration patch already wrote one, the later one wins — a
-  /// chained <c>(for:) + (for:)</c> composition is rejected at apply time by
-  /// the renderer rather than here.
+  /// Patch produced by <c>(for:)</c>. Sets the descriptor's iteration spec. In
+  /// <c>(for:)+(for:)</c> the later replaces the earlier, where reference runs
+  /// both side by side.
   /// </summary>
   public class IterationPatch : IChangerPatch
   {
