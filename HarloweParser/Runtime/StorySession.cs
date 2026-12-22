@@ -139,6 +139,10 @@ namespace Harlowe.Runtime
     // the same id.
     private int _nextRegionIndex;
 
+    // Session-wide source of hook transition ids, set on each page's tree, so
+    // a new rendering's id is never one an earlier page or turn had.
+    private readonly Rendering.TransitionIdSource _transitionIds = new Rendering.TransitionIdSource();
+
     private const int MaxGotoDepth = 20;
 
     // Default ceiling on (display:) recursion. A passage displaying itself
@@ -1176,6 +1180,8 @@ namespace Harlowe.Runtime
         // DispatchEvent can mutate it (render click-deferred content, re-run
         // enchantments) without re-rendering the whole passage.
         var builder = new Rendering.RenderTreeBuilder();
+        builder.Root.TransitionIds = _transitionIds;
+        _transitionIds.MarkRendered(builder.Root);
         ctx.LiveRoot = builder.Root;
         var renderer = new BodyRenderer(builder, _registry, ctx);
         // While the passage renders, a (hide: ?passage) waits for it to finish,

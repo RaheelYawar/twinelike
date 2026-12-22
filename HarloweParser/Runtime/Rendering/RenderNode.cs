@@ -299,6 +299,9 @@ namespace Harlowe.Runtime.Rendering
     /// </summary>
     public string LabelRegionId;
 
+    /// <summary>The render that made this hook or last wrote into it, numbered by the page's <see cref="TransitionIdSource"/>. 0 for a wrap or anchor a pass or macro made, which counts as rendered when the hook around it was.</summary>
+    internal long RenderedIn;
+
     /// <summary>
     /// How <see cref="WhitespaceCollapser"/> treats this hook's content. A
     /// <c>{…}</c> span is an anonymous hook marked
@@ -401,9 +404,49 @@ namespace Harlowe.Runtime.Rendering
     private bool _pendingHide;
     private RenderTreeBuilder _writer;
 
+    /// <summary>Where the builders writing into this tree get each hook transition's <see cref="StyleSpec.TransitionId"/>. The session sets it on the page's tree. Null on a tree built aside, whose layers get their ids when they're written into the page's.</summary>
+    internal TransitionIdSource TransitionIds;
+
+    /// <summary>The render that made the passage or last wrote into it, as <see cref="RenderHookNode.RenderedIn"/>.</summary>
+    internal long RenderedIn;
+
     HiddenHookContent IHideable.HiddenContent { get => Hidden; set => Hidden = value; }
     bool IHideable.PendingHide { get => _pendingHide; set => _pendingHide = value; }
     RenderTreeBuilder IHideable.Writer { get => _writer; set => _writer = value; }
+  }
+
+  /// <summary>
+  /// Hands out <see cref="StyleSpec.TransitionId"/>s, and numbers the renders
+  /// that make and fill hooks, which say whether an enchantment's transition
+  /// plays. A session keeps one for its whole life, so both only grow.
+  /// </summary>
+  internal sealed class TransitionIdSource
+  {
+    private long _last;
+
+    /// <summary>The render under way: the passage's, a dispatch's or a tick's, from its start to the enchantment pass that ends it. Never 0.</summary>
+    internal long CurrentRender { get; private set; } = 1;
+
+    /// <summary>A new id, never 0 and never one given before.</summary>
+    internal long Next() => ++_last;
+
+    /// <summary>Called as the enchantment pass ends a render, so what's made after it belongs to the next.</summary>
+    internal void EndRender() => CurrentRender++;
+
+    /// <summary>Notes that the current render made <paramref name="node"/> or wrote into it. Only hooks and the passage are noted, as 3.3.9 dates only the elements it renders into.</summary>
+    internal void MarkRendered(RenderNode node)
+    {
+      if (node is RenderHookNode hook) hook.RenderedIn = CurrentRender;
+      else if (node is RenderRoot root) root.RenderedIn = CurrentRender;
+    }
+
+    /// <summary>The render that <paramref name="node"/> was last noted in, or 0 for one never noted.</summary>
+    internal static long RenderedIn(RenderNode node)
+    {
+      if (node is RenderHookNode hook) return hook.RenderedIn;
+      if (node is RenderRoot root) return root.RenderedIn;
+      return 0;
+    }
   }
 
   /// <summary>Shared helpers for working with lists of <see cref="RenderNode"/>.</summary>

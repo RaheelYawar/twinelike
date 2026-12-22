@@ -10,9 +10,9 @@ in `COMPATIBILITY.md`.
 
 - **High severity (0 active, 6 fixed)**: silent wrong result or breaks documented Harlowe idioms.
 - **Medium severity (0 active, 11 fixed, 1 reclassified)**: error-message divergence, missing feature an author would expect, or rare-case wrong result.
-- **Low severity (39 active, 8 fixed)**: documented as deliberate or marginal.
+- **Low severity (40 active, 8 fixed)**: documented as deliberate or marginal.
 
-**39 active, all low-severity**: #26 (deliberate: a printed array renders each
+**40 active, all low-severity**: #26 (deliberate: a printed array renders each
 item separately, so markup can't span items, and a datamap prints its names
 sorted), #17 (load-guard vs intra-turn `(goto:)`),
 #21 (deliberate: out-of-range array sets
@@ -49,7 +49,8 @@ calls 3.3.9 rejects work here),
 positions, differ), #64 (deliberate: a `(go-to:)` in a passage is part of the
 turn it's in, for `turns` and undo), #65 (a spread parameter given a determiner
 before its last value is unset), #66 (a lambda a data-structure macro copies
-still `is` the original).
+still `is` the original), #67 (a transition enchanted onto `?page` plays once,
+not on every update).
 
 Each section lists its entries in number order; #27 was never used. "Reclassified" means the
 finding was real but misattributed — #7 recorded a Harlowe 4.0 behaviour as a
@@ -1014,6 +1015,10 @@ Each gives a value no working story can use, or an error, so no story depends on
 ### 66. A lambda a data-structure macro copies still `is` the original (found in the PR #31 review, 2026-12-12)
 
 Lambdas compare by identity, as reference's `is()` does (`other === this` in `ts/datatypes/lambda.ts`). But most of reference's data-structure macros in `ts/macrolib/datastructures.ts` clone what they store, and a lambda's `clone()` makes a new object. So `(set: $f to _x where true)(set: $d to (dm: "a", $f))(print: $d's a is $f)` is false in 3.3.9 and true here, and the same goes for `(ds:)`, `(reversed:)`, `(shuffled:)` and the others that clone. `(a:)`, `(set:)` and `(put:)` keep the lambda itself, so `(a: $f) contains $f` is true in both. Matching would mean copying a lambda in each of those macros, for a comparison no story needs.
+
+### 67. A transition enchanted onto `?page` plays once, not on every update (found with `StyleSpec.TransitionId`, 2026-12-20)
+
+3.3.9 expedites an enchantment's transition by the time since its target, or the nearest element around it, was rendered into. `?page` is `<tw-story>`, which nothing renders into, so the search finds no time and the transition plays in full each time the enchantments update, after every click or timed hook that renders: `(enchant: ?page, (t8n: "dissolve"))` dissolves the whole page in again each time. Here `?page` and `?passage` are both the passage's node, so the transition's `TransitionId` stays the same and a host plays it once, as `?passage`'s does. Telling the two apart in the enchantment pass, and giving a `?page` match a new id on every pass, would fix it.
 
 ---
 

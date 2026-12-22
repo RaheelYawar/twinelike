@@ -99,8 +99,25 @@ namespace Harlowe.Runtime
     /// <summary>Milliseconds before the transition starts, from <c>(transition-delay:)</c>. The hook is hidden until then.</summary>
     public double? TransitionDelay;
 
-    /// <summary>From <c>(transition-skip:)</c>: milliseconds to advance the transition by for each millisecond the player holds a key, mouse button or touch.</summary>
+    /// <summary>From <c>(transition-skip:)</c>: milliseconds to advance the transition by on each frame the player holds a key, mouse button or touch, the delay included, as 3.3.9's <c>transitionIn</c> does on each animation frame.</summary>
     public double? TransitionSkip;
+
+    /// <summary>
+    /// Which rendering this layer's <see cref="Transition"/> belongs to, so a
+    /// host plays it once: when an id first appears, and not again on a later
+    /// result that still shows it. A hook gets a new id each time it renders
+    /// anew (the passage's render, a reveal, <c>(show:)</c>, <c>(rerun:)</c>, a
+    /// timed hook's render, each target of a revision) and keeps it while it
+    /// stays shown. An <c>(enchant:)</c> or <c>(change:)</c> layer gets one
+    /// only where the same render made or wrote into the hook it applies to,
+    /// or the hook or passage around it, as 3.3.9 plays such a transition
+    /// expedited by the time since then, and keeps it until that hook is
+    /// written into again. Ids only grow for a session's life, so none comes
+    /// back. 0 where nothing is to play: on a layer without
+    /// <see cref="Transition"/>, around a passage link, on an armed region's
+    /// layers, and on an enchantment's over what was shown before.
+    /// </summary>
+    public long TransitionId;
 
     /// <summary>Around a passage link, how the current passage leaves when it's followed, from <c>(transition-depart:)</c>. Same names as <see cref="Transition"/>.</summary>
     public string TransitionDepart;
@@ -137,7 +154,7 @@ namespace Harlowe.Runtime
       FontFamily == null && FontSize == null &&
       Opacity == null && Alignment == null && AlignCenterOffsetPercent == null &&
       Transition == null && TransitionTime == null && TransitionDelay == null && TransitionSkip == null &&
-      TransitionDepart == null && TransitionArrive == null &&
+      TransitionDepart == null && TransitionArrive == null && TransitionId == 0 &&
       Box == null && FloatBox == null && Button == null &&
       (Effects == null || Effects.Count == 0);
 
@@ -163,6 +180,7 @@ namespace Harlowe.Runtime
           || TransitionSkip != other.TransitionSkip
           || TransitionDepart != other.TransitionDepart
           || TransitionArrive != other.TransitionArrive
+          || TransitionId != other.TransitionId
           || !Equals(Box, other.Box)
           || !Equals(FloatBox, other.FloatBox)
           || !Equals(Button, other.Button)
@@ -193,6 +211,7 @@ namespace Harlowe.Runtime
       h = (h * 397) ^ TransitionSkip.GetHashCode();
       h = (h * 397) ^ (TransitionDepart?.GetHashCode() ?? 0);
       h = (h * 397) ^ (TransitionArrive?.GetHashCode() ?? 0);
+      h = (h * 397) ^ TransitionId.GetHashCode();
       h = (h * 397) ^ (Box?.GetHashCode() ?? 0);
       h = (h * 397) ^ (FloatBox?.GetHashCode() ?? 0);
       h = (h * 397) ^ (Button?.GetHashCode() ?? 0);
@@ -247,6 +266,7 @@ namespace Harlowe.Runtime
         TransitionSkip = TransitionSkip,
         TransitionDepart = TransitionDepart,
         TransitionArrive = TransitionArrive,
+        TransitionId = TransitionId,
         Box = Box,
         FloatBox = FloatBox,
         Button = Button,

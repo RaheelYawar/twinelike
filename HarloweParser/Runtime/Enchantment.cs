@@ -43,6 +43,16 @@ namespace Harlowe.Runtime
 
     /// <summary>When its macro ran, among the page's enchantments and interactions: a later one's wraps go inside an earlier one's.</summary>
     internal long Order;
+
+    /// <summary>The transition ids this enchantment has given, by the hook or passage they were given in. See <see cref="EnchantmentPass"/>.</summary>
+    internal Dictionary<RenderNode, GivenTransitionIds> TransitionIds;
+  }
+
+  /// <summary>The ids an enchantment gave its matches in one hook or the passage, in page order, and the render the hook was in when it gave them.</summary>
+  internal sealed class GivenTransitionIds
+  {
+    public long Render;
+    public readonly List<long> Ids = new List<long>();
   }
 
   /// <summary>
@@ -78,18 +88,22 @@ namespace Harlowe.Runtime
     /// </summary>
     public static void Update(RenderRoot root, IReadOnlyList<Enchantment> enchantments, MacroContext ctx = null)
     {
-      if (root == null || enchantments == null) return;
-
-      Disenchant(root);
-      TargetWraps.GatherPage(root);
-
-      var parents = new NodeParents(root);
-      for (int i = 0; i < enchantments.Count; i++)
+      if (root == null) return;
+      if (enchantments != null)
       {
-        var enchantment = enchantments[i];
-        if (enchantment == null) continue;
-        Apply(root, enchantment, ctx, enchantment, parents);
+        Disenchant(root);
+        TargetWraps.GatherPage(root);
+
+        var parents = new NodeParents(root);
+        for (int i = 0; i < enchantments.Count; i++)
+        {
+          var enchantment = enchantments[i];
+          if (enchantment == null) continue;
+          Apply(root, enchantment, ctx, enchantment, parents);
+        }
       }
+      // What's made after this pass belongs to the next render.
+      root.TransitionIds?.EndRender();
     }
 
     /// <summary>
@@ -122,6 +136,7 @@ namespace Harlowe.Runtime
 
       int pos = 0;
       bool lambdaFailed = false;
+      Dictionary<RenderNode, int> matchesIn = null;
       for (int i = 0; i < targets.Count; i++)
       {
         var target = targets[i];
@@ -155,8 +170,59 @@ namespace Harlowe.Runtime
         var wrap = Changer.StyleNodeFor(styles, source);
         if (page) MarkWholePage(wrap);
         if (parents == null) parents = new NodeParents(root);
+        GiveTransitionId(root, enchantment, target, wrap, parents, ref matchesIn);
         TargetWraps.Place(root, parents, target, wrap, wrap, order);
       }
+    }
+
+    // 3.3.9 plays an enchantment's transition each time it applies, expedited
+    // by the time since its target, or the nearest element around it, was
+    // last rendered into. So it plays in full on what the same render made or
+    // filled, and is already over on what was shown before. Here such a match
+    // gets an id, kept on later passes until its hook is rendered into again,
+    // and any other match gets none. A match is known by the hook or passage
+    // it's dated by and its place among the enchantment's matches there, as a
+    // text match is wrapped afresh each pass.
+    private static void GiveTransitionId(RenderRoot root, Enchantment enchantment, RenderNode target, RenderStyleNode wrap,
+      NodeParents parents, ref Dictionary<RenderNode, int> matchesIn)
+    {
+      var source = root.TransitionIds;
+      if (source == null) return;
+      bool named = false;
+      for (int i = 0; i < wrap.Styles.Count && !named; i++) named = wrap.Styles[i]?.Transition != null;
+      if (!named) return;
+
+      // Read before the wrap goes around the target.
+      RenderNode dated = target;
+      long render = TransitionIdSource.RenderedIn(dated);
+      while (render == 0 && dated != null)
+      {
+        dated = parents.TryGetParent(dated, out var parent) ? parent as RenderNode : null;
+        render = TransitionIdSource.RenderedIn(dated);
+      }
+      if (render == 0) return;
+
+      if (matchesIn == null) matchesIn = new Dictionary<RenderNode, int>();
+      matchesIn.TryGetValue(dated, out int place);
+      matchesIn[dated] = place + 1;
+
+      if (enchantment.TransitionIds == null) enchantment.TransitionIds = new Dictionary<RenderNode, GivenTransitionIds>();
+      enchantment.TransitionIds.TryGetValue(dated, out var given);
+      long id = 0;
+      if (given != null && given.Render == render && place < given.Ids.Count) id = given.Ids[place];
+      else if (render == source.CurrentRender)
+      {
+        if (given == null || given.Render != render)
+        {
+          given = new GivenTransitionIds { Render = render };
+          enchantment.TransitionIds[dated] = given;
+        }
+        while (given.Ids.Count <= place) given.Ids.Add(source.Next());
+        id = given.Ids[place];
+      }
+      if (id == 0) return;
+      for (int i = 0; i < wrap.Styles.Count; i++)
+        if (wrap.Styles[i]?.Transition != null) wrap.Styles[i].TransitionId = id;
     }
 
     /// <summary>Marks the layers of a wrap around the page <see cref="StyleSpec.WholePage"/>.</summary>
