@@ -21,6 +21,8 @@ namespace Twinelike.Probe
       "  clicks <cases.json> <out.json>               render, fire regions by index, text after each\n" +
       "  nav <cases.json> <out.json>                  go to passages in turn (\"<undo>\", \"<redo>\", \"<click N>\")\n" +
       "  live <cases.json> <out.json>                 tick 16 ms frames, with clicks and held input\n" +
+      "  styles <cases.json> <out.json>               the layers around each snippet's first x\n" +
+      "  link-t8n <cases.json> <out.json>             the passage transition each snippet's first link plays\n" +
       "  walks <cases.json> <out.json>                replay walks recorded on real Harlowe\n" +
       "  specs <specs.json> <version> <out-dir> <label>  replay the reference spec checks\n" +
       "  fuzz <feature-coverage.twee> <report.txt> <count> <seed> [cases.json ...]\n" +
@@ -56,6 +58,10 @@ namespace Twinelike.Probe
           return Steps.Nav(args[1], args[2]);
         case "live" when args.Length == 3:
           return Steps.Live(args[1], args[2]);
+        case "styles" when args.Length == 3:
+          return Styles.Run(args[1], args[2]);
+        case "link-t8n" when args.Length == 3:
+          return Styles.LinkTransitions(args[1], args[2]);
         case "walks" when args.Length == 3:
           return Walks.Run(args[1], args[2]);
         case "specs" when args.Length == 5:

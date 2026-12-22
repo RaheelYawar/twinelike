@@ -27,5 +27,9 @@
     "sets": ["collapse", "collapse2", "collapse3", "review-collapse", "extra-collapse", "hide", "hide2"],
     "about": "Whitespace in {…} after a click, tick or (show:)." },
   { "suite": "revisions", "probe": "live", "sets": ["f21", "f22", "f23", "f24", "f25", "f26", "f27", "f31", "f32"],
-    "about": "Revisions rendering into each target. f21 recorded only each case's final page." }
+    "about": "Revisions rendering into each target. f21 recorded only each case's final page." },
+  { "suite": "styles", "probe": "styles", "sets": ["shapes", "text-styles", "pairs", "random", "written"],
+    "about": "The style layers around a snippet's first x, against real Harlowe's elements there. Every chain of up to three boxes, float boxes, buttons and alignments (shapes), every chain of up to two text styles, a size and a background and every call of two styles (text-styles), every pair of changers of different kinds (pairs), 2,000 random chains of two to six (random), and our own (written)." },
+  { "suite": "link-t8n", "probe": "link-t8n", "sets": ["mixes", "written"],
+    "about": "The passage transition a snippet's first link plays: every mix of the link's own changer, an enchantment, a click or hover region, a (change:) and a hook around it, on four kinds of link (mixes), and our own (written)." }
 ]

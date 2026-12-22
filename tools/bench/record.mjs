@@ -12,10 +12,13 @@
 //                 step, in debug mode when debug is true
 //   live          { source, steps: [ms, …], clicks?, holds? }: the page after each stretch of time
 //   live-errors   the same, keeping each error's message
+//   styles        the elements around each snippet's first x, outermost first, each as the style layer it amounts to
+//   link-t8n      the passage transition each snippet's first link plays: depart, arrive and milliseconds
 //   walks         seeded random walks of the pinned stories that have "walks", into .cache/walks
 //
 // Each case renders as passage "test". Snippets also get a passage "b" = B, and live
-// cases "b" = B(print: time) and "c" = (live: 100ms)[c(stop:)]. Run fetch.mjs first.
+// cases "b" = B(print: time) and "c" = (live: 100ms)[c(stop:)]. A styles or link-t8n
+// case comes after "b" = B, so it has a turn to undo. Run fetch.mjs first.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { handWritten, launch, loadFormat, openPage, pageHtml, recordWalk, replay, settle, storyDataOf, tweePassages } from './lib/harness.mjs';
@@ -269,6 +272,136 @@ async function live(keepErrors) {
   return out;
 }
 
+// ----- styles and passage transitions -----
+
+// Plays each case alone, after passage "b", on eight pages at once. Only `look` moves their clocks.
+async function afterB(look) {
+  const cases = readJson(casesFile);
+  const browser = await launch();
+  const out = [];
+  let next = 0;
+  await Promise.all(Array.from({ length: 8 }, async () => {
+    const { page } = await openPage(browser, blank());
+    await settle(page);
+    await page.clock.pauseAt(1_000_000);
+    for (let i; (i = next++) < cases.length;) {
+      await page.evaluate(showAfterB, cases[i]);
+      out[i] = await look(page);
+    }
+  }));
+  await browser.close();
+  return out;
+}
+
+// Runs in the page.
+function showAfterB(source) {
+  const { $, State, Engine, Passages } = window.__H;
+  const put = (name, text) => Passages.set(name, Passages.create($(`<div name="${name}" tags="">`).text(text)));
+  $('tw-story').empty();
+  State.reset();
+  Passages.clear();
+  put('b', 'B');
+  put('test', source);
+  Engine.goToPassage('b');
+  Engine.goToPassage('test');
+  // The colours the changers set. Harlowe's next tick turns blurred text transparent, and gives a bare float box a background.
+  window.__colours = new Map([...document.querySelectorAll('tw-passage [style]')].map(e => [e, [e.style.color, e.style.backgroundColor]]));
+}
+
+// Runs in the page. An element's own CSS is what its changers set. The browser says where a shape ends up.
+function elementsAroundX() {
+  // Each shadow style's CSS, its colour left out.
+  const SHADOWS = {
+    '-1px -1px 0px, 1px -1px 0px, -1px 1px 0px, 1px 1px 0px': 'outline',
+    '0.08em 0.08em 0.08em': 'shadow',
+    '0.04em 0.04em 0em': 'emboss',
+    '0em 0em 0.02em, -0.2em 0em 0.5em, 0.2em 0em 0.5em': 'smear',
+    '0em 0em 0.08em': 'blur',
+    '0em 0em 0.2em': 'blurrier',
+  };
+  const percent = (part, whole) => +(100 * part / whole).toFixed(1);
+  const describe = el => {
+    const own = el.style, shown = getComputedStyle(el), px = p => parseFloat(shown.getPropertyValue(p)) || 0;
+    if (el.tagName === 'TW-TRANSITION-CONTAINER') return `transition ${el.dataset.t8n} ${parseFloat(own.animationDuration)}`;
+    // Moving text is read at the start of a cycle, where the keyframes' left and top are 0. An opacity that differs
+    // halfway through is the animation's, which hides the element's own.
+    const animations = el.getAnimations();
+    const pauseAt = cycles => animations.forEach(a => { const t = a.effect.getComputedTiming(); a.pause(); a.currentTime = t.delay + cycles * t.duration; });
+    pauseAt(1.5);
+    const halfway = shown.opacity;
+    pauseAt(1);
+
+    // A shape's left edge and width are percentages of the block around it, or of the window for a float box.
+    let block = el.parentElement;
+    while (getComputedStyle(block).display === 'inline') block = block.parentElement;
+    const around = getComputedStyle(block), room = block.clientWidth - parseFloat(around.paddingLeft) - parseFloat(around.paddingRight);
+    const place = shown.display === 'block' ? `${percent(px('margin-left'), room)}+${percent(px('width'), room)}` : 'in the line';
+    const panel = shown.position === 'fixed', box = !panel && own.overflowY === 'auto', button = el.classList.contains('enchantment-button');
+    const size = px('font-size'), lines = +((px('height') / size - 2) / 1.5).toFixed(1);
+    const [colour, background] = window.__colours.get(el) ?? [], marked = background === 'rgba(255, 255, 0, 0.6)';
+    return [
+      panel && `panel ${percent(px('left') + px('margin-left'), innerWidth)},${percent(px('top'), innerHeight)} ${percent(px('width'), innerWidth)}x${percent(px('height'), innerHeight)}`,
+      box && `box ${place}${own.height ? ` ${lines} lines` : ''}`,
+      button && (panel || box ? 'button' : `button ${place}`),
+      own.textAlign && `align ${own.textAlign}${panel || box || button ? '' : ` ${place}`}`,
+      own.fontWeight,
+      own.fontStyle,
+      { underline: 'underline', 'line-through': 'strike' }[own.textDecorationLine],
+      marked && 'mark',
+      { super: 'superscript', sub: 'subscript' }[own.verticalAlign],
+      { '-0.08em': 'condense', '0.1em': 'expand' }[own.letterSpacing],
+      SHADOWS[own.textShadow.replace(/rgba?\([^)]*\) |transparent /g, '')],
+      { 'scaleX(-1)': 'mirror', 'scaleY(-1)': 'upside-down' }[own.transform],
+      own.animationTimingFunction === 'steps(1)' ? 'blink' : own.animationName,
+      colour && `colour ${colour}`,
+      background && !marked && `background ${background}`,
+      own.backgroundImage && `image ${own.backgroundImage.slice(5, -2)}`,
+      own.fontFamily && `font ${own.fontFamily}`,
+      own.fontSize && `size ${+(size / 24).toFixed(2)}`,
+      own.opacity && halfway === shown.opacity && `opacity ${own.opacity}`,
+    ].filter(Boolean).join('; ');
+  };
+  const passage = [...document.querySelectorAll('tw-passage')].pop();
+  const texts = document.createTreeWalker(passage, NodeFilter.SHOW_TEXT);
+  let text = texts.nextNode();
+  while (text && !text.data.includes('x')) text = texts.nextNode();
+  if (!text) return '(no x)';
+  const elements = [];
+  // The passage's own transition container is outermost, and no changer's.
+  for (let el = text.parentElement; el.parentElement !== passage; el = el.parentElement) elements.unshift(describe(el));
+  return elements.filter(Boolean);
+}
+
+// Runs in the page. Follows the passage's first link, noting the transition containers whole passages leave and arrive in.
+function followFirstLink() {
+  const link = [...document.querySelectorAll('tw-passage')].pop().querySelector('tw-link');
+  const seen = window.__transitions = {};
+  window.__observer?.disconnect();
+  window.__observer = new MutationObserver(changes => {
+    for (const { target } of changes)
+      if (target.dataset?.t8n && (target.querySelector('tw-passage') || target.parentElement?.tagName === 'TW-PASSAGE'))
+        seen[target.classList.contains('transition-out') ? 'depart' : 'arrive'] = [target.dataset.t8n, parseFloat(target.style.animationDuration) || 0];
+  });
+  window.__observer.observe(document.querySelector('tw-story'), { subtree: true, attributes: true, childList: true });
+  link?.click();
+}
+
+const styles = () => afterB(async page => {
+  // Past the tick that applies the last styles, and well inside every transition.
+  await page.clock.runFor(48);
+  return page.evaluate(elementsAroundX);
+});
+
+const linkTransitions = () => afterB(async page => {
+  // Past the transitions of the page the link is on.
+  await page.clock.runFor(6000);
+  await page.evaluate(followFirstLink);
+  await page.clock.runFor(100);
+  const { passage, depart, arrive } = await page.evaluate(() => ({ passage: window.__H.State.passage, ...window.__transitions }));
+  // An instant transition's container can be gone before the observer hears of it.
+  return passage === 'b' ? `${depart?.[0] ?? 'instant'} ${arrive?.[0] ?? 'instant'} ${Math.max(depart?.[1] ?? 0, arrive?.[1] ?? 0)}` : '(no passage followed)';
+});
+
 // ----- walks -----
 
 // Two hand-written pages: one of each kind of choice, and fifty seeded draws.
@@ -341,7 +474,7 @@ async function walks(only) {
 
 const kinds = {
   markup: () => snippets('markup'), lists: () => snippets('lists'), errors: () => snippets('errors'),
-  clicks, nav, live: () => live(false), 'live-errors': () => live(true),
+  clicks, nav, live: () => live(false), 'live-errors': () => live(true), styles, 'link-t8n': linkTransitions,
 };
 if (kind === 'walks') await walks(casesFile ? casesFile.split(',') : null);
 else if (kinds[kind] && casesFile && outFile) {
@@ -354,6 +487,7 @@ else if (kinds[kind] && casesFile && outFile) {
        node record.mjs walks [story-id,…]
 
   markup, lists, errors   cases: ["snippet", …]
+  styles, link-t8n        cases: ["snippet", …]
   clicks                  cases: [{ "source": "…", "clicks": [linkIndex, …] }, …]
   nav                     cases: [{ "passages": { "name": ["tags", "text"] }, "go": ["name" | "<undo>" | "<redo>" | "<click N>", …], "debug": true? }, …]
   live, live-errors       cases: [{ "source": "…", "steps": [ms, …], "clicks": { "step": linkIndex }, "holds": { "step": true } }, …]`);

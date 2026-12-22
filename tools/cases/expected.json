@@ -78,5 +78,13 @@
   "operators": {
     "matched": 296,
     "compared": 304
+  },
+  "styles": {
+    "matched": 654,
+    "compared": 6729
+  },
+  "link-t8n": {
+    "matched": 409,
+    "compared": 805
   }
 }
