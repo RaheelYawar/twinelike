@@ -10,7 +10,7 @@ in `COMPATIBILITY.md`.
 
 - **High severity (0 active, 6 fixed)**: silent wrong result or breaks documented Harlowe idioms.
 - **Medium severity (0 active, 11 fixed, 1 reclassified)**: error-message divergence, missing feature an author would expect, or rare-case wrong result.
-- **Low severity (40 active, 8 fixed)**: documented as deliberate or marginal.
+- **Low severity (40 active, 9 fixed)**: documented as deliberate or marginal.
 
 **40 active, all low-severity**: #26 (deliberate: a printed array renders each
 item separately, so markup can't span items, and a datamap prints its names
@@ -36,8 +36,7 @@ hook hiding itself, or copied while hidden, can come back different), #39
 (`(for:)` with a click or hover changer is an error), #44 (a list inside `{…}`
 or formatting inside a list item keeps the rest of the item), #45 (an unpaired
 `<name|` shows as text, where the browser drops it as a tag), #46 (deliberate:
-style changers that give the same styling compare equal), #47
-(`(text-style: "none")` after `(button:)` clears the button), #48 (`(collapse:)` given to
+style changers that give the same styling compare equal), #48 (`(collapse:)` given to
 `(enchant:)` or `(change:)` doesn't collapse the target), #49 (`(source:)` of a command a
 custom macro made is an error), #50 (under the 4.0 profile, colours print and convert as in 3.3.9), #51 (`(rerun: ?passage)` is an error), #52 (a save `(load-game:)` can't load is an error, not a dialog), #53 (deliberate: a `<script>` in a passage doesn't run), #55 (string
 escapes: an unknown escape keeps its backslash, `\0` is NUL, `\u{…}` isn't
@@ -50,7 +49,8 @@ positions, differ), #64 (deliberate: a `(go-to:)` in a passage is part of the
 turn it's in, for `turns` and undo), #65 (a spread parameter given a determiner
 before its last value is unset), #66 (a lambda a data-structure macro copies
 still `is` the original), #67 (a transition enchanted onto `?page` plays once,
-not on every update).
+not on every update), #68 (deliberate: a shadow style after a blurred one shows,
+a flip leaves a block where it is, and two marginal heights differ).
 
 Each section lists its entries in number order; #27 was never used. "Reclassified" means the
 finding was real but misattributed — #7 recorded a Harlowe 4.0 behaviour as a
@@ -909,11 +909,11 @@ An unpaired `<name|` prints as written here, as an unpaired `|name>` does in bot
 
 ### 46. Style changers that give the same styling compare equal (deliberate; found in the `(box:)` slice, 2026-12-01)
 
-Reference compares two changers by macro name and arguments (`is` in `ts/datatypes/changer.ts`), so `(box: "=XX=") is (box: "==XXXX==")` is false there, though both make the same centred half-width box. Here changers compare by the styling they apply, as `StyleSpec` equality promises hosts, so it's true, and so is `(align: "<==") is (align: "<===")`. A story only sees the difference when it compares two changers written differently.
+Reference compares two changers by macro name and arguments (`is` in `ts/datatypes/changer.ts`), so `(box: "=XX=") is (box: "==XXXX==")` is false there, though both make the same centred half-width box. Here changers compare by the styling they apply, as `StyleSpec` equality promises hosts, so it's true, and so are `(align: "<==") is (align: "<===")` and `(text-style: "underline", "strike") is (text-style: "strike")`, where the strike replaces the underline. A story only sees the difference when it compares two changers written differently.
 
-### 47. `(text-style: "none")` after `(button:)` clears the button (found in the `(button:)` slice, 2026-12-01)
+### 47. `(text-style: "none")` after `(button:)` clears the button — ✅ FIXED (2026-12-22)
 
-In 3.3.9 `(button:)` puts its `enchantment-button` class among the changer's attributes and only its width among its styles, and `(text-style: "none")` clears styles alone, so `(button: "=XXX=")+(text-style: "none")[[b]]` is still a button there, at full width. Here a changer's only channel to a host is its `StyleSpec` layers, which `(text-style: "none")` clears, button and all. Matching it would take an attribute channel beside the styles for this one combination.
+**Resolved.** In 3.3.9 `(button:)` puts its `enchantment-button` class among the changer's attributes and only its width among its styles, and `(text-style: "none")` clears styles alone, so `(button: "=XXX=")+(text-style: "none")[[b]]` is still a button there, at full width. `ClearStylesPatch` now leaves such a `Button` where it cleared one, where it used to clear button and all.
 
 ### 48. `(collapse:)` given to `(enchant:)` or `(change:)` doesn't collapse the target (found in the `(source:)` slice, 2026-12-01)
 
@@ -1019,6 +1019,15 @@ Lambdas compare by identity, as reference's `is()` does (`other === this` in `ts
 ### 67. A transition enchanted onto `?page` plays once, not on every update (found with `StyleSpec.TransitionId`, 2026-12-20)
 
 3.3.9 expedites an enchantment's transition by the time since its target, or the nearest element around it, was rendered into. `?page` is `<tw-story>`, which nothing renders into, so the search finds no time and the transition plays in full each time the enchantments update, after every click or timed hook that renders: `(enchant: ?page, (t8n: "dissolve"))` dissolves the whole page in again each time. Here `?page` and `?passage` are both the passage's node, so the transition's `TransitionId` stays the same and a host plays it once, as `?passage`'s does. Telling the two apart in the enchantment pass, and giving a `?page` match a new id on every pass, would fix it.
+
+### 68. Four combinations of style changers come out differently (deliberate; found while merging composed changers, 2026-12-22)
+
+A composition's styles go on one element, the later winning property by property, in 3.3.9 and here (`StyleMerge`). In these four, what 3.3.9's CSS adds up to is either an accident no author wants or something `StyleSpec` has no field for.
+
+- **A shadow style after one that hides its text.** `blur`, `blurrier`, `smear` and `outline` change the text's own colour, transparent or the background's, and a shadow style after them reads that as the colour to draw in. So `(text-style: "blur")+(text-style: "shadow")` shows nothing in 3.3.9, and `(text-style: "blur")` twice doesn't either. Here the later one shows.
+- **A flip beside a block.** `mirror` and `upside-down` set `display: inline-block`, which replaces the `display: block` of an `(align:)` or `(box:)` before them, and a `(button:)`'s in either order. So `(align: "==>")+(text-style: "mirror")[x]` isn't aligned in 3.3.9, and a box there sits in the line with the text around it. Here the block stays one.
+- **A box's height in lines after a float box.** `(float-box: "X", "X=")+(box: "X", 2)` makes the panel two lines tall in 3.3.9. `FloatBoxSpec` measures against the window, so here the panel keeps its own height.
+- **The line height of a size before a superscript or subscript.** 3.3.9's `(text-size:)` sets `line-height` too, which the later style doesn't replace, so `(text-size: 2)+(text-style: "superscript")` makes its line 72 pixels tall there, where a superscript alone makes it 44. Here the size goes, and nothing says how tall the line was.
 
 ---
 

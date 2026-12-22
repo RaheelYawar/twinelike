@@ -11,9 +11,13 @@ namespace Harlowe.Runtime.Macros
   /// <see cref="StyleSpec.Effects"/> (<c>mark</c>, <c>outline</c>, <c>blur</c>,
   /// <c>shudder</c>, …).
   ///
-  /// <para>The sentinel <c>"none"</c> clears any style layers that were
-  /// composed earlier on the same chain — emits a
-  /// <see cref="ClearStylesPatch"/> in front of the layer this call adds, so
+  /// <para>The names apply in order, as a chain of calls would, so a later one
+  /// replaces an earlier one that sets the same thing (<see cref="StyleMerge"/>):
+  /// <c>(text-style: "underline", "strike")</c> is only struck through.</para>
+  ///
+  /// <para>The sentinel <c>"none"</c> clears the names before it in the call,
+  /// and any style layers that were composed earlier on the same chain — emits
+  /// a <see cref="ClearStylesPatch"/> in front of the layer this call adds, so
   /// <c>(text-style: "bold") + (text-style: "none", "italic")</c> produces
   /// italic only.</para>
   ///
@@ -30,7 +34,7 @@ namespace Harlowe.Runtime.Macros
 
     public HarloweValue Invoke(List<HarloweValue> args, MacroContext context)
     {
-      var spec = new StyleSpec();
+      var merge = new StyleMerge();
       bool reset = false;
       for (int i = 0; i < args.Count; i++)
       {
@@ -38,10 +42,18 @@ namespace Harlowe.Runtime.Macros
         if (arg.IsError) return arg;
         if (arg.Kind != HarloweValueKind.String)
           return HarloweValue.OfError($"(text-style:) requires String arguments, got {arg.Kind}");
-        if (!Apply(arg.AsString, spec, ref reset))
+        var style = new StyleSpec();
+        if (!Apply(arg.AsString, style, out bool none))
           return HarloweValue.OfError($"(text-style:) does not recognise style '{arg.AsString}'");
+        if (none)
+        {
+          reset = true;
+          merge = new StyleMerge();
+        }
+        else merge.Add(style);
       }
 
+      var spec = merge.Result();
       if (reset)
       {
         return spec.IsEmpty
@@ -55,17 +67,18 @@ namespace Harlowe.Runtime.Macros
     /// Resolve one style name into either a flag bit on <paramref name="spec"/>,
     /// an effect entry on its effect list, or the reset sentinel. Returns
     /// <c>true</c> if the name was recognised. The reset case sets
-    /// <paramref name="reset"/> rather than mutating the spec — the caller
+    /// <paramref name="none"/> rather than mutating the spec — the caller
     /// expresses it as a leading <see cref="ClearStylesPatch"/>.
     /// </summary>
-    private static bool Apply(string name, StyleSpec spec, ref bool reset)
+    private static bool Apply(string name, StyleSpec spec, out bool none)
     {
+      none = false;
       if (name == null) return false;
       var n = name.ToLowerInvariant();
       switch (n)
       {
         // Reset sentinel
-        case "none": reset = true; return true;
+        case "none": none = true; return true;
 
         // Primitive flags
         case "bold": spec.Bold = true; return true;

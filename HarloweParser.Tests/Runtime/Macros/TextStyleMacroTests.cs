@@ -127,12 +127,10 @@ namespace Harlowe.Tests.Runtime.Macros
     }
 
     [Fact]
-    public void Composed_InBodyPosition_AppliesBothLayers()
+    public void Composed_InBodyPosition_AppliesBothStyles()
     {
       // 2.1A.1: body parser now folds `(m1)+(m2)[hook]` into a single
-      // ChangerChainNode whose expression is BinaryOp(+, m1, m2). Bold wraps
-      // italic wraps content because `+` is left-associative and the left
-      // operand is the outermost wrapper.
+      // ChangerChainNode whose expression is BinaryOp(+, m1, m2).
       var buf = Render("(text-style: \"bold\") + (text-style: \"italic\") [hi]");
       Assert.Equal("<b><i>hi</i></b>", buf.Text);
     }
@@ -174,9 +172,9 @@ namespace Harlowe.Tests.Runtime.Macros
     }
 
     [Fact]
-    public void Composed_EmitsTwoPushAndTwoPopEvents()
+    public void Composed_EmitsOnePushAndOnePopEvent()
     {
-      // (m1)+(m2)[hook] should result in two semantic layers around the hook.
+      // (m1)+(m2)[hook] styles one element, so it's one layer around the hook.
       var buf = RenderRaw("(text-style: \"bold\") + (text-style: \"italic\") [hi]");
       int pushes = 0, pops = 0;
       foreach (var e in buf.Entries)
@@ -184,8 +182,8 @@ namespace Harlowe.Tests.Runtime.Macros
         if (e.Kind == BufferedRenderOutput.Kind.PushStyle) pushes++;
         else if (e.Kind == BufferedRenderOutput.Kind.PopStyle) pops++;
       }
-      Assert.Equal(2, pushes);
-      Assert.Equal(2, pops);
+      Assert.Equal(1, pushes);
+      Assert.Equal(1, pops);
     }
 
     // --- v3.1 styling slice: variadic + extended name set ---

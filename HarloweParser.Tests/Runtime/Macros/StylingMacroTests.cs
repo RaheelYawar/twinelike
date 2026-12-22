@@ -223,14 +223,14 @@ namespace Harlowe.Tests.Runtime.Macros
     // 12px, and of two added together the second wins (measured). Each layer
     // keeps its own multiple of the base size.
     [Theory]
-    [InlineData("(text-size: 2)[a(text-size: 0.5)[b]]", "2rem", "0.5rem")]
-    [InlineData("(text-size: 2)+(text-size: 3)[x]", "2rem", "3rem")]
-    public void TextSize_InsideAnother_KeepsItsOwnSize(string source, string outer, string inner)
+    [InlineData("(text-size: 2)[a(text-size: 0.5)[b]]", "2rem 0.5rem")]
+    [InlineData("(text-size: 2)+(text-size: 3)[x]", "3rem")]
+    public void TextSize_InsideOrAfterAnother_IsItsOwnSize(string source, string expected)
     {
       var sizes = new List<string>();
       foreach (var e in RenderRaw(source).Entries)
         if (e.Kind == BufferedRenderOutput.Kind.PushStyle) sizes.Add(e.Style.FontSize);
-      Assert.Equal(new[] { outer, inner }, sizes);
+      Assert.Equal(expected, string.Join(" ", sizes));
     }
 
     // As 3.3.9 writes it, -0 is 0, and isn't an error.
@@ -477,13 +477,11 @@ namespace Harlowe.Tests.Runtime.Macros
     // --- Composition across the new macros ---
 
     [Fact]
-    public void Compose_ColorAndOpacity_StacksTwoStyleLayers()
+    public void Compose_ColorAndOpacity_ShareOneStyleLayer()
     {
       var buf = RenderRaw("(text-color: \"red\") + (opacity: 0.5) [hi]");
-      int pushes = 0;
-      foreach (var e in buf.Entries)
-        if (e.Kind == BufferedRenderOutput.Kind.PushStyle) pushes++;
-      Assert.Equal(2, pushes);
+      var pushed = buf.Entries.FindAll(e => e.Kind == BufferedRenderOutput.Kind.PushStyle);
+      Assert.Equal(new StyleSpec { Color = "red", Opacity = 0.5 }, Assert.Single(pushed).Style);
     }
 
     // --- v0.1.2 regression: (background:) url() input shape ---

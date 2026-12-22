@@ -12,11 +12,10 @@ namespace Harlowe.Runtime.Macros
   /// <para>Follows the Harlowe 3.3.9 build's <c>macrolib/stylechangers</c>:
   /// a string must be a sizing line, so an empty one is refused too, and without one
   /// the button is full width with no margin, which
-  /// <see cref="ButtonSpec.MarginLeftPercent"/> keeps as <c>null</c>. There the
-  /// button's class is an attribute that <c>(text-style: "none")</c> leaves in
+  /// <see cref="ButtonSpec.MarginLeftPercent"/> keeps as <c>null</c>. What makes
+  /// it a button there is a class, which <c>(text-style: "none")</c> leaves in
   /// place, so <c>(button: "=XXX=")+(text-style: "none")</c> is still a
-  /// full-width button. Here it's part of the style layer, which
-  /// <c>(text-style: "none")</c> clears.</para>
+  /// full-width button (<see cref="ClearStylesPatch"/>).</para>
   /// </summary>
   public class ButtonMacro : IMacro
   {

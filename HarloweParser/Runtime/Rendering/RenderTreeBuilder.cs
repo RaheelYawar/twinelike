@@ -265,8 +265,7 @@ namespace Harlowe.Runtime.Rendering
 
     /// <summary>
     /// Opens one node holding copies of all of <paramref name="styles"/>, a
-    /// changer's layers, closed by one <see cref="PopStyle"/>. Opening a node
-    /// per layer made the tree as deep as the changer was long. Returns false,
+    /// changer's layers, closed by one <see cref="PopStyle"/>. Returns false,
     /// opening nothing, when there are no layers.
     /// </summary>
     public bool PushStyles(List<StyleSpec> styles)

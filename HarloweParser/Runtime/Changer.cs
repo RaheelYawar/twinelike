@@ -281,8 +281,8 @@ namespace Harlowe.Runtime
     /// Compose this changer with <paramref name="other"/>, producing a new
     /// changer whose patch list is <c>this</c>'s followed by
     /// <paramref name="other"/>'s. Reading order: <c>A + B</c> means A's
-    /// patches run before B's against the shared descriptor — so A's styles
-    /// land first (outermost). Matches left-to-right authoring order in
+    /// patches run before B's against the shared descriptor — so where both set
+    /// the same style, B's wins. Matches left-to-right authoring order in
     /// source. It doesn't check <see cref="MaxPatches"/>: the story's own
     /// compositions do that first, and a host composing in code chooses its
     /// own sizes.
@@ -321,6 +321,10 @@ namespace Harlowe.Runtime
     /// <item><b>Styles</b>: emitted once around a single
     /// <paramref name="renderHook"/> call.</item>
     /// </list>
+    ///
+    /// <para>However many changers were composed, their styles are one layer,
+    /// since Harlowe puts them all on the hook's one element. A transition is a
+    /// second layer inside it.</para>
     ///
     /// <para>
     /// <paramref name="ctx"/> is only required when iteration is in play —
@@ -796,7 +800,7 @@ namespace Harlowe.Runtime
     {
       var descriptor = new HookDescriptor();
       for (int i = 0; i < _patches.Count; i++) _patches[i].Apply(descriptor);
-      OpacityFirst(descriptor.Styles);
+      MergeStyles(descriptor.Styles);
       // Reference wraps the hook's contents in its transition container, inside
       // every other style, and only when a transition is named: a time or delay
       // on its own changes nothing. Around a passage link a time on its own
@@ -809,23 +813,14 @@ namespace Harlowe.Runtime
       return descriptor;
     }
 
-    /// <summary>
-    /// Moves the opacity layers to the front, keeping each group's order. A
-    /// changer's styles go on one element in reference, so an opacity fades the
-    /// background it was written with, in <c>(bg: black) + (opacity: 0.5)</c>
-    /// as on <c>?page</c> (recorded on 3.3.9), which a host fading what's
-    /// inside a layer gets only with the opacity outermost.
-    /// </summary>
-    private static void OpacityFirst(List<StyleSpec> styles)
+    /// <summary>Puts one layer in place of several, as reference styles one element with all of a composition's changers. See <see cref="StyleMerge"/>.</summary>
+    private static void MergeStyles(List<StyleSpec> styles)
     {
-      int placed = 0;
-      for (int i = 0; i < styles.Count; i++)
-      {
-        if (styles[i]?.Opacity == null) continue;
-        var layer = styles[i];
-        styles.RemoveAt(i);
-        styles.Insert(placed++, layer);
-      }
+      if (styles.Count < 2) return;
+      var merge = new StyleMerge();
+      for (int i = 0; i < styles.Count; i++) merge.Add(styles[i]);
+      styles.Clear();
+      styles.Add(merge.Result());
     }
 
     /// <summary>True when the composition has a <c>(transition:)</c>, which reference refuses on a passage link.</summary>

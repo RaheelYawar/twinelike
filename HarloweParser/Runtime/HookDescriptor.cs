@@ -27,7 +27,13 @@ namespace Harlowe.Runtime
     /// </summary>
     public bool Enabled = true;
 
-    /// <summary>Styling layers in apply order — outermost first.</summary>
+    /// <summary>
+    /// Styling layers, in the order the patches added them. Once every patch has
+    /// run, <see cref="Changer"/> merges them into one, later styles winning, as
+    /// reference puts them all on the hook's one element, then adds
+    /// <see cref="Transition"/> inside it. So the finished descriptor holds two
+    /// at most, outermost first.
+    /// </summary>
     public List<StyleSpec> Styles = new List<StyleSpec>();
 
     /// <summary>

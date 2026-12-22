@@ -150,7 +150,7 @@ namespace Harlowe.Tests.Runtime
     public void Addition_ChangerPlusChanger_Composes()
     {
       // Goes through StandardMacros so (text-style:) is available; the result
-      // should be a Changer whose layers stack outer-to-inner.
+      // should be a Changer that has both, in that order.
       var v = EvalP("(text-style: \"bold\") + (text-style: \"italic\")");
       Assert.Equal(HarloweValueKind.Changer, v.Kind);
       Assert.Equal(

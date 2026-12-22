@@ -188,9 +188,7 @@ namespace Harlowe.Tests.Runtime
     /// <see cref="StyleSpec.Equals"/>, <see cref="StyleSpec.GetHashCode"/> and
     /// <see cref="StyleSpec.Clone"/>, except that <see cref="StyleSpec.WholePage"/>
     /// styles nothing by itself, so a layer with only it is empty. Setting one
-    /// field at a time catches a new field left out of any of them; a field of
-    /// a type this test doesn't know fails it until the test learns a value for
-    /// that type.
+    /// field at a time catches a new field left out of any of them.
     /// </summary>
     [Fact]
     public void EveryField_TakesPartInIsEmptyEqualsHashAndClone()
@@ -201,18 +199,7 @@ namespace Harlowe.Tests.Runtime
       foreach (var field in fields)
       {
         var spec = new StyleSpec();
-        var type = field.FieldType;
-        if (field.Name == nameof(StyleSpec.Effects)) spec.Effects.Add(TextEffect.Blur);
-        else if (type == typeof(bool)) field.SetValue(spec, true);
-        else if (type == typeof(string)) field.SetValue(spec, "x");
-        else if (type == typeof(double?)) field.SetValue(spec, 0.5);
-        else if (type == typeof(int?)) field.SetValue(spec, 7);
-        else if (type == typeof(long)) field.SetValue(spec, 7L);
-        else if (type == typeof(TextAlignment?)) field.SetValue(spec, TextAlignment.Center);
-        else if (type == typeof(BoxSpec)) field.SetValue(spec, new BoxSpec(50, 25, 3));
-        else if (type == typeof(FloatBoxSpec)) field.SetValue(spec, new FloatBoxSpec(10, 20, 30, 40));
-        else if (type == typeof(ButtonSpec)) field.SetValue(spec, new ButtonSpec(60, 20));
-        else Assert.Fail($"StyleSpec.{field.Name} has a type ({type.Name}) this test doesn't set yet.");
+        SetSample(spec, field);
 
         if (field.Name == nameof(StyleSpec.WholePage)) Assert.True(spec.IsEmpty, "WholePage alone styles nothing");
         else Assert.False(spec.IsEmpty, field.Name + " is left out of IsEmpty");
@@ -222,6 +209,27 @@ namespace Harlowe.Tests.Runtime
         Assert.True(clone.Equals(spec), field.Name + " is left out of Clone");
         Assert.Equal(spec.GetHashCode(), clone.GetHashCode());
       }
+    }
+
+    /// <summary>
+    /// Sets one field of <paramref name="spec"/> to a value that isn't its
+    /// default. A field of a type this doesn't know fails the test until it
+    /// learns a value for that type.
+    /// </summary>
+    internal static void SetSample(StyleSpec spec, System.Reflection.FieldInfo field)
+    {
+      var type = field.FieldType;
+      if (field.Name == nameof(StyleSpec.Effects)) spec.Effects.Add(TextEffect.Blur);
+      else if (type == typeof(bool)) field.SetValue(spec, true);
+      else if (type == typeof(string)) field.SetValue(spec, "x");
+      else if (type == typeof(double?)) field.SetValue(spec, 0.5);
+      else if (type == typeof(int?)) field.SetValue(spec, 7);
+      else if (type == typeof(long)) field.SetValue(spec, 7L);
+      else if (type == typeof(TextAlignment?)) field.SetValue(spec, TextAlignment.Center);
+      else if (type == typeof(BoxSpec)) field.SetValue(spec, new BoxSpec(50, 25, 3));
+      else if (type == typeof(FloatBoxSpec)) field.SetValue(spec, new FloatBoxSpec(10, 20, 30, 40));
+      else if (type == typeof(ButtonSpec)) field.SetValue(spec, new ButtonSpec(60, 20));
+      else Assert.Fail($"StyleSpec.{field.Name} has a type ({type.Name}) SetSample doesn't set yet.");
     }
 
     [Fact]

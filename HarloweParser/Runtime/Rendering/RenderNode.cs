@@ -181,8 +181,8 @@ namespace Harlowe.Runtime.Rendering
   /// Styling layers around <see cref="Children"/>. The flusher emits a
   /// <see cref="IRenderOutput.PushStyle"/> per layer, outermost first, then
   /// the children, then a <see cref="IRenderOutput.PopStyle"/> per layer. A
-  /// changer's layers share one node however many it has, so applying a
-  /// changer adds one level to the tree, which every later walk recurses
+  /// changer's two, its styles and its transition, share one node, so applying
+  /// a changer adds one level to the tree, which every later walk recurses
   /// through.
   /// </summary>
   public class RenderStyleNode : RenderNode, IRenderContainer

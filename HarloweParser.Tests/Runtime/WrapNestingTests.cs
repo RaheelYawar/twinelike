@@ -34,7 +34,7 @@ namespace Harlowe.Tests.Runtime
 
     /// <summary>
     /// The events, compactly: <c>[red</c> opens a layer by its colour,
-    /// background or opacity, <c>&lt;I</c> a region, and a <c>*</c> marks a
+    /// background and opacity, <c>&lt;I</c> a region, and a <c>*</c> marks a
     /// page-wide one.
     /// </summary>
     private static string Events(RenderResult result)
@@ -61,11 +61,12 @@ namespace Harlowe.Tests.Runtime
 
     private static string Name(StyleSpec style)
     {
-      if (style.Color != null) return Colours.TryGetValue(style.Color, out var c) ? c : style.Color;
-      if (style.BackgroundColor != null) return "bg-" + (Colours.TryGetValue(style.BackgroundColor, out var b) ? b : style.BackgroundColor);
-      if (style.Opacity != null) return "opacity";
-      if (style.Bold) return "bold";
-      return "style";
+      var set = new List<string>();
+      if (style.Color != null) set.Add(Colours.TryGetValue(style.Color, out var c) ? c : style.Color);
+      if (style.BackgroundColor != null) set.Add("bg-" + (Colours.TryGetValue(style.BackgroundColor, out var b) ? b : style.BackgroundColor));
+      if (style.Opacity != null) set.Add("opacity");
+      if (style.Bold) set.Add("bold");
+      return set.Count == 0 ? "style" : string.Join("+", set);
     }
 
     // ----- later inside earlier, (change:) outside the rest -----
@@ -148,10 +149,10 @@ namespace Harlowe.Tests.Runtime
     // ----- one changer is one element -----
 
     [Theory]
-    [InlineData("x(enchant: ?page, (bg: black) + (opacity: 0.5))", "[opacity* [bg-black* 'x' ] ]")]
-    [InlineData("(bg: black) + (opacity: 0.5)[x]", "[opacity [bg-black 'x' ] ]")]
+    [InlineData("x(enchant: ?page, (bg: black) + (opacity: 0.5))", "[bg-black+opacity* 'x' ]")]
+    [InlineData("(bg: black) + (opacity: 0.5)[x]", "[bg-black+opacity 'x' ]")]
     [InlineData("x(enchant: ?page, (bg: black))(enchant: ?page, (opacity: 0.5))", "[bg-black* [opacity* 'x' ] ]")]
-    public void AChangersOpacity_ComesFirstAmongItsLayers(string source, string events)
+    public void AChangersOpacity_FadesItsOwnBackground_AndNotAnothers(string source, string events)
     {
       Assert.Equal(events, Events(Render(source)));
     }

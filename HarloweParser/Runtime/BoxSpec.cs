@@ -16,7 +16,7 @@ namespace Harlowe.Runtime
     /// <summary>The box's width, as a percentage (0–100) of its container's width.</summary>
     public readonly double WidthPercent;
 
-    /// <summary>The empty space to the box's left, as a percentage (0–100) of its container's width.</summary>
+    /// <summary>The empty space to the box's left, as a percentage (0–100) of its container's width. Composed with buttons, a box can have a width and margin that add up to more than 100, and runs past its container, as in Harlowe: <c>(box: "X")+(button: "==X")+(button:)</c> is 100 wide with a margin of 66.7.</summary>
     public readonly double MarginLeftPercent;
 
     /// <summary>

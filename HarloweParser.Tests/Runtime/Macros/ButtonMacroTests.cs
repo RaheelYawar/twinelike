@@ -229,12 +229,12 @@ namespace Harlowe.Tests.Runtime.Macros
     // ----- composition -----
 
     [Fact]
-    public void TextStyleNone_ClearsAButtonBeforeIt_ButNotAfter()
+    public void TextStyleNone_WidensAButtonBeforeIt_AndLeavesOneAfter()
     {
-      // 3.3.9 keeps the button here, at full width: its class is an attribute
-      // that (text-style: "none") leaves alone.
-      Assert.Empty(Styles(Render("(button: \"=XXX=\")+(text-style: \"none\")[[b]]")));
-      OnlyButton(Render("(text-style: \"none\")+(button: \"=XXX=\")[[b]]"));
+      // What makes it a button in 3.3.9 is a class, which (text-style: "none")
+      // leaves alone, so all it takes away is the width and margin.
+      Assert.Equal(new ButtonSpec(100, null), OnlyButton(Render("(button: \"=XXX=\")+(text-style: \"none\")[[b]]")));
+      Assert.Equal(new ButtonSpec(60, 20), OnlyButton(Render("(text-style: \"none\")+(button: \"=XXX=\")[[b]]")));
     }
 
     [Fact]
@@ -245,13 +245,14 @@ namespace Harlowe.Tests.Runtime.Macros
       Assert.Empty(Styles(result));
     }
 
-    [Fact]
-    public void ComposesWithOtherChangers_AsSeparateLayers()
+    [Theory]
+    [InlineData("(button:)+(bg: red)[[b]]")]
+    [InlineData("(bg: red)+(button:)[[b]]")]
+    public void ComposesWithOtherChangers_InOneLayer(string source)
     {
-      var styles = Styles(Render("(button:)+(text-colour: red)[[b]]"));
-      Assert.Equal(2, styles.Count);
-      Assert.NotNull(styles[0].Button);
-      Assert.NotNull(styles[1].Color);
+      var layer = Assert.Single(Styles(Render(source)));
+      Assert.Equal(new ButtonSpec(100, null), layer.Button);
+      Assert.NotNull(layer.BackgroundColor);
     }
 
     // ----- ButtonSpec -----

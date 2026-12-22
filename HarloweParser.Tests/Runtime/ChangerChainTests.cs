@@ -188,7 +188,7 @@ namespace Harlowe.Tests.Runtime
     }
 
     [Fact]
-    public void Render_StoredComposition_AppliesBothLayers()
+    public void Render_StoredComposition_AppliesBothStyles()
     {
       var buf = Render(
         "(set: $combo to (text-style: \"bold\") + (text-style: \"italic\"))$combo[x]");
@@ -235,7 +235,7 @@ namespace Harlowe.Tests.Runtime
 
     [Theory]
     [InlineData("(set: $c to (text-style:'bold'))$c+(text-style:'italic')[x]", "<b><i>x</i></b>")]
-    [InlineData("(set: $c to (text-style:'bold'))(text-style:'italic')+$c[x]", "<i><b>x</b></i>")]
+    [InlineData("(set: $c to (text-style:'bold'))(text-style:'italic')+$c[x]", "<b><i>x</i></b>")]
     [InlineData("(text-style:'bold')\n+\n(text-style:'italic')\n[x]", "<b><i>x</i></b>")]
     [InlineData("(text-style:'bold')+(text-style:'italic')(print: 5)", "<b><i>5</i></b>")]
     [InlineData("(text-style:'bold') + [x]", " + <b>x</b>")]

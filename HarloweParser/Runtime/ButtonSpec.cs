@@ -21,14 +21,16 @@ namespace Harlowe.Runtime
   /// </summary>
   public sealed class ButtonSpec
   {
-    /// <summary>The button's width, as a percentage (0–100) of its container's width: 100 unless a sizing line set it.</summary>
+    /// <summary>The button's width, as a percentage (0–100) of its container's width: 100 unless a sizing line set it, or a centred or justified <c>(align:)</c> was composed with it, which makes it 50 at most. Beside a <see cref="StyleSpec.Box"/> or <see cref="StyleSpec.FloatBox"/> on the same layer it's 100, of that box.</summary>
     public readonly double WidthPercent;
 
     /// <summary>
     /// The empty space to the button's left, as a percentage (0–100) of its
     /// container's width, or <c>null</c> when no sizing line was given, which a
     /// host treats as no margin. Kept apart from 0 so <c>(button: "X")</c> and
-    /// <c>(button:)</c> compare unequal, as in Harlowe.
+    /// <c>(button:)</c> compare unequal, as in Harlowe. With the width it can add
+    /// up to more than 100, and the button runs past its container, as in Harlowe:
+    /// <c>(button: "=XXX=")+(button:)</c> is 100 wide with a margin of 20.
     /// </summary>
     public readonly double? MarginLeftPercent;
 

@@ -16,10 +16,16 @@ namespace Harlowe.Runtime
   /// </summary>
   public sealed class FloatBoxSpec
   {
-    /// <summary>The panel's left edge, as a percentage (0–100) of the window's width.</summary>
+    /// <summary>
+    /// The panel's left edge, as a percentage (0–100) of the window's width. A
+    /// left margin composed with it is added, which can take it past 100, as in
+    /// Harlowe: <c>(box: "==X")+(float-box: "==X", "X=")</c> gives 133.3. Beside
+    /// a shudder, sway or fidget effect it's that margin alone, because those
+    /// animate the panel's left edge from 0.
+    /// </summary>
     public readonly double LeftPercent;
 
-    /// <summary>The panel's top edge, as a percentage (0–100) of the window's height.</summary>
+    /// <summary>The panel's top edge, as a percentage (0–100) of the window's height. Beside a rumble, buoy or fidget effect it's 0, because those animate it from there.</summary>
     public readonly double TopPercent;
 
     /// <summary>The panel's width, as a percentage (0–100) of the window's width.</summary>

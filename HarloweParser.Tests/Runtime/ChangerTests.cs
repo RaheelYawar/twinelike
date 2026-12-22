@@ -30,10 +30,11 @@ namespace Harlowe.Tests.Runtime
 
       private static string Describe(StyleSpec s)
       {
-        if (s.Bold) return "bold";
-        if (s.Italic) return "italic";
-        if (s.Underline) return "underline";
-        return "?";
+        var set = new List<string>();
+        if (s.Bold) set.Add("bold");
+        if (s.Italic) set.Add("italic");
+        if (s.Underline) set.Add("underline");
+        return set.Count == 0 ? "?" : string.Join("+", set);
       }
     }
 
@@ -59,26 +60,21 @@ namespace Harlowe.Tests.Runtime
     }
 
     [Fact]
-    public void Compose_StacksLayers_OuterFirst()
+    public void Compose_IsOneLayer()
     {
-      // A.Compose(B) means A wraps B wraps content. Push order: A, B.
-      // Pop order is implicit (reverse-stack on the consumer side); the
-      // adapter is responsible for closing in reverse.
-      var combined = Bold().Compose(Italic());
+      // A composition styles one element in Harlowe, so a host gets one layer
+      // (see StyleMergeTests), however many changers are in it.
       var output = new CapturedOutput();
-      combined.Apply(output, o => o.Text("x"));
-      Assert.Equal(new[] { "P:bold", "P:italic", "T:x", "/P", "/P" }, output.Calls);
+      Bold().Compose(Italic()).Compose(Underline()).Apply(output, o => o.Text("x"));
+      Assert.Equal(new[] { "P:bold+italic+underline", "T:x", "/P" }, output.Calls);
     }
 
     [Fact]
-    public void Compose_ThreeWay_PreservesOrder()
+    public void Compose_ATransitionIsASecondLayer_InsideTheStyles()
     {
-      var combined = Bold().Compose(Italic()).Compose(Underline());
       var output = new CapturedOutput();
-      combined.Apply(output, o => o.Text("x"));
-      Assert.Equal(
-        new[] { "P:bold", "P:italic", "P:underline", "T:x", "/P", "/P", "/P" },
-        output.Calls);
+      Changer.FromTransition(new StyleSpec { Transition = "fade" }).Compose(Bold()).Apply(output, o => o.Text("x"));
+      Assert.Equal(new[] { "P:bold", "P:?", "T:x", "/P", "/P" }, output.Calls);
     }
 
     [Fact]

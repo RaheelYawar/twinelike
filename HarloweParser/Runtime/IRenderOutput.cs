@@ -73,7 +73,7 @@ namespace Harlowe.Runtime
     /// <summary>An in-prose error message produced by a failed expression or macro. Routed through this channel rather than thrown. HtmlRenderOutput HTML-escapes this channel — see the interface-level escaping contract.</summary>
     void Error(string message);
 
-    /// <summary>Open one styling layer. The renderer guarantees a matching <see cref="PopStyle"/> after the wrapped hook content. Multiple PushStyle calls before content nest from outermost (first) to innermost (last).</summary>
+    /// <summary>Open one styling layer. The renderer guarantees a matching <see cref="PopStyle"/> after the wrapped hook content. Multiple PushStyle calls before content nest from outermost (first) to innermost (last). A composed changer opens one layer for all its styles, which <see cref="StyleSpec"/> says how to read together, and one inside it for its transition.</summary>
     void PushStyle(StyleSpec style);
 
     /// <summary>Close the most recently opened styling layer. Always paired with a prior <see cref="PushStyle"/> on the same render path.</summary>

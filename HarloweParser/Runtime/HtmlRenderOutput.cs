@@ -294,7 +294,7 @@ namespace Harlowe.Runtime
       if (style.FontSize != null) AppendCss(sb, ref first, "font-size", style.FontSize, preEscaped: false);
       if (style.Opacity != null) AppendCss(sb, ref first, "opacity", style.Opacity.Value.ToString("R", CultureInfo.InvariantCulture), preEscaped: true);
       if (style.Alignment != null) AppendCss(sb, ref first, "text-align", CssAlignment(style.Alignment.Value), preEscaped: true);
-      if (style.Alignment == TextAlignment.Center && style.AlignCenterOffsetPercent != null)
+      if (IsOffCentre(style))
       {
         // Off-centre alignment: a half-width centred block shifted left by the
         // calibrated margin (mirrors reference Harlowe's off-centre arrows).
@@ -321,12 +321,12 @@ namespace Harlowe.Runtime
         // the parallel CSS for the rare case it's folded into a span alongside a
         // value field — matching the (text-style:"superscript") effect recipe.
         AppendCss(sb, ref first, "vertical-align", "super", preEscaped: true);
-        AppendCss(sb, ref first, "font-size", "0.83em", preEscaped: true);
+        if (style.FontSize == null) AppendCss(sb, ref first, "font-size", "0.83em", preEscaped: true);
       }
       if (style.Effects != null)
       {
         for (int i = 0; i < style.Effects.Count; i++)
-          AppendEffect(sb, ref first, style.Effects[i]);
+          AppendEffect(sb, ref first, style.Effects[i], style);
       }
       // A button's look belongs to the links in it, which a page styles through
       // Harlowe's class: see AppendButton.
@@ -401,6 +401,9 @@ namespace Harlowe.Runtime
       AppendCss(sb, ref first, "width", HarloweValue.FormatNumber(button.WidthPercent) + "%", preEscaped: true);
     }
 
+    private static bool IsOffCentre(StyleSpec style)
+      => style.Alignment == TextAlignment.Center && style.AlignCenterOffsetPercent != null;
+
     private static bool HasTransition(StyleSpec style)
       => style.Transition != null || style.TransitionTime != null || style.TransitionDelay != null
         || style.TransitionSkip != null || style.TransitionDepart != null || style.TransitionArrive != null;
@@ -439,9 +442,20 @@ namespace Harlowe.Runtime
     /// Each recipe is its own helper rather than a table to keep the
     /// per-effect notes legible — these recipes will get tuned as authors
     /// hit edge cases.
+    ///
+    /// <para>An effect shares its span with the rest of <paramref name="style"/>,
+    /// and is written after it, so three declarations give way to what's there.
+    /// Raised or lowered text with a size of its own keeps it. A span that's
+    /// already a block stays one, since <c>inline-block</c> would set it in the
+    /// line, with the text around it beside it. And a shadow that stands in for
+    /// transparent text takes the layer's colour, because <c>currentColor</c> is
+    /// transparent too by then.</para>
     /// </summary>
-    private static void AppendEffect(StringBuilder sb, ref bool first, TextEffect effect)
+    private static void AppendEffect(StringBuilder sb, ref bool first, TextEffect effect, StyleSpec style)
     {
+      bool sized = style.FontSize != null;
+      bool block = style.Box != null || style.FloatBox != null || style.Button != null || IsOffCentre(style);
+      string colour = style.Color != null ? EscapeAttribute(style.Color) : "currentColor";
       switch (effect)
       {
         case TextEffect.Mark:
@@ -449,11 +463,11 @@ namespace Harlowe.Runtime
           break;
         case TextEffect.Superscript:
           AppendCss(sb, ref first, "vertical-align", "super", preEscaped: true);
-          AppendCss(sb, ref first, "font-size", "0.83em", preEscaped: true);
+          if (!sized) AppendCss(sb, ref first, "font-size", "0.83em", preEscaped: true);
           break;
         case TextEffect.Subscript:
           AppendCss(sb, ref first, "vertical-align", "sub", preEscaped: true);
-          AppendCss(sb, ref first, "font-size", "0.83em", preEscaped: true);
+          if (!sized) AppendCss(sb, ref first, "font-size", "0.83em", preEscaped: true);
           break;
         case TextEffect.Condense:
           AppendCss(sb, ref first, "letter-spacing", "-0.08em", preEscaped: true);
@@ -472,24 +486,24 @@ namespace Harlowe.Runtime
           AppendCss(sb, ref first, "text-shadow", "0 1px 0 #fff, 0 -1px 0 #000", preEscaped: true);
           break;
         case TextEffect.Smear:
-          AppendCss(sb, ref first, "text-shadow", "0 0 0.02em #000, 0 0 0.08em currentColor", preEscaped: true);
+          AppendCss(sb, ref first, "text-shadow", "0 0 0.02em #000, 0 0 0.08em " + colour, preEscaped: true);
           AppendCss(sb, ref first, "color", "transparent", preEscaped: true);
           break;
         case TextEffect.Blur:
           AppendCss(sb, ref first, "color", "transparent", preEscaped: true);
-          AppendCss(sb, ref first, "text-shadow", "0 0 0.08em currentColor", preEscaped: true);
+          AppendCss(sb, ref first, "text-shadow", "0 0 0.08em " + colour, preEscaped: true);
           break;
         case TextEffect.Blurrier:
           AppendCss(sb, ref first, "color", "transparent", preEscaped: true);
-          AppendCss(sb, ref first, "text-shadow", "0 0 0.2em currentColor", preEscaped: true);
+          AppendCss(sb, ref first, "text-shadow", "0 0 0.2em " + colour, preEscaped: true);
           AppendCss(sb, ref first, "user-select", "none", preEscaped: true);
           break;
         case TextEffect.Mirror:
-          AppendCss(sb, ref first, "display", "inline-block", preEscaped: true);
+          if (!block) AppendCss(sb, ref first, "display", "inline-block", preEscaped: true);
           AppendCss(sb, ref first, "transform", "scaleX(-1)", preEscaped: true);
           break;
         case TextEffect.UpsideDown:
-          AppendCss(sb, ref first, "display", "inline-block", preEscaped: true);
+          if (!block) AppendCss(sb, ref first, "display", "inline-block", preEscaped: true);
           AppendCss(sb, ref first, "transform", "scaleY(-1)", preEscaped: true);
           break;
         case TextEffect.Blink:
@@ -499,23 +513,23 @@ namespace Harlowe.Runtime
           AppendCss(sb, ref first, "animation", "harlowe-fade-in-out 2s ease-in-out infinite alternate", preEscaped: true);
           break;
         case TextEffect.Shudder:
-          AppendCss(sb, ref first, "display", "inline-block", preEscaped: true);
+          if (!block) AppendCss(sb, ref first, "display", "inline-block", preEscaped: true);
           AppendCss(sb, ref first, "animation", "harlowe-shudder 0.1s linear infinite", preEscaped: true);
           break;
         case TextEffect.Rumble:
-          AppendCss(sb, ref first, "display", "inline-block", preEscaped: true);
+          if (!block) AppendCss(sb, ref first, "display", "inline-block", preEscaped: true);
           AppendCss(sb, ref first, "animation", "harlowe-rumble 0.1s linear infinite", preEscaped: true);
           break;
         case TextEffect.Sway:
-          AppendCss(sb, ref first, "display", "inline-block", preEscaped: true);
+          if (!block) AppendCss(sb, ref first, "display", "inline-block", preEscaped: true);
           AppendCss(sb, ref first, "animation", "harlowe-sway 4s ease-in-out infinite", preEscaped: true);
           break;
         case TextEffect.Buoy:
-          AppendCss(sb, ref first, "display", "inline-block", preEscaped: true);
+          if (!block) AppendCss(sb, ref first, "display", "inline-block", preEscaped: true);
           AppendCss(sb, ref first, "animation", "harlowe-buoy 2s ease-in-out infinite", preEscaped: true);
           break;
         case TextEffect.Fidget:
-          AppendCss(sb, ref first, "display", "inline-block", preEscaped: true);
+          if (!block) AppendCss(sb, ref first, "display", "inline-block", preEscaped: true);
           AppendCss(sb, ref first, "animation", "harlowe-fidget 4s linear infinite", preEscaped: true);
           break;
       }

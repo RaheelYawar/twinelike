@@ -5,8 +5,8 @@
     "sets": ["f1", "f2", "f3", "f4", "f5", "f6", "f7", "f9", "f10", "f12", "f13", "f14", "f15", "f16", "f17", "f18", "f20", "box", "float-box", "button", "arrays", "strings", "source", "show2", "saves", "text-size", "lambdas", "positions", "seed", "dm-altered", "undo", "forget"],
     "about": "Macros added since the test bench started: datasets, (range:), (passage:), (show:), (cond:), (passages:), number names in datamaps, (box:), (float-box:), (button:), the array and string macros, save names and slots, (text-size:)'s errors, lambdas and spread patterns, computed and multiple positions, (seed:), (dm-altered:), (undo:), (forget-undos:) and (link-undo:)'s second string, and others." },
   { "suite": "custom", "probe": "markup",
-    "sets": ["cm1", "cm2", "cm3", "cm4", "cm5", "cm6", "cm7", "cm8", "cm9", "cm10", "cm11", "cm12", "cm13", "cm14", "cm15", "cm16", "cm17", "cm18", "cm19"],
-    "about": "Custom macros, code hooks, typed variables." },
+    "sets": ["cm1", "cm2", "cm3", "cm4", "cm5", "cm6", "cm7", "cm8", "cm9", "cm10", "cm11", "cm12", "cm13", "cm14", "cm15", "cm16", "cm17", "cm18", "cm19", "cm20"],
+    "about": "Custom macros, code hooks, typed variables, and a changer in front of a custom command (cm20)." },
   { "suite": "datamap-names", "probe": "markup", "style": "plain", "reduceErrors": true, "sets": ["dm-names"],
     "about": "(dm-names:), (dm-values:), (dm-entries:) and their order." },
   { "suite": "unset", "probe": "markup", "sets": ["unset", "move"],
@@ -29,7 +29,7 @@
   { "suite": "revisions", "probe": "live", "sets": ["f21", "f22", "f23", "f24", "f25", "f26", "f27", "f31", "f32"],
     "about": "Revisions rendering into each target. f21 recorded only each case's final page." },
   { "suite": "styles", "probe": "styles", "sets": ["shapes", "text-styles", "pairs", "random", "written"],
-    "about": "The style layers around a snippet's first x, against real Harlowe's elements there. Every chain of up to three boxes, float boxes, buttons and alignments (shapes), every chain of up to two text styles, a size and a background and every call of two styles (text-styles), every pair of changers of different kinds (pairs), 2,000 random chains of two to six (random), and our own (written)." },
+    "about": "The style layers around a snippet's first x, against real Harlowe's elements there. Every chain of up to three boxes, float boxes, buttons and alignments (shapes), every chain of up to two text styles, a size and a background and every call of two styles (text-styles), every pair of changers of different kinds (pairs), 2,000 random chains of two to six (random), and our own (written). Not matched by design: a flip beside a block, and a box's lines after a float box (MACRO-DIVERGENCES.md #68). Not matched yet, and in TODO.md: an (align:) that should be half as wide, and written's last three." },
   { "suite": "link-t8n", "probe": "link-t8n", "sets": ["mixes", "written"],
     "about": "The passage transition a snippet's first link plays: every mix of the link's own changer, an enchantment, a click or hover region, a (change:) and a hook around it, on four kinds of link (mixes), and our own (written)." }
 ]

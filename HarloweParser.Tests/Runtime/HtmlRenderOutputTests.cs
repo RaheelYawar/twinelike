@@ -593,6 +593,77 @@ namespace Harlowe.Tests.Runtime
       Assert.Contains("font-size: 0.83em;", buf.Text);
     }
 
+    // ----- what gives way to the rest of a layer -----
+
+    [Theory]
+    [InlineData(TextEffect.Superscript, "font-size: 2rem; vertical-align: super;")]
+    [InlineData(TextEffect.Subscript, "font-size: 2rem; vertical-align: sub;")]
+    public void RaisedOrLoweredText_WithASize_HasThatSize(TextEffect effect, string css)
+    {
+      Assert.Equal("<span style=\"" + css + "\">x</span>", Rendered(With(new StyleSpec { FontSize = "2rem" }, effect)));
+      if (effect == TextEffect.Superscript)
+        Assert.Equal("<span style=\"" + css + "\">x</span>", Rendered(new StyleSpec { FontSize = "2rem", Superscript = true }));
+    }
+
+    [Theory]
+    [InlineData(TextEffect.Mirror)]
+    [InlineData(TextEffect.UpsideDown)]
+    [InlineData(TextEffect.Shudder)]
+    [InlineData(TextEffect.Rumble)]
+    [InlineData(TextEffect.Sway)]
+    [InlineData(TextEffect.Buoy)]
+    [InlineData(TextEffect.Fidget)]
+    public void AMovingOrFlippedBlock_StaysABlock(TextEffect effect)
+    {
+      var blocks = new[]
+      {
+        new StyleSpec { Box = new BoxSpec(50, 25, null) },
+        FloatBox(),
+        new StyleSpec { Button = new ButtonSpec(100, null) },
+        new StyleSpec { Alignment = TextAlignment.Center, AlignCenterOffsetPercent = 17 },
+      };
+      foreach (var block in blocks)
+      {
+        string html = Rendered(With(block, effect));
+        Assert.Contains("display: block;", html);
+        Assert.DoesNotContain("inline-block", html);
+      }
+      // Text in a line has to be a block of its own to move or turn.
+      Assert.Contains("display: inline-block;", Rendered(With(new StyleSpec { Color = "red" }, effect)));
+    }
+
+    // They hide the text and show its shadow, whose currentColor would be the hidden text's.
+    [Theory]
+    [InlineData(TextEffect.Smear, "0 0 0.02em #000, 0 0 0.08em ")]
+    [InlineData(TextEffect.Blur, "0 0 0.08em ")]
+    [InlineData(TextEffect.Blurrier, "0 0 0.2em ")]
+    public void ABlurredColour_IsItsShadows(TextEffect effect, string shadow)
+    {
+      Assert.Contains("text-shadow: " + shadow + "red;", Rendered(With(new StyleSpec { Color = "red" }, effect)));
+      Assert.Contains("text-shadow: " + shadow + "a&quot;b;", Rendered(With(new StyleSpec { Color = "a\"b" }, effect)));
+      Assert.Contains("text-shadow: " + shadow + "currentColor;", Rendered(With(new StyleSpec(), effect)));
+    }
+
+    [Fact]
+    public void ABoxesOwnBackgroundAndButton_FillIt()
+    {
+      // The button's width is capped at the box's.
+      Assert.Equal(
+        "<span class=\"enchantment-button\" style=\"background-color: red; display: block; width: 50%; max-width: 50%; margin-left: 25%; overflow-y: auto; padding: 1em; display: block; width: 100%;\">x</span>",
+        Rendered(new StyleSpec { BackgroundColor = "red", Box = new BoxSpec(50, 25, null), Button = new ButtonSpec(100, null) }));
+      var panel = FloatBox();
+      panel.Button = new ButtonSpec(100, null);
+      string html = Rendered(panel);
+      Assert.Contains("max-width: 60vw;", html);
+      Assert.EndsWith("display: block; width: 100%;\">x</span>", html);
+    }
+
+    private static StyleSpec With(StyleSpec style, TextEffect effect)
+    {
+      style.Effects.Add(effect);
+      return style;
+    }
+
     // ----- (box:) -----
 
     [Fact]

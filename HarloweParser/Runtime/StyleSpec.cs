@@ -10,6 +10,15 @@ namespace Harlowe.Runtime
   /// TextMeshPro tags for Unity, BBCode for Godot, ANSI escapes for a
   /// terminal, and so on.
   ///
+  /// <para>A layer is one element in Harlowe's terms. A composition's changers
+  /// all style the same one, as in <c>(box: "=XX=")+(bg: blue)+(button:)</c>, so
+  /// its fields hold together: the background fills the box, and so does the
+  /// button. An animation, a mirror or an upside-down effect moves or turns the
+  /// whole block where the layer has a box, float box, button or alignment, so
+  /// <c>(text-style: "mirror")+(align: "==&gt;")</c> puts the text at the left
+  /// edge. Only a composition's transition is a layer of its own, inside its
+  /// styles, as Harlowe puts it in an element of its own.</para>
+  ///
   /// <para>Named-flag fields cover the canonical typographic styles; value
   /// fields carry user-supplied strings (color names, font families) that
   /// styling macros pass through verbatim. <see cref="Effects"/> carries the
@@ -47,10 +56,10 @@ namespace Harlowe.Runtime
     /// <summary>CSS-style color string (e.g. <c>"red"</c>, <c>"#ff8800"</c>, <c>"rgb(255,0,0)"</c>). Unparsed — engines map as-is.</summary>
     public string Color;
 
-    /// <summary>Background color, same format as <see cref="Color"/>. Set by <c>(background:)</c> when given a colour-shaped string.</summary>
+    /// <summary>Background color, same format as <see cref="Color"/>. Set by <c>(background:)</c> when given a colour-shaped string. A layer has this or <see cref="TextEffect.Mark"/>, not both, and either fills its box, float box or button.</summary>
     public string BackgroundColor;
 
-    /// <summary>Background image URL. Set by <c>(background:)</c> when given a URL-shaped string. Engines without an image channel may drop this.</summary>
+    /// <summary>Background image URL. Set by <c>(background:)</c> when given a URL-shaped string. Drawn over the layer's <see cref="BackgroundColor"/> when it has both. Engines without an image channel may drop this.</summary>
     public string BackgroundImage;
 
     /// <summary>Font family name, e.g. <c>"Times New Roman"</c>.</summary>
@@ -62,10 +71,22 @@ namespace Harlowe.Runtime
     /// (<c>"1.5rem"</c>): n times the story's base text size, whatever the size
     /// around it, as Harlowe sets 24 × n pixels, 24 being its base. Read
     /// <c>rem</c> as a multiple of your own base size.
+    ///
+    /// <para>Beside a superscript or subscript, it's the size of that raised or
+    /// lowered text, in place of the 0.83em it has without one. What Harlowe
+    /// measures in em on the same layer, a box's padding and lines and how far
+    /// an animation moves, grows with it: <c>(box: "X", 2)+(text-size: 2)</c> is
+    /// 5em tall at 48 pixels, so 240.</para>
     /// </summary>
     public string FontSize;
 
-    /// <summary>Opacity in the range 0..1, or <c>null</c> if unset. Set by <c>(opacity:)</c>.</summary>
+    /// <summary>
+    /// Opacity in the range 0..1, or <c>null</c> if unset. Set by
+    /// <c>(opacity:)</c>. It fades all of the layer, its background included. A
+    /// layer that has <see cref="TextEffect.Blink"/> or
+    /// <see cref="TextEffect.FadeInOut"/> doesn't have one, since they animate
+    /// the opacity itself.
+    /// </summary>
     public double? Opacity;
 
     /// <summary>Text alignment, or <c>null</c> if unset. Set by <c>(align:)</c>.</summary>
@@ -75,7 +96,8 @@ namespace Harlowe.Runtime
     /// For an <em>off-centre</em> <c>(align:)</c> arrow (e.g. <c>"=&gt;&lt;=="</c>),
     /// the margin-left percentage (0–50) that shifts the centred block; <c>null</c>
     /// for true centre (the balanced <c>"=&gt;&lt;="</c>) and for every non-centre
-    /// alignment. Only meaningful alongside <see cref="TextAlignment.Center"/>.
+    /// alignment, and on a layer with a box, float box or button, whose own
+    /// margin holds it. Only meaningful alongside <see cref="TextAlignment.Center"/>.
     /// Mirrors reference Harlowe, which renders off-centre alignment as a
     /// calibrated <c>margin-left</c> on a half-width centred block.
     /// </summary>
@@ -125,16 +147,20 @@ namespace Harlowe.Runtime
     /// <summary>Around a passage link, how the next passage arrives, from <c>(transition-arrive:)</c>. Same names as <see cref="Transition"/>.</summary>
     public string TransitionArrive;
 
-    /// <summary>From <c>(box:)</c>: the hook is a block of the given width, margin and height, or <c>null</c> when it isn't a box.</summary>
+    /// <summary>From <c>(box:)</c>: the hook is a block of the given width, margin and height, or <c>null</c> when it isn't a box. A composed layer has a box or a float box, not both, and it already holds what the composition's buttons and alignments do to its width and margin.</summary>
     public BoxSpec Box;
 
     /// <summary>From <c>(float-box:)</c>: the hook is a panel fixed to the window, or <c>null</c> when it isn't one.</summary>
     public FloatBoxSpec FloatBox;
 
-    /// <summary>From <c>(button:)</c>: the links in the hook are drawn as buttons, or <c>null</c> when they aren't.</summary>
+    /// <summary>From <c>(button:)</c>: the links in the hook are drawn as buttons, or <c>null</c> when they aren't. Beside a <see cref="Box"/> or <see cref="FloatBox"/>, the button fills it.</summary>
     public ButtonSpec Button;
 
-    /// <summary>Effect names from variadic <c>(text-style:)</c> that don't have a primitive flag — order preserved for diagnostic clarity; engines may ignore unsupported entries. <c>readonly</c> so the non-null invariant is enforced at the type system: callers mutate via <c>Add</c>/<c>Clear</c>/index, never by reassigning the field.</summary>
+    /// <summary>
+    /// Effect names from variadic <c>(text-style:)</c> that don't have a primitive flag — order preserved for diagnostic clarity; engines may ignore unsupported entries. <c>readonly</c> so the non-null invariant is enforced at the type system: callers mutate via <c>Add</c>/<c>Clear</c>/index, never by reassigning the field.
+    ///
+    /// <para>The library's own changers leave at most one of each of these: superscript and subscript; condense and expand; outline, shadow, emboss, smear, blur and blurrier; mirror and upside-down; and the seven animations, blink, fade-in-out, shudder, rumble, sway, buoy and fidget.</para>
+    /// </summary>
     public readonly List<TextEffect> Effects = new List<TextEffect>();
 
     /// <summary>

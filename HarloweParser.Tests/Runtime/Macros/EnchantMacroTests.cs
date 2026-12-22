@@ -130,11 +130,11 @@ namespace Harlowe.Tests.Runtime.Macros
     }
 
     [Fact]
-    public void Enchant_ComposedChanger_NestsLayers()
+    public void Enchant_ComposedChanger_IsOneLayer()
     {
       var buf = Render("|m>[x](enchant: ?m, (text-style: \"bold\") + (text-style: \"italic\"))", out _);
-      // Outer = first composed layer (bold), inner = italic.
-      Assert.Equal("<b><i>x</></>", Styled(buf));
+      var layer = Assert.Single(buf.Entries.FindAll(e => e.Kind == BufferedRenderOutput.Kind.PushStyle)).Style;
+      Assert.Equal(new StyleSpec { Bold = true, Italic = true }, layer);
     }
 
     [Fact]

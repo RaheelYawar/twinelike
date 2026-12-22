@@ -169,18 +169,20 @@ namespace Harlowe.Tests.Runtime.Rendering
     }
 
     [Theory]
-    [InlineData("(text-style: \"bold\")+(text-style: \"italic\")+(text-colour: red)[loud]")]
-    [InlineData("(set: $c to (text-style: \"bold\")+(text-style: \"italic\")+(text-colour: red))$c[loud]")]
-    public void Builder_ComposedChanger_IsOneStyleNodeHoldingEveryLayer(string source)
+    [InlineData("(text-style: \"bold\")+(text-style: \"italic\")+(t8n: \"fade\")+(text-colour: red)[loud]")]
+    [InlineData("(set: $c to (text-style: \"bold\")+(text-style: \"italic\")+(t8n: \"fade\")+(text-colour: red))$c[loud]")]
+    public void Builder_ComposedChanger_IsOneStyleNodeHoldingBothLayers(string source)
     {
-      // A node per layer made the tree as deep as the changer was long, and
-      // the passes after a render recurse through every level.
+      // One level of the tree, which the passes after a render recurse through:
+      // the changer's styles in one layer, and its transition in another.
       RenderViaTree(source, out var root);
       var style = Assert.IsType<RenderStyleNode>(Assert.Single(root.Children));
-      Assert.Equal(3, style.Styles.Count);
+      Assert.Equal(2, style.Styles.Count);
       Assert.True(style.Styles[0].Bold);
-      Assert.True(style.Styles[1].Italic);
-      Assert.NotNull(style.Styles[2].Color);
+      Assert.True(style.Styles[0].Italic);
+      Assert.NotNull(style.Styles[0].Color);
+      Assert.Null(style.Styles[0].Transition);
+      Assert.Equal("fade", style.Styles[1].Transition);
       Assert.IsType<RenderHookNode>(Assert.Single(style.Children));
     }
 

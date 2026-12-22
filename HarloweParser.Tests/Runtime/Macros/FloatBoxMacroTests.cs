@@ -180,13 +180,14 @@ namespace Harlowe.Tests.Runtime.Macros
       OnlyFloatBox(label);
     }
 
-    [Fact]
-    public void ComposesWithOtherChangers_AsSeparateLayers()
+    [Theory]
+    [InlineData("(float-box: \"=X=\", \"=Y=\")+(bg: red)[a]")]
+    [InlineData("(bg: red)+(float-box: \"=X=\", \"=Y=\")[a]")]
+    public void ComposesWithOtherChangers_InOneLayer(string source)
     {
-      var styles = Styles(Render("(float-box: \"=X=\", \"=Y=\")+(text-colour: red)[a]"));
-      Assert.Equal(2, styles.Count);
-      Assert.NotNull(styles[0].FloatBox);
-      Assert.NotNull(styles[1].Color);
+      var layer = Assert.Single(Styles(Render(source)));
+      Assert.Equal(new FloatBoxSpec(Percent(1, 3), Percent(1, 3), Percent(1, 3), Percent(1, 3)), layer.FloatBox);
+      Assert.NotNull(layer.BackgroundColor);
     }
 
     [Fact]

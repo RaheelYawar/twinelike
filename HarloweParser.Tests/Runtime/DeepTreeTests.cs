@@ -243,18 +243,19 @@ namespace Harlowe.Tests.Runtime
       return n;
     }
 
-    // Each of a changer's layers was its own node, nested, and the passes after
-    // a render recurse through every level: 2,048 layers overflowed, and so did
-    // a 32-layer changer on each of 120 nested hooks.
+    // Each of a changer's styles was its own node, nested, and the passes after
+    // a render recurse through every level: 2,048 of them overflowed, and so
+    // did a 32-part changer on each of 120 nested hooks. They're one layer now,
+    // so only the hooks nest.
     [Theory]
-    [InlineData(10, "$c[x]", 1024)]
-    [InlineData(5, "NEST", 120 * 32)]
-    [InlineData(9, "|a>[x](enchant: ?a, $c)", 512)]
-    [InlineData(9, "x(change: ?page, $c)", 512)]
-    [InlineData(9, "|a>[x](click: ?a, $c)[y]", 512)]
-    [InlineData(9, "$c[[[go->Start]]]", 512)]
-    [InlineData(9, "|h)[x]$c(show: ?h)", 512)]
-    public void AManyLayeredChanger_RendersOnASmallStack(int doublings, string use, int pushes)
+    [InlineData(10, "$c[x]", 1)]
+    [InlineData(5, "NEST", 120)]
+    [InlineData(9, "|a>[x](enchant: ?a, $c)", 1)]
+    [InlineData(9, "x(change: ?page, $c)", 1)]
+    [InlineData(9, "|a>[x](click: ?a, $c)[y]", 1)]
+    [InlineData(9, "$c[[[go->Start]]]", 1)]
+    [InlineData(9, "|h)[x]$c(show: ?h)", 1)]
+    public void AManyPartChanger_IsOneLayerOnASmallStack(int doublings, string use, int pushes)
     {
       if (use == "NEST")
       {
@@ -271,7 +272,7 @@ namespace Harlowe.Tests.Runtime
     }
 
     [Fact]
-    public void AManyLayeredChangerEnchantingNestedHooks_RendersOnASmallStack()
+    public void AManyPartChangerEnchantingNestedHooks_RendersOnASmallStack()
     {
       var body = new StringBuilder(Doubled(9));
       for (int i = 0; i < 100; i++) body.Append("|a>[");
@@ -280,32 +281,33 @@ namespace Harlowe.Tests.Runtime
       RenderResult result = null;
       OnASmallStack(() => result = new StorySession(story).Render());
       Assert.Equal("", Errors(result));
-      Assert.Equal(100 * 512, Pushes(result));
+      Assert.Equal(100, Pushes(result));
     }
 
-    // A changer's layers come off together, as they went on.
+    // A changer's two layers, its styles and its transition, come off together,
+    // as they went on.
     [Fact]
-    public void AManyLayeredEnchantment_IsReappliedNotDoubledAfterAClick()
+    public void ATwoLayeredEnchantment_IsReappliedNotDoubledAfterAClick()
     {
-      const string C = "(set: $c to (text-style:'bold')+(text-style:'italic')+(text-colour:red))";
+      const string C = "(set: $c to (text-style:'bold')+(text-colour:red)+(t8n:'fade'))";
       var session = new StorySession(Story(("Start", C + "|a>[x](enchant: ?a, $c)(link: 'go')[y]")));
       var page = session.Render();
-      Assert.Equal(3, Pushes(page));
+      Assert.Equal(2, Pushes(page));
       string region = null;
       foreach (var entry in page.Entries)
         if (entry.Kind == BufferedRenderOutput.Kind.BeginInteractive) region = entry.Region.Id;
       var after = session.DispatchEvent(region);
-      Assert.Equal(3, Pushes(after));
+      Assert.Equal(2, Pushes(after));
       Assert.Equal("xy", after.Text);
     }
 
     [Fact]
-    public void AManyLayeredArmedRegion_LosesEveryLayerWhenClicked()
+    public void ATwoLayeredArmedRegion_LosesBothLayersWhenClicked()
     {
-      const string C = "(set: $c to (text-style:'bold')+(text-style:'italic')+(text-colour:red))";
+      const string C = "(set: $c to (text-style:'bold')+(text-colour:red)+(t8n:'fade'))";
       var session = new StorySession(Story(("Start", C + "|a>[x](click: ?a, $c)[y]")));
       var page = session.Render();
-      Assert.Equal(3, Pushes(page));
+      Assert.Equal(2, Pushes(page));
       string region = null;
       foreach (var entry in page.Entries)
         if (entry.Kind == BufferedRenderOutput.Kind.BeginInteractive) region = entry.Region.Id;
@@ -314,13 +316,13 @@ namespace Harlowe.Tests.Runtime
       Assert.Equal("xy", after.Text);
     }
 
-    // A layered changer is one level of the page now, so the page-depth limit
-    // takes twice as many of these to reach, but it still stops them.
+    // A changer is one level of the page, whether it has one layer or two, so
+    // the page-depth limit takes thousands of these to reach, but it stops them.
     [Theory]
-    [InlineData("(enchant: ?h, (text-style: \"bold\") + (text-style: \"italic\"))")]
-    [InlineData("(change: ?h, (text-style: \"bold\") + (text-style: \"italic\"))")]
-    [InlineData("(click: ?h, (text-style: \"bold\") + (text-style: \"italic\"))[x]")]
-    public void ThousandsOfLayeredChangersOnOneHook_StopWithAnErrorOnASmallStack(string macro)
+    [InlineData("(enchant: ?h, (text-style: \"bold\") + (t8n: \"fade\"))")]
+    [InlineData("(change: ?h, (text-style: \"bold\") + (t8n: \"fade\"))")]
+    [InlineData("(click: ?h, (text-style: \"bold\") + (t8n: \"fade\"))[x]")]
+    public void ThousandsOfTwoLayeredChangersOnOneHook_StopWithAnErrorOnASmallStack(string macro)
     {
       var body = new StringBuilder("|h>[a]");
       for (int i = 0; i < 10000; i++) body.Append(macro);
@@ -356,7 +358,7 @@ namespace Harlowe.Tests.Runtime
     {
       var result = new StorySession(Story(("Start",
         Doubled(10) + "$c[x](set: $d to $c + (text-style: 'italic'))(print: $d is 0)"))).Render();
-      Assert.Equal(1024, Pushes(result));
+      Assert.Equal(1, Pushes(result));
       Assert.Contains("more than 1024 parts", Errors(result));
     }
 
@@ -379,7 +381,7 @@ namespace Harlowe.Tests.Runtime
       RenderResult result = null;
       OnASmallStack(() => result = new StorySession(Story(("Start", Doubled(30) + "$c[x]"))).Render());
       Assert.Contains("more than 1024 parts", Errors(result));
-      Assert.Equal(1024, Pushes(result));
+      Assert.Equal(1, Pushes(result));
     }
 
     [Theory]
@@ -395,7 +397,7 @@ namespace Harlowe.Tests.Runtime
       // Past the limit the chain is spent, and its last hook shows unstyled,
       // as it does after a right side that isn't a changer.
       Assert.Equal("x", result.Text);
-      Assert.Equal(errors ? 0 : 1024, Pushes(result));
+      Assert.Equal(errors ? 0 : 1, Pushes(result));
     }
 
     [Theory]
@@ -409,21 +411,24 @@ namespace Harlowe.Tests.Runtime
       Assert.Equal(errors, Errors(result).Contains("more than 1024 parts"));
       // Past the limit the command doesn't run at all.
       Assert.Equal(errors ? "" : "x", result.Text);
-      Assert.Equal(errors ? 0 : 513, Pushes(result));
+      Assert.Equal(errors ? 0 : 1, Pushes(result));
     }
 
     [Fact]
     public void ASaved1024PatchChanger_Loads()
     {
       // A save holds the turn as it began, so the changer is set a turn before.
-      var session = new StorySession(Story(("Start", Doubled(10)), ("Next", "$c[x]")));
+      var session = new StorySession(Story(("Start", Doubled(10)), ("Next", "$c[x]"), ("Again", "(set: $c to $c + $c)")));
       session.Render();
       session.Goto("Next");
       Assert.True(session.SaveGame("slot"));
       Assert.True(session.LoadGame("slot"));
       Assert.True(session.TryGetVariable("c", out var c));
       Assert.Equal(HarloweValueKind.Changer, c.Kind);
-      Assert.Equal(1024, Pushes(session.Render()));
+      Assert.Equal(1, Pushes(session.Render()));
+      // It still has all its parts, so one more is refused.
+      session.Goto("Again");
+      Assert.Contains("more than 1024 parts", Errors(session.Render()));
     }
 
     /// <summary>Hands back every save with one change made to it.</summary>

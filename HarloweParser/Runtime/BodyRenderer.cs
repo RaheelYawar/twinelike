@@ -1778,8 +1778,10 @@ namespace Harlowe.Runtime
     /// <c>(error:)</c> hand their value to the running custom macro, which stops
     /// its body. A custom command renders its hook through its changer, with the
     /// temp variables it captured added to the ones in view here.
-    /// <paramref name="attached"/> is a changer written just before the command,
-    /// which applies outside the command's own.
+    /// <paramref name="attached"/> is a changer written just before the command.
+    /// The two are one composition, and it comes after the command's own, so
+    /// its styles win: <c>(text-colour: red)($m:)</c> is red whatever colour
+    /// the macro's <c>(output:)</c> hook has.
     /// </summary>
     private void RunCommand(CommandValue command, Changer attached = null)
     {
@@ -1847,7 +1849,11 @@ namespace Harlowe.Runtime
             _output.Error(error);
             return;
           }
-          var changer = attached != null ? attached.Compose(own) : own;
+          // 3.3.9 runs an attached changer on a descriptor the command's own has
+          // already been run on (TwineScript_Attach in the build's
+          // datatypes/customcommand). 4.0's runCommand has them the other way
+          // round, with no word of why: see COMPATIBILITY.md.
+          var changer = attached != null ? own.Compose(attached) : own;
           if (changer.Live != null)
           {
             // Reference's refusal, as for a built-in command, and the

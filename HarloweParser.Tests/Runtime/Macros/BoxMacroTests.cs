@@ -277,14 +277,14 @@ namespace Harlowe.Tests.Runtime.Macros
       Assert.Equal("x a y", Shown(Render("x (box:\"=X=\") [a] y")));
     }
 
-    [Fact]
-    public void ComposesWithOtherChangers_AsSeparateLayers()
+    [Theory]
+    [InlineData("(box:\"=XX=\")+(bg: red)[a]")]
+    [InlineData("(bg: red)+(box:\"=XX=\")[a]")]
+    public void ComposesWithOtherChangers_InOneLayer(string source)
     {
-      var styles = Styles(Render("(box:\"=XX=\")+(text-colour: red)[a]"));
-      Assert.Equal(2, styles.Count);
-      Assert.Equal(new BoxSpec(50, 25, null), styles[0].Box);
-      Assert.NotNull(styles[1].Color);
-      Assert.Null(styles[1].Box);
+      var layer = Assert.Single(Styles(Render(source)));
+      Assert.Equal(new BoxSpec(50, 25, null), layer.Box);
+      Assert.NotNull(layer.BackgroundColor);
     }
 
     [Fact]

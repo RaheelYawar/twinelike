@@ -15,7 +15,10 @@ namespace Harlowe.Runtime
 
   /// <summary>
   /// Patch produced by style changers like <c>(text-style:)</c>. Appends one
-  /// <see cref="StyleSpec"/> layer to the descriptor's style list.
+  /// <see cref="StyleSpec"/> layer to the descriptor's style list, which
+  /// <see cref="Changer"/> merges into one once every patch has run. The merge
+  /// only reads <see cref="Style"/>, which every changer composed from this
+  /// patch shares.
   /// </summary>
   public class StylePatch : IChangerPatch
   {
@@ -31,15 +34,25 @@ namespace Harlowe.Runtime
 
   /// <summary>
   /// Patch produced by <c>(text-style: "none")</c>: clears any style layers
-  /// accumulated by patches that ran earlier in the same composition. Matches
-  /// the reference Harlowe semantics where the <c>none</c> sentinel wipes prior
-  /// text-style layers from the descriptor. Patches that follow this one still
+  /// accumulated by patches that ran earlier in the same composition, of every
+  /// kind, as reference's <c>d.styles = []</c> does (<c>(text-style:)</c> in
+  /// <c>ts/macrolib/stylechangers.ts</c>). Patches that follow this one still
   /// add their styles normally — composing <c>(text-style: "bold") +
   /// (text-style: "none", "italic")</c> yields italic only.
+  ///
+  /// <para>A button stays one. Reference's <c>(button:)</c> makes it with a
+  /// class, through <c>d.attr</c>, so all it loses is its width and margin,
+  /// which leaves it as wide as its container.</para>
   /// </summary>
   public class ClearStylesPatch : IChangerPatch
   {
-    public void Apply(HookDescriptor descriptor) => descriptor.Styles.Clear();
+    public void Apply(HookDescriptor descriptor)
+    {
+      bool button = false;
+      for (int i = 0; i < descriptor.Styles.Count; i++) button |= descriptor.Styles[i]?.Button != null;
+      descriptor.Styles.Clear();
+      if (button) descriptor.Styles.Add(new StyleSpec { Button = new ButtonSpec(100, null) });
+    }
 
     public override bool Equals(object obj) => obj is ClearStylesPatch;
 
