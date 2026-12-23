@@ -108,18 +108,18 @@ namespace Harlowe.Runtime
     /// transition names in lower case with hyphens removed, such as
     /// <c>"dissolve"</c>, <c>"fade"</c> or <c>"slideleft"</c>. Harlowe's
     /// transitions last 800 ms unless <see cref="TransitionTime"/> says otherwise.
-    /// On a layer with <see cref="PassageLink"/>, how the link itself appears, not
-    /// the passage it leads to.
+    /// On a layer with <see cref="PassageLink"/>, how the link itself or what's in
+    /// its label appears, not the passage it leads to.
     /// </summary>
     public string Transition;
 
     /// <summary>Milliseconds the transition takes, from <c>(transition-time:)</c>. On a layer with <see cref="PassageLink"/>, the passage transition takes that long too, and this can be the only transition field set. Any other layer with it has a <see cref="Transition"/>.</summary>
     public double? TransitionTime;
 
-    /// <summary>Milliseconds before the transition starts, from <c>(transition-delay:)</c>. The hook is hidden until then.</summary>
+    /// <summary>Milliseconds before the transition starts, from <c>(transition-delay:)</c>. The hook is hidden until then. Set only with a <see cref="Transition"/>.</summary>
     public double? TransitionDelay;
 
-    /// <summary>From <c>(transition-skip:)</c>: milliseconds to advance the transition by on each frame the player holds a key, mouse button or touch, the delay included, as 3.3.9's <c>transitionIn</c> does on each animation frame.</summary>
+    /// <summary>From <c>(transition-skip:)</c>: milliseconds to advance the transition by on each frame the player holds a key, mouse button or touch, the delay included, as 3.3.9's <c>transitionIn</c> does on each animation frame. Set only with a <see cref="Transition"/>.</summary>
     public double? TransitionSkip;
 
     /// <summary>
@@ -139,23 +139,25 @@ namespace Harlowe.Runtime
     /// </summary>
     public long TransitionId;
 
-    /// <summary>How the current passage leaves when the link inside is followed, from <c>(transition-depart:)</c>. Same names as <see cref="Transition"/>. Set only on a layer with <see cref="PassageLink"/>, which says when it counts.</summary>
+    /// <summary>How the current passage leaves when the link is followed, from <c>(transition-depart:)</c>. Same names as <see cref="Transition"/>. Set only on a layer with <see cref="PassageLink"/>, which says when it counts.</summary>
     public string TransitionDepart;
 
-    /// <summary>How the next passage arrives when the link inside is followed, from <c>(transition-arrive:)</c>. Same names as <see cref="Transition"/>. Set only on a layer with <see cref="PassageLink"/>, which says when it counts.</summary>
+    /// <summary>How the next passage arrives when the link is followed, from <c>(transition-arrive:)</c>. Same names as <see cref="Transition"/>. Set only on a layer with <see cref="PassageLink"/>, which says when it counts.</summary>
     public string TransitionArrive;
 
     /// <summary>
     /// True on the transition layer of a passage link's changer: one attached to
     /// a <c>[[link]]</c>, <c>(link-goto:)</c> or <c>(link-undo:)</c>, one that
-    /// <c>(enchant:)</c> or <c>(change:)</c> put on such a link, or the styling
-    /// of a click or hover region on one. Following the link plays the innermost
-    /// <see cref="TransitionDepart"/>, <see cref="TransitionArrive"/> and
-    /// <see cref="TransitionTime"/> among the marked layers around it, each on
-    /// its own, and Harlowe's <c>"instant"</c>, <c>"dissolve"</c> and 800 ms where
-    /// none is set. A layer without the mark takes no part, such as one of a hook
-    /// the link is in. The mark styles nothing by itself, so
-    /// <see cref="IsEmpty"/> ignores it.
+    /// <c>(enchant:)</c> or <c>(change:)</c> put on such a link or on something in
+    /// its label, or the styling of a click or hover region there. Following the
+    /// link plays the <see cref="TransitionDepart"/>, <see cref="TransitionArrive"/>
+    /// and <see cref="TransitionTime"/> of the marked layers around it and in its
+    /// label, each from the last one pushed that sets it, and Harlowe's
+    /// <c>"instant"</c>, <c>"dissolve"</c> and 800 ms where none is set. A layer
+    /// without the mark takes no part, such as one of a hook the link is in, or of
+    /// a hook in its label. A host that takes labels as flat text doesn't get the
+    /// layers in them: see <see cref="ILinkLabelOutput"/>. The mark styles nothing
+    /// by itself, so <see cref="IsEmpty"/> ignores it.
     /// </summary>
     public bool PassageLink;
 

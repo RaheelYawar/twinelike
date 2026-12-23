@@ -41,8 +41,8 @@ namespace Harlowe.Runtime
     /// layer, later values winning, as reference keeps them on one descriptor.
     /// A copy joins <see cref="Styles"/> as the innermost layer once every patch
     /// has run, if it names a transition. Its depart and arrive fields count only
-    /// around a passage link (<see cref="StyleSpec.PassageLink"/>), and so does a
-    /// time on its own. Null when none was given.
+    /// on a passage link or in its label (<see cref="StyleSpec.PassageLink"/>),
+    /// and so does a time on its own. Null when none was given.
     /// </summary>
     public StyleSpec Transition;
 

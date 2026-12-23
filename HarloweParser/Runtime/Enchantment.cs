@@ -163,13 +163,13 @@ namespace Harlowe.Runtime
           changer = enchantment.Changer;
         }
 
+        if (parents == null) parents = new NodeParents(root);
         // Only the changer's styles restyle what's already rendered: a
         // revision or a (for:) makes content, so it's ignored here.
-        var styles = changer.GetStyleLayers(aroundLink: TargetWraps.IsPassageLink(target));
+        var styles = changer.GetStyleLayers(passageLink: TargetWraps.InPassageLink(parents, target));
         if (styles.Count == 0) continue;
         var wrap = Changer.StyleNodeFor(styles, source);
         if (page) MarkWholePage(wrap);
-        if (parents == null) parents = new NodeParents(root);
         GiveTransitionId(root, enchantment, target, wrap, parents, ref matchesIn);
         TargetWraps.Place(root, parents, target, wrap, wrap, order);
       }

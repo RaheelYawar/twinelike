@@ -143,7 +143,15 @@ namespace Harlowe.Runtime.Macros
       return null;
     }
 
-    public HarloweValue Invoke(List<HarloweValue> args, MacroContext context)
+    public HarloweValue Invoke(List<HarloweValue> args, MacroContext context) => Show(args, context, ShowsLink(context), null);
+
+    /// <summary>
+    /// Plants the link, or without <paramref name="link"/> gives the second
+    /// string. <paramref name="attached"/> is the changer written before the
+    /// command, or null, whose <c>(transition:)</c> plays on that string if it
+    /// takes the link's place later.
+    /// </summary>
+    internal static HarloweValue Show(List<HarloweValue> args, MacroContext context, bool link, Changer attached)
     {
       var error = Validate(args, out var text, out var alt);
       if (error != null) return error;
@@ -152,7 +160,7 @@ namespace Harlowe.Runtime.Macros
         return HarloweValue.OfError("(link-undo:) can only be used in passage prose in this engine");
 
       // Markup, which the renderer prints as (print:)'s, measured on 3.3.9.
-      if (!ShowsLink(context))
+      if (!link)
         return alt.Length > 0 ? HarloweValue.OfString(alt) : null;
 
       // Outside a tree-building render (a bare buffer in standalone tests)
@@ -172,6 +180,7 @@ namespace Harlowe.Runtime.Macros
         Kind = InteractionKind.Click,
         Undo = true,
         UndoAlternative = alt,
+        Styles = attached?.TransitionLayers(),
         TempScopes = context.Store?.CaptureScopeChain(),
         RegionId = regionId
       });
@@ -211,7 +220,7 @@ namespace Harlowe.Runtime.Macros
         }
         string alternative = link.UndoAlternative ?? string.Empty;
         using (link.TempScopes != null ? context.Store?.EnterScopeChain(link.TempScopes) : null)
-          Changer.RenderInPlace(places, null, output => BodyRenderer.PrintMarkup(alternative, output, context), context.LiveRoot, context);
+          Changer.RenderInPlace(places, link.Styles, output => BodyRenderer.PrintMarkup(alternative, output, context), context.LiveRoot, context);
       }
     }
   }

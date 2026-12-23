@@ -31,12 +31,21 @@ namespace Harlowe.Runtime.Rendering
     internal static long ChangeOrder(long order) => order - ChangeOffset;
 
     /// <summary>
-    /// Whether a changer on <paramref name="target"/> sets a passage transition:
-    /// true for a passage link and a <c>(link-undo:)</c>'s label. Reference runs
-    /// a <c>(link:)</c>'s or <c>(link-show:)</c>'s click before it reads any.
+    /// Whether a changer that <c>(enchant:)</c>, <c>(change:)</c> or an
+    /// interaction puts on <paramref name="target"/> sets a passage transition:
+    /// true for a passage link, a <c>(link-undo:)</c>'s label, and anything in
+    /// either's label. Reference starts from the data on the link's
+    /// <c>&lt;tw-expression&gt;</c>, its own changer's, and adds that of each
+    /// <c>&lt;tw-enchantment&gt;</c> inside, in document order (the
+    /// <c>passage-link</c> click event in <c>ts/macrolib/links.ts</c>). It runs a
+    /// <c>(link:)</c>'s or <c>(link-show:)</c>'s click before it reads any.
     /// </summary>
-    internal static bool IsPassageLink(RenderNode target)
-      => target is RenderLinkNode || (target is RenderHookNode hook && hook.IsUndoLabel);
+    internal static bool InPassageLink(NodeParents parents, RenderNode target)
+    {
+      for (var node = target; node != null && !(node is RenderRoot); node = parents.TryGetParent(node, out var parent) ? parent as RenderNode : null)
+        if (node is RenderLinkNode || (node is RenderHookNode hook && hook.IsUndoLabel)) return true;
+      return false;
+    }
 
     /// <summary>
     /// Places the wrap whose outermost node is <paramref name="outer"/> and

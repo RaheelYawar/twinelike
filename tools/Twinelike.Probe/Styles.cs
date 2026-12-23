@@ -12,7 +12,7 @@ namespace Twinelike.Probe
   /// <summary>
   /// What the style layers around one piece of text come to. Each snippet
   /// renders as passage <c>test</c>, after a passage <c>b</c>, so it has a turn
-  /// to undo.
+  /// to undo, and link labels keep their own layers.
   /// </summary>
   internal static class Styles
   {
@@ -27,8 +27,7 @@ namespace Twinelike.Probe
       var output = new List<object>(cases.Count);
       foreach (var source in cases)
       {
-        var layers = LayersAround(AfterB(source), (e, inLink) =>
-          (e.Kind == BufferedRenderOutput.Kind.Text || e.Kind == BufferedRenderOutput.Kind.Link) && e.Content.Contains('x'));
+        var layers = LayersAroundX(AfterB(source));
         if (layers == null) { output.Add("(no x)"); continue; }
         var described = new List<string>();
         double size = 1;
@@ -46,8 +45,8 @@ namespace Twinelike.Probe
     /// <summary>
     /// For each snippet, the depart, arrive and milliseconds of the passage
     /// transition its first link plays, by the rule <see cref="StyleSpec.PassageLink"/>
-    /// gives a host: the innermost marked layer around the link that sets each,
-    /// or Harlowe's own.
+    /// gives a host: the last marked layer around the link or in its label that
+    /// sets each, or Harlowe's own.
     /// </summary>
     public static int LinkTransitions(string casesFile, string outFile)
     {
@@ -55,10 +54,7 @@ namespace Twinelike.Probe
       var output = new List<string>(cases.Count);
       foreach (var source in cases)
       {
-        var result = AfterB(source);
-        // A passage link, or else the label of a (link:) or (link-undo:).
-        var layers = LayersAround(result, (e, inLink) => e.Kind == BufferedRenderOutput.Kind.Link)
-          ?? LayersAround(result, (e, inLink) => e.Kind == BufferedRenderOutput.Kind.Text && inLink);
+        var layers = LayersOfFirstLink(AfterB(source));
         if (layers == null) { output.Add("(no passage followed)"); continue; }
         string depart = "instant", arrive = "dissolve";
         double time = 800;
@@ -82,23 +78,41 @@ namespace Twinelike.Probe
       story.AddPassage(new HarlowePassage { Name = "b", RawBody = "B" });
       story.AddPassage(new HarlowePassage { Name = "test", RawBody = source });
       story.StartNode = story.GetPassage("b").Pid;
-      var session = new StorySession(story, 42);
+      var session = new StorySession(story, 42) { OutputFeatures = OutputFeatures.LinkLabels };
       session.Render();
       return session.Goto("test");
     }
 
-    /// <summary>The layers open at the first entry <paramref name="wanted"/> accepts, outermost first, or null. It's also told whether the entry is in a click region.</summary>
-    private static List<StyleSpec> LayersAround(RenderResult result, Func<BufferedRenderOutput.Entry, bool, bool> wanted)
+    /// <summary>The layers around the page's first <c>x</c>, outermost first, or null.</summary>
+    private static List<StyleSpec> LayersAroundX(RenderResult result)
     {
       var open = new List<StyleSpec>();
-      var clicks = new Stack<bool>();
       foreach (var e in result.Entries)
       {
-        if (wanted(e, clicks.Contains(true))) return open;
         if (e.Kind == BufferedRenderOutput.Kind.PushStyle) open.Add(e.Style);
         else if (e.Kind == BufferedRenderOutput.Kind.PopStyle) open.RemoveAt(open.Count - 1);
-        else if (e.Kind == BufferedRenderOutput.Kind.BeginInteractive) clicks.Push(e.Region.Kind == InteractionKind.Click);
-        else if (e.Kind == BufferedRenderOutput.Kind.EndInteractive) clicks.Pop();
+        else if ((e.Kind == BufferedRenderOutput.Kind.Text || e.Kind == BufferedRenderOutput.Kind.Link) && e.Content.Contains('x')) return open;
+      }
+      return null;
+    }
+
+    /// <summary>The layers around the page's first link, a passage link or a <c>(link:)</c>'s or <c>(link-undo:)</c>'s, outermost first, then those in its label, in order, or null.</summary>
+    private static List<StyleSpec> LayersOfFirstLink(RenderResult result)
+    {
+      var layers = new List<StyleSpec>();
+      // The link's own bracket, and those open in its label.
+      int depth = 0;
+      foreach (var e in result.Entries)
+      {
+        if (e.Kind == BufferedRenderOutput.Kind.Link && depth == 0) return layers;
+        if (depth == 0 && (e.Kind == BufferedRenderOutput.Kind.BeginLink || (e.Kind == BufferedRenderOutput.Kind.BeginInteractive && e.Region.IsLink))) depth = 1;
+        else if (e.Kind == BufferedRenderOutput.Kind.PushStyle) layers.Add(e.Style);
+        else if (depth == 0)
+        {
+          if (e.Kind == BufferedRenderOutput.Kind.PopStyle) layers.RemoveAt(layers.Count - 1);
+        }
+        else if (e.Kind == BufferedRenderOutput.Kind.BeginLink || e.Kind == BufferedRenderOutput.Kind.BeginInteractive) depth++;
+        else if ((e.Kind == BufferedRenderOutput.Kind.EndLink || e.Kind == BufferedRenderOutput.Kind.EndInteractive) && --depth == 0) return layers;
       }
       return null;
     }

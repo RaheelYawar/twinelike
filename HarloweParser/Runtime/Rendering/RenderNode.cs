@@ -299,7 +299,7 @@ namespace Harlowe.Runtime.Rendering
     /// </summary>
     public string LabelRegionId;
 
-    /// <summary>True on a <c>(link-undo:)</c>'s label, whose changers set a passage transition as a passage link's do (<see cref="TargetWraps.IsPassageLink"/>).</summary>
+    /// <summary>True on a <c>(link-undo:)</c>'s label. Changers on it and in it set a passage transition, as a passage link's do (<see cref="TargetWraps.InPassageLink"/>).</summary>
     internal bool IsUndoLabel;
 
     /// <summary>The render that made this hook or last wrote into it, numbered by the page's <see cref="TransitionIdSource"/>. 0 for a wrap or anchor a pass or macro made, which counts as rendered when the hook around it was.</summary>

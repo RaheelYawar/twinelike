@@ -101,6 +101,7 @@ namespace Harlowe.Runtime
     /// revealed <c>x</c>, not the armed region — reference applies the
     /// descriptor's styles when the event's <c>renderInto</c> runs. The armed
     /// region is styled by <see cref="ArmChanger"/>/<see cref="ArmLambda"/>.
+    /// For <c>(link-undo:)</c>, those of <see cref="UndoAlternative"/>.
     /// </summary>
     public List<StyleSpec> Styles;
 
@@ -254,7 +255,7 @@ namespace Harlowe.Runtime
           // one node tagged with the region id so StripWraps removes it
           // alongside the interactive node next pass.
           RenderNode wrapped = interactiveNode;
-          var armStyles = armChanger?.GetStyleLayers(aroundLink: TargetWraps.IsPassageLink(targets[j]));
+          var armStyles = armChanger?.GetStyleLayers(passageLink: TargetWraps.InPassageLink(parents, targets[j]));
           if (armStyles != null && armStyles.Count > 0)
           {
             var styleNode = Changer.StyleNodeFor(armStyles, null);

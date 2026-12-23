@@ -642,12 +642,13 @@ namespace Harlowe.Runtime
                 RunBuiltin(command.BuiltinName, command.Arguments);
               // The link takes the changer's styles; what it reveals takes all of it.
               else if (BuiltinCommands.CanonicalName(command.BuiltinName) == "link-show" && !changer.HasOutputPatch)
-                ApplyToCommand(changer.WithoutTransitions(), renderer => renderer.RunLinkShow(command.Arguments, changer));
+                ApplyToCommand(changer.WithTransitionDeferred(), renderer => renderer.RunLink(() => Macros.LinkShowMacro.Plant(command.Arguments, _context, changer)));
               // So does (link-undo:)'s link, and undoing with it plays the
               // changer's passage transition. When nothing can be undone there's
-              // no link, and its second string takes all of the changer.
+              // no link, and its second string takes all of the changer. Which it
+              // shows is settled now, even if a click shows it later.
               else if (BuiltinCommands.CanonicalName(command.BuiltinName) == "link-undo" && Macros.LinkUndoMacro.ShowsLink(_context) && !changer.HasOutputPatch)
-                ApplyToCommand(changer.WithoutTransitions(keepPassage: true), renderer => renderer.RunBuiltin(command.BuiltinName, command.Arguments), aroundLink: true);
+                ApplyToCommand(changer.WithTransitionDeferred(), renderer => renderer.RunLink(() => Macros.LinkUndoMacro.Show(command.Arguments, _context, true, changer)), aroundLink: true);
               else if (changer.IsVerbatim) ApplyToCommand(changer, renderer => renderer.RunVerbatim(command.BuiltinName, command.Arguments));
               else ApplyToCommand(changer, renderer => renderer.RunBuiltin(command.BuiltinName, command.Arguments));
             };
@@ -853,14 +854,14 @@ namespace Harlowe.Runtime
       RunBuiltin(name, args);
     }
 
-    /// <summary><c>(link-show:)</c> with a changer written before it, which the hooks it reveals take.</summary>
-    private void RunLinkShow(List<HarloweValue> args, Changer attached)
+    /// <summary>Plants the link of a <c>(link-show:)</c> or <c>(link-undo:)</c> with a changer written before it, which what the link reveals, or what takes its place, needs too.</summary>
+    private void RunLink(System.Func<HarloweValue> plant)
     {
       var priorOutput = _context.Output;
       _context.Output = _output;
       // Printed output, as the command's own run through InvokeBuiltin is.
       var preserved = BeginPrintedOutput();
-      var error = Macros.LinkShowMacro.Plant(args, _context, attached);
+      var error = plant();
       preserved?.EndWhitespace();
       _context.Output = priorOutput;
       if (error != null && error.IsError) _output.Error(error.ErrorMessage);

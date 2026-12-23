@@ -55,6 +55,9 @@ namespace Harlowe.Runtime
     /// </summary>
     internal List<ChangerCall> Calls;
 
+    /// <summary>See <see cref="WithTransitionDeferred"/>.</summary>
+    private bool _transitionDeferred;
+
     private Changer(List<IChangerPatch> patches)
     {
       _patches = patches;
@@ -265,18 +268,21 @@ namespace Harlowe.Runtime
       => other == null || _patches.Count + other._patches.Count <= MaxPatches;
 
     /// <summary>
-    /// This changer without its transitions, for the link <c>(link-show:)</c>
-    /// draws, which reference styles with <c>transitionDeferred</c> so the
-    /// transition plays on what the link reveals. <c>(link-undo:)</c>'s link is
-    /// drawn the same way, but <paramref name="keepPassage"/>: undoing with it
-    /// plays the passage transition, so only its <c>(transition:)</c> goes.
+    /// This changer for the link that <c>(link-show:)</c> or
+    /// <c>(link-undo:)</c> draws, which reference gives
+    /// <c>transitionDeferred</c>: its <c>(transition:)</c> plays on what the
+    /// link reveals, or what takes its place, instead. A <c>(click:)</c> or
+    /// hover macro in it that shows the link later does play it, as its event
+    /// clears the flag.
     /// </summary>
-    internal Changer WithoutTransitions(bool keepPassage = false)
+    internal Changer WithTransitionDeferred() => new Changer(_patches) { _transitionDeferred = true };
+
+    /// <summary>The layer of its <c>(transition:)</c> alone, for what takes the place of a link drawn with <see cref="WithTransitionDeferred"/>. Empty without one.</summary>
+    internal List<StyleSpec> TransitionLayers()
     {
-      var kept = new List<IChangerPatch>(_patches.Count);
-      for (int i = 0; i < _patches.Count; i++)
-        if (!(_patches[i] is TransitionPatch t) || (keepPassage && t.Fields?.Transition == null)) kept.Add(_patches[i]);
-      return new Changer(kept);
+      var layers = BuildDescriptor().Styles;
+      layers.RemoveAll(layer => layer.Transition == null);
+      return layers;
     }
 
     /// <summary>
@@ -795,11 +801,11 @@ namespace Harlowe.Runtime
         }
         ran[i] = new IterationPatch { Iteration = picked };
       }
-      return ran == null ? this : new Changer(ran) { Source = Source, Calls = Calls };
+      return ran == null ? this : new Changer(ran) { Source = Source, Calls = Calls, _transitionDeferred = _transitionDeferred };
     }
 
     /// <summary>Run every patch against a fresh descriptor — the single place the patch list is folded, shared by <see cref="Apply"/> and <see cref="BuildStyles"/>.</summary>
-    private HookDescriptor BuildDescriptor(bool aroundLink = false)
+    private HookDescriptor BuildDescriptor(bool passageLink = false)
     {
       var descriptor = new HookDescriptor();
       for (int i = 0; i < _patches.Count; i++) _patches[i].Apply(descriptor);
@@ -807,13 +813,17 @@ namespace Harlowe.Runtime
       // Reference wraps the hook's contents in its transition container, inside
       // every other style, and only when a transition is named: a time or delay
       // on its own changes nothing. A passage link's layer also holds its passage
-      // transition, whose time counts on its own. Reference reads that from
-      // nothing but the link's own changers, so no other layer has it.
+      // transition, whose time counts on its own. Reference reads that from the
+      // link's own changer and what's enchanted on it or in its label, so no
+      // other layer has it.
       var t = descriptor.Transition?.Clone();
       if (t == null) return descriptor;
-      t.PassageLink = aroundLink;
-      if (!aroundLink) t.TransitionDepart = t.TransitionArrive = null;
-      if (t.Transition != null || t.TransitionDepart != null || t.TransitionArrive != null || (aroundLink && t.TransitionTime != null))
+      t.PassageLink = passageLink;
+      if (!passageLink) t.TransitionDepart = t.TransitionArrive = null;
+      if (_transitionDeferred && (descriptor.Interaction == null || descriptor.Interaction.LinkText != null)) t.Transition = null;
+      // A delay and a skip are the hook transition's alone.
+      if (t.Transition == null) t.TransitionDelay = t.TransitionSkip = null;
+      if (t.Transition != null || t.TransitionDepart != null || t.TransitionArrive != null || (passageLink && t.TransitionTime != null))
         descriptor.Styles.Add(t);
       return descriptor;
     }
@@ -838,12 +848,12 @@ namespace Harlowe.Runtime
       }
     }
 
-    /// <summary>Build the descriptor and return its style layers, which <see cref="EnchantmentPass"/> wraps a target in and <see cref="InteractionPass"/> an armed region. <paramref name="aroundLink"/> says that target is a passage link, as for <see cref="Apply"/>. Empty when a composed conditional disabled the descriptor, so <c>(change: ?x, (if: false) + (colour: red))</c> applies nothing.</summary>
-    internal List<StyleSpec> GetStyleLayers(bool aroundLink = false) => BuildStyles(aroundLink);
+    /// <summary>Build the descriptor and return its style layers, which <see cref="EnchantmentPass"/> wraps a target in and <see cref="InteractionPass"/> an armed region. <paramref name="passageLink"/> says the layers set a passage link's transition (<see cref="TargetWraps.InPassageLink"/>). Empty when a composed conditional disabled the descriptor, so <c>(change: ?x, (if: false) + (colour: red))</c> applies nothing.</summary>
+    internal List<StyleSpec> GetStyleLayers(bool passageLink = false) => BuildStyles(passageLink);
 
-    private List<StyleSpec> BuildStyles(bool aroundLink = false)
+    private List<StyleSpec> BuildStyles(bool passageLink = false)
     {
-      var descriptor = BuildDescriptor(aroundLink);
+      var descriptor = BuildDescriptor(passageLink);
       if (!descriptor.Enabled) descriptor.Styles.Clear();
       return descriptor.Styles;
     }
