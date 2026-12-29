@@ -132,6 +132,7 @@ $RECYCLE.BIN/
 
 # Claude Code
 .claude/
+CLAUDE.local.md
 
 _NCrunch*
 

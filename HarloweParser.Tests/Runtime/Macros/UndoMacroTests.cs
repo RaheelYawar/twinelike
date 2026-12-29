@@ -347,7 +347,7 @@ namespace Harlowe.Tests.Runtime.Macros
     [Fact]
     public void Undo_AfterARedirect_UndoesTheWholeTurn()
     {
-      // Deliberate (MACRO-DIVERGENCES.md #64): an in-passage (go-to:) is a
+      // Deliberate: an in-passage (go-to:) is a
       // redirect within the turn here, so the turn it ends in started at "b".
       // 3.3.9 counts "c" as a third turn, prints C3, and an undo there lands
       // on "b", whose (go-to:) runs again.

@@ -454,8 +454,7 @@ namespace Harlowe.Runtime
     /// 0, because its comparison arm builds the missing-side error without
     /// returning it, so <c>$a &gt; 1 and &lt; 5 or &gt; 10</c> quietly drops its
     /// <c>&gt; 10</c>. 4.0-unstable returns the error, and so does this under
-    /// every profile, as for <c>2 +</c> (a non-switch in
-    /// <c>COMPATIBILITY.md</c>).</item>
+    /// every profile, as for <c>2 +</c>.</item>
     /// <item><c>is a</c> reverses to <c>typifies</c>, which has no row in
     /// reference's <c>precedenceTable</c>, so the swapped tokens don't parse:
     /// <c>5 and 6 is a num</c> is a syntax error in 3.3.9 and 4.0-unstable
@@ -1349,8 +1348,8 @@ namespace Harlowe.Runtime
     /// <summary>
     /// Writing <paramref name="indices"/> into an array of
     /// <paramref name="count"/> values may lengthen it, in any order, but
-    /// must leave no empty position, the rule of
-    /// <c>MACRO-DIVERGENCES.md</c> #21. Returns the error, or null.
+    /// must leave no empty position, which 3.3.9 allows but can't then read or
+    /// save. Returns the error, or null.
     /// </summary>
     private static HarloweValue LeftHole(int count, List<int> indices)
     {

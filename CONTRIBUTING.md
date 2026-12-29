@@ -20,7 +20,7 @@ Before opening a non-trivial PR, skim:
 - [`README.md`](./README.md) — public-facing overview, engine-integration story, feature matrix.
 - [`ARCHITECTURE.md`](./ARCHITECTURE.md) — how it works, with diagrams and a file map. Part 1 is for hosts using the library, Part 2 for contributors.
 - [`CLAUDE.md`](./CLAUDE.md) — the working rules: where reference behaviour comes from, the version policy, conventions. Written as context for AI assistants, but useful to humans too.
-- [`TODO.md`](./TODO.md) — open bugs, deliberate divergences, and the candidate-next-slices roadmap. See also [`MACRO-DIVERGENCES.md`](./MACRO-DIVERGENCES.md) for per-macro behavioural gaps.
+- [`TODO.md`](./TODO.md) — what's left, ranked for Godot and Unity hosts, and open bugs. [`MACRO-DIVERGENCES.md`](./MACRO-DIVERGENCES.md) has the smaller differences from Harlowe, and [`TEST-BENCH-PLAN.md`](./TEST-BENCH-PLAN.md) the testing still to build.
 
 ## Code conventions
 
@@ -49,7 +49,7 @@ A change to runtime behaviour should also be checked against real Harlowe 3.3.9 
 
 Harlowe is the spec we follow. When in doubt about author-facing behaviour, check the reference implementation — the [`Codaea/harlowe-branch-default-2`](https://github.com/Codaea/harlowe-branch-default-2) GitHub mirror of `branch/default` is fetchable via `gh api` (the canonical [Heptapod source](https://foss.heptapod.net/games/harlowe) is Anubis bot-walled; the old `modality/harlowe` mirror is Harlowe 1.x — don't use it). See CLAUDE.md for the fetch command and the unofficial-mirror caveat. The runtime sometimes simplifies versus the reference (e.g., recursion limits a browser doesn't have, so a runaway story can't crash the host); call these out in the PR description so reviewers know it's intentional.
 
-The internal docs (`CLAUDE.md`, `MACRO-DIVERGENCES.md`, `docs/plans/SAVE-LOAD-PLAN.md`) fetch reference Harlowe source from the `Codaea/harlowe-branch-default-2` GitHub mirror via `gh api`; the build and unit tests don't depend on a local copy, though the bench's spec suite reads an unpacked one. For local grep access and the spec suite, download a `branch default` snapshot from [Heptapod](https://foss.heptapod.net/games/harlowe) at the node `tools/pins.json` names, and unpack it so that `references/harlowe-branch-default/harlowe-branch-default/.hg_archival.txt` exists (keeping the zip beside it as `references/harlowe-branch-default.zip` is fine). Neither is **committed** (Harlowe is a separate Zlib-licensed project, so `references/` is gitignored to keep a foreign codebase out of this MIT repo).
+The build and unit tests don't need a local copy of it, though the bench's spec suite reads an unpacked one. For local grep access and the spec suite, download a `branch default` snapshot from [Heptapod](https://foss.heptapod.net/games/harlowe) at the node `tools/pins.json` names, and unpack it so that `references/harlowe-branch-default/harlowe-branch-default/.hg_archival.txt` exists (keeping the zip beside it as `references/harlowe-branch-default.zip` is fine). Neither is **committed** (Harlowe is a separate Zlib-licensed project, so `references/` is gitignored to keep a foreign codebase out of this MIT repo).
 
 ## Filing issues
 

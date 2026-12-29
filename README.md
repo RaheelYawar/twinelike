@@ -8,7 +8,7 @@ A C# library for parsing and running [Twine/Harlowe](https://twinery.org/) inter
 
 It accepts Twine 2 HTML exports and Twee 3 source, parses the full Harlowe markup language, evaluates author-written macros at runtime, and surfaces rendered content through an engine-agnostic `IRenderOutput` interface — plain text, navigation links, semantic styles, and interactive regions. Implement that interface against your engine's text renderer (TextMeshPro, RichTextLabel, raw HTML, plain console) and you have a working interactive story.
 
-**Status:** Targets `netstandard2.0`, so it drops into Unity 2018.1+, Godot 3 & 4, .NET Framework 4.6.1+, .NET 5+, Mono, and Xamarin. Tracks Harlowe 3.3.9 semantics, audited against the 4.0 development branch; when 4.0 ships, a story keeps the semantics of the major version it declares (see `COMPATIBILITY.md`).
+**Status:** Targets `netstandard2.0`, which Unity 2018.1+, Godot 3 & 4, .NET Framework 4.6.1+, .NET 5+, Mono, and Xamarin can all load. It's tested on .NET 8 and .NET Framework 4.8 but not yet inside Unity, and [`TODO.md`](https://github.com/RaheelYawar/twinelike/blob/main/TODO.md) has what that needs. Tracks Harlowe 3.3.9 semantics, audited against the 4.0 development branch; when 4.0 ships, a story keeps the semantics of the major version it declares (see `COMPATIBILITY.md`).
 
 ---
 
@@ -112,16 +112,18 @@ New output channels arrive as optional interfaces, so an adapter only receives w
 
 The bracketing primitives (`PushStyle`/`PopStyle`, `BeginInteractive`/`EndInteractive`) intentionally line up with how inline-tag rich-text systems already work:
 
-| Engine | `PushStyle` (Bold) | `BeginInteractive` | Dispatch wiring |
+| Engine | `PushStyle` (Bold) | `Link` and `BeginInteractive` | Finding what was clicked |
 |---|---|---|---|
-| Unity TextMeshPro | `<b>...</b>` | `<link="region.Id">...</link>` | `_onLinkClicked` → `session.DispatchEvent(linkId)` |
-| Godot RichTextLabel | `[b]...[/b]` | `[url=region.Id]...[/url]` | `meta_clicked` → `session.DispatchEvent(meta)` |
-| HTML / web | `<b>...</b>` | `<a data-region-id="region.Id">...</a>` | use `HtmlRenderOutput` (built in) |
-| CLI / plain text | ANSI bold | numbered hotkey | manual prompt → dispatch |
+| Unity TextMeshPro | `<b>...</b>` | `<link="id">...</link>` | `TMP_TextUtilities.FindIntersectingLink(text, position, camera)` gives an index, or -1, and `text.textInfo.linkInfo[index].GetLinkID()` the id |
+| Godot RichTextLabel | `[b]...[/b]` | `[url=id]...[/url]` | the `meta_clicked` signal carries the id |
+| HTML / web, through the built-in `HtmlRenderOutput` | `<b>...</b>` | a region is `<a data-region-id="id">...</a>`, and a link goes to your own `Link` | your page's click handler |
+| CLI / plain text | ANSI bold | numbered hotkey | manual prompt |
+
+A passage link goes to `session.Goto(target)` and a region to `session.DispatchEvent(region.Id)`, but an engine reports both as one kind of link. So make the id say which it is, and look a target up by number rather than writing a passage name into a tag, since a name can hold quotes or brackets. Story text can hold tags too, so wrap it in `<noparse>` for TextMeshPro and write `[` as `[lb]` in Godot's BBCode.
 
 Regions can nest. Harlowe fires the outermost region of a kind around the point of an event, so a click on an engine's innermost link may need to go to an outer region; `ARCHITECTURE.md`'s output contract gives the rule.
 
-For web/HTML consumers, replay a render through the built-in `HtmlRenderOutput` (`result.ReplayTo(html)`) and it translates semantic events into HTML tags automatically — no manual mapping.
+For web/HTML consumers, replay a render through the built-in `HtmlRenderOutput` (`result.ReplayTo(html)`) and it translates styles and regions into HTML tags automatically, leaving only passage links to map.
 
 ### A complete minimal adapter
 
@@ -179,24 +181,25 @@ A story keeps the semantics of the Harlowe major it declares. `format-version` s
 |---|---|
 | Variables (`$story`, `_temp`) and full expression grammar | ✓ |
 | Colour values: `red`, `#a4e`, `(rgb:)`/`(hsl:)`, `+` mixing, `'s r`/`'s h` data names | ✓ |
-| Every operator from the Harlowe 3.3.9 precedence table | ✓ |
+| Every operator from the Harlowe 3.3.9 precedence table, but `bind` and `2bind`, which wait for the input macros | ✓ |
 | Property access (`'s`, `of`, `its`) | ✓ |
 | Ordinal indexing (`1st`, `last`, `Nthlast`) and ranges (`2ndto4th`, `1sttolast`); computed positions (`$a's (-1)`, `$a's ("last")`) and arrays of positions (`$a's (a: 1, 3)`, `$a's (range: 2, 3)`) | ✓ |
 | Hooks: anonymous `[…]`, `\|name>[…]`, `[…]<name\|`, unclosed `[=` | ✓ |
-| Twine links: `[[text->target]]`, `[[text\|target]]`, `[[target<-text]]`, bare `[[name]]` | ✓ |
+| Twine links: `[[text->target]]`, `[[text\|target]]`, `[[target<-text]]`, bare `[[name]]` (markup, variables and images in the label show as written) | ⚠ |
 | Inline text styling: `''bold''`, `//italic//`, `~~strike~~`, `^^sup^^`, `*em*`, `**strong**` | ✓ |
 | Verbatim text in backticks, horizontal rules (`---`) | ✓ |
 | Bulleted and numbered lists (`* item`, `0. item`), sent as `Html` events | ✓ |
-| Block markup: headings, alignment, columns | ✗ |
+| Block markup: headings, alignment, columns, and `\` to join lines | ✗ |
 | Lambdas: `where`, `via`, `making`, `each` (incl. implicit `it`), also stored in a variable (`(set: $f to via it + 1)`) | ✓ |
-| Hook references: `?name`, `?passage`, `?page`, `?link` (+ ordinal narrowing) | ✓ |
+| Hook references: `?name`, `?passage`, `?page`, `?link`, and one position of each, such as `?name's 1st` (`?a's chars`, `?a + ?b`, `2nd of ?a` and the rest pending) | ⚠ |
 | `(goto:)` with multi-step undo & redo | ✓ |
 | Inline `<html>` passthrough in passage bodies | ✓ |
 | Collapsing whitespace: `{…}`, `{=` | ✓ |
 | `...` spread of arrays, strings and datatypes (`(a: num, ...num)`; a bare `3 matches ...num` pending) | ⚠ |
 | Printed strings and variables render as markup | ✓ |
 | String escape sequences (`\n`/`\r`/`\t`/`\\`/`\"`/`\xHH`/`\uHHHH`, etc.; `\u{…}`, `\0` and unknown escapes differ, see `MACRO-DIVERGENCES.md` #55) | ⚠ |
-| `when` lambda clause | ✗ (reserved for `(event:)`) |
+| `when` lambda clause | ✗ |
+| `header` and `footer` passages | ✗ |
 
 ### Macros
 
@@ -209,7 +212,6 @@ A story keeps the semantics of the Harlowe major it declares. `format-version` s
 | `(save-game:)`, `(load-game:)`, `(saved-games:)` | ✓ |
 | `(undo:)`, `(forget-undos:)`, `(forget-visits:)` | ✓ |
 | `(mock-visits:)`, `(mock-turns:)` — in debug mode (`StorySession.DebugMode`) | ✓ |
-| `(icon-undo:)`, `(icon-redo:)` | ✗ |
 | `(a:)` / `(array:)`, `(dm:)` / `(datamap:)`, `(ds:)`, `(range:)`, `(text:)`, `(num:)`, `(cond:)` | ✓ |
 | `(modulo:)` — an extra of this library, in no Harlowe (use `%`; `MACRO-DIVERGENCES.md` #56) | ✓ |
 | `(dm-names:)`, `(dm-values:)`, `(dm-entries:)`, `(passage:)`, `(passages:)` | ✓ |
@@ -226,23 +228,27 @@ A story keeps the semantics of the Harlowe major it declares. `format-version` s
 | `(text-style:)` — full name set incl. mark, outline, shadow, blur, mirror, shudder, blink, fade-in-out, … (variadic, with `"none"` reset) | ✓ |
 | `(text-color:)` / `(text-colour:)` / `(color:)` / `(colour:)` | ✓ |
 | `(background:)` / `(bg:)` — colour value, hex string, or image url | ✓ |
-| `(font:)`, `(text-size:)` / `(size:)`, `(opacity:)`, `(align:)`, `(box:)`, `(float-box:)`, `(button:)` | ✓ |
-| `(border:)`, `(border-colour:)`, `(border-size:)`, `(corner-radius:)`, `(rotate:)` | ✗ |
+| `(font:)`, `(text-size:)` / `(size:)`, `(opacity:)`, `(box:)`, `(float-box:)`, `(button:)` | ✓ |
+| `(align:)` (centred and justified text takes the full width, where Harlowe's takes half) | ⚠ |
+| `(border:)`, `(border-colour:)`, `(border-size:)`, `(corner-radius:)`, `(text-indent:)`, `(text-rotate:)`, `(css:)` | ✗ |
 | `(hover-style:)`, `(line-style:)`, `(char-style:)`, `(link-style:)` | ✗ |
 | `(replace:)`, `(append:)`, `(prepend:)` | ✓ |
 | `(change:)`, `(enchant:)` — hook-name or string targets, `via`-lambdas | ✓ |
 | `(click:)` / `-replace` / `-append` / `-prepend` / `(click-rerun:)` / `(click-goto:)` / `(click-undo:)` | ✓ |
 | `(mouseover:)` and `-replace`/`-append`/`-prepend`/`-goto`/`-undo` variants | ✓ |
 | `(mouseout:)` and `-replace`/`-append`/`-prepend`/`-goto`/`-undo` variants | ✓ |
-| `(link:)`, `(link-replace:)`, `(link-reveal:)`, `(link-append:)`, `(link-repeat:)`, `(link-rerun:)`, `(link-goto:)`, `(link-undo:)` | ✓ |
+| `(link:)`, `(link-replace:)`, `(link-reveal:)`, `(link-append:)`, `(link-repeat:)`, `(link-rerun:)`, `(link-goto:)`, `(link-undo:)` (labels as for Twine links) | ⚠ |
 | `(link-reveal-goto:)`, `(cycling-link:)`, `(seq-link:)`, `(link-fullscreen:)`, `(link-storylet:)` | ✗ |
 | `(live:)`, `(stop:)`, `(after:)` — on the host's clock, through `StorySession.Tick` | ✓ |
-| `(event:)`, `(more:)` | ✗ |
+| `(event:)`, `(more:)`, `exits` | ✗ |
 | `(hidden:)`, `(show:)`, `(hide:)`, `(rerun:)`, `(link-show:)`, `(hook:)` | ✓ |
 | `(collapse:)` (not yet through `(enchant:)` or `(change:)`) | ⚠ |
-| `(transition:)` / `(t8n:)`, `(transition-time:)`, `-delay`, `-skip`, `-depart`, `-arrive` (`(animate:)` pending) | ⚠ |
+| `(transition:)` / `(t8n:)`, `(transition-time:)`, `-delay`, `-skip`, `-depart`, `-arrive` (on `(goto:)` and other commands, and `(animate:)`, pending) | ⚠ |
 | Custom macros: `(macro:)`, `(output:)`, `(output-data:)`, `(error:)`, `(partial:)`, `($name:)` calls, typed variables, code hooks, `startup` passages | ✓ |
-| Storylets | ✗ |
+| Macros the host game adds | ✗ |
+| Input: `(input-box:)`, `(input:)`, `(dropdown:)`, `(checkbox:)`, `(meter:)` | ✗ |
+| Dialogs: `(prompt:)`, `(confirm:)`, `(alert:)`, `(dialog:)` | ✗ |
+| `(visited:)`, `(redirect:)`, `(restart:)`, the `(doubleclick-…:)` macros, dates, sidebar icons, storylets | ✗ |
 
 ### Storage
 
@@ -259,7 +265,7 @@ A story keeps the semantics of the Harlowe major it declares. `format-version` s
 | Reproducible `(random:)`/`(either:)`/`(shuffled:)` across undo, redo, and save/load (seedable RNG), and `(seed:)` | ✓ |
 | Host per-turn data (`TurnData`) carried through undo, redo, and save/load; host variable reads (`TryGetVariable`) | ✓ |
 
-Story writers: a story that uses only ✓ features will play unchanged. ⚠ rows mean the macro is recognised but only a subset of arguments work. ✗ macros produce an in-prose error rather than crashing — surrounding content keeps rendering.
+Story writers: a story that uses only ✓ features will play unchanged. ⚠ rows work except for what they name. ✗ macros produce an in-prose error rather than crashing — surrounding content keeps rendering. [`TODO.md`](https://github.com/RaheelYawar/twinelike/blob/main/TODO.md) lists every missing macro and what comes next.
 
 ## Twee 3 example
 
@@ -312,7 +318,7 @@ To produce the distributable DLL:
 # Release build merges HtmlAgilityPack into twinelike.dll via ILRepack
 # (Debug builds skip the merge for fast dev cycles).
 dotnet build Twinelike.sln -c Release
-# → bin/Release/netstandard2.0/twinelike.dll  (self-contained, ~480 KB)
+# → bin/Release/netstandard2.0/twinelike.dll  (self-contained, ~650 KB)
 #   and twinelike.xml, the doc comments for your IDE
 
 # Or for a clean publish folder:

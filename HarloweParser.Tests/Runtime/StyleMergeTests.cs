@@ -11,9 +11,9 @@ namespace Harlowe.Tests.Runtime
   /// <summary>
   /// How the styles of changers joined with <c>+</c> merge into the one layer a
   /// host gets, as Harlowe puts them all on the hook's one element. What the
-  /// snippets give was recorded on the Harlowe 3.3.9 build, but for the
-  /// differences MACRO-DIVERGENCES.md lists, and the bench's <c>styles</c>
-  /// suite compares thousands more.
+  /// snippets give was recorded on the Harlowe 3.3.9 build, except where a
+  /// comment says otherwise, and the bench's <c>styles</c> suite compares
+  /// thousands more.
   /// </summary>
   public class StyleMergeTests
   {

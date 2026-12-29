@@ -551,7 +551,7 @@ namespace Harlowe.Runtime
     /// 3.3.9 compares against the current turn only once a <c>(forget-undos:)</c>
     /// has run, because its <c>Current.turns</c> is undefined until then, so it
     /// can forget the present turn's visits once that turn is over. 4.0 initialises
-    /// it, and this follows 4.0 under every profile (COMPATIBILITY.md, Non-switches).
+    /// it, and this follows 4.0 under every profile.
     /// </remarks>
     private void ForgetVisits(double count)
     {

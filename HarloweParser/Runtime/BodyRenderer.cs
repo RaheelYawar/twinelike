@@ -1858,7 +1858,7 @@ namespace Harlowe.Runtime
           // 3.3.9 runs an attached changer on a descriptor the command's own has
           // already been run on (TwineScript_Attach in the build's
           // datatypes/customcommand). 4.0's runCommand has them the other way
-          // round, with no word of why: see COMPATIBILITY.md.
+          // round, with no word of why, so 3.3.9's order holds under every profile.
           var changer = attached != null ? own.Compose(attached) : own;
           if (changer.Live != null)
           {

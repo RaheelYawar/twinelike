@@ -1,6 +1,6 @@
 # Harlowe Version Compatibility
 
-**Status: machinery shipped 2026-07-20; three switches implemented (rows 1, 2 and 5), eleven still inventory.** `HarloweProfile` selects a profile from the story's declared `format-version` (host-overridable at the loader), and `CompatibilityProfileTests` reflects over the switch properties to demand a behavioural probe per switch — so a switch declared but wired to nothing fails the build. This file stays the append-only record of every point where Harlowe majors deliberately differ. The governing policy — per-major lock-in, append-only profiles, what does and doesn't earn a switch — is the "Version policy" section of `CLAUDE.md`; the implementation procedure, which outlives this slice because every future major re-runs it, is `docs/plans/COMPATIBILITY-PLAN.md`.
+Every point where Harlowe's majors deliberately differ, and which side Twinelike takes. Fourteen are known. Rows 1, 2 and 5 are switches that follow the story's declared `format-version`, or the profile a host gives the loader. The other eleven follow one major or wait for a feature, and matter only once Harlowe 4.0 is released. The policy behind this is the "Version policy" section of `CLAUDE.md`.
 
 **Add a row the moment a version difference is found**, even if nothing is implemented on either side. A missing switch is invisible; an empty row is not.
 
@@ -11,6 +11,16 @@
 - **Our own bugs are fixed under every profile.** Only differences reference *intended* between majors earn a switch. Reference's own bugfixes are not switches either (see Non-switches below) — the exception is a bug reference deliberately left unfixed in the older major for compatibility, which is a real behavioural difference.
 - **New-in-N macros stay registered under older profiles.** Under real 3.x an unknown macro was an in-prose error, so no shipped 3.x story can depend on its absence, and lock-in promises unchanged *existing* behaviour, not withheld capability. Deliberate, and slightly more liberal than reference.
 - **Baseline:** V3 = Harlowe 3.3.9 (last 3.x release). V4 = the pinned 4.0-unstable node in `CLAUDE.md`, re-pinned to 4.0 final on release.
+
+## Adding a switch
+
+1. Add its row below.
+2. Add a get-only `bool` to `HarloweProfile`, with a value on every profile.
+3. Read it where the majors part: in the tokenizer for syntax, or from `MacroContext.Profile` at run time. Syntax is settled as a passage loads, which is why a host's override goes to the loader.
+4. Add a probe to `CompatibilityProfileTests`, which fails a switch that changes nothing, and pin what each profile gives. If several places read the switch, assert at their level too: undoing one of row 1's three guards changes the tokens and not the rendered text.
+5. Leave `HarloweProfile.SaveFormat` alone. A save holds source the library wrote, so it never follows the story, and changing it needs a new `SaveBlobVersion`.
+
+A new major is a new column here and a new profile with a value for every switch. `FeatureCoverageTests` runs under each profile, so add it there too.
 
 ## Switches
 

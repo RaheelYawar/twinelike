@@ -422,7 +422,7 @@ namespace Harlowe.Tests.Runtime.Macros
     [Fact]
     public void ForgetVisits_CantForgetThePresentTurn()
     {
-      // Follows 4.0 (COMPATIBILITY.md, Non-switches): 3.3.9 lets (forget-visits:2)
+      // Follows 4.0: 3.3.9 lets (forget-visits:2)
       // on the second turn forget that turn's visit too once it's over, printing
       // C3//1 here, because it compares the count with the turn it's on only
       // after a (forget-undos:).
@@ -477,7 +477,7 @@ namespace Harlowe.Tests.Runtime.Macros
     [Fact]
     public void ForgetBoth_ThenUndo_KeepsTheTurnsLeftApart()
     {
-      // Follows 4.0 (COMPATIBILITY.md, Non-switches): 3.3.9 rebuilds the erased
+      // Follows 4.0: 3.3.9 rebuilds the erased
       // turns' visits as one entry after an undo, so the count reaches one turn
       // further, and the undone page there prints D4//1.
       var session = Session(("test", "T"), ("b", "B"), ("c", "C"),
