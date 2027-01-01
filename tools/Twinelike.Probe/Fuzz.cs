@@ -174,8 +174,9 @@ namespace Twinelike.Probe
       return b.ToString();
     }
 
-    // Of one length, and on a passage of their own, so a story that reads its own source sees no difference.
-    private const string Ask = "\n:: Ask\n(alert: \"ASKED\")\n", Skip = "\n:: Ask\n<!-- nothing -->\n";
+    // Of one length, and on a passage of their own, so a story that reads its own source sees no difference but in the words.
+    private const string Alert = "(alert: \"ASKED\")", Nothing = "<!-- nothing -->";
+    private const string Ask = "\n:: Ask\n" + Alert + "\n", Skip = "\n:: Ask\n" + Nothing + "\n";
 
     private static void CompareWithDialogs(string source)
     {
@@ -186,7 +187,7 @@ namespace Twinelike.Probe
       if (asked == null) return;
       for (int i = 0; i < plain.Count || i < asked.Count; i++)
       {
-        string a = i < plain.Count ? plain[i] : "nothing", b = i < asked.Count ? asked[i] : "nothing";
+        string a = i < plain.Count ? plain[i] : "nothing", b = i < asked.Count ? asked[i].Replace(Alert, Nothing) : "nothing";
         if (a == b) continue;
         int at = 0;
         while (at < a.Length && at < b.Length && a[at] == b[at]) at++;

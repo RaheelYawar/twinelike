@@ -66,6 +66,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- **Operators and keywords are in any letter case**, as in 3.3.9: `(if: $a IS 1 AND $b)`, `(print: TRUE)`, `(find: WHERE it > 1, $c)`. They were errors.
 - **A hook that a revision emptied is no longer a click area.** After `(replace: ?a)[]`, a `(click: ?a)` had a region with nothing in it.
 - **Two sessions made in the same millisecond drew the same random numbers.** Each session made without a seed now gets its own.
 - **A `(live:)` hook with a link in it no longer slows the page down.** Each render left the last one's link behind to be searched for, which after some minutes on a long page used up the limit on searches, so the page's links stopped working.

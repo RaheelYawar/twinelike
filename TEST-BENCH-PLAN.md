@@ -6,7 +6,7 @@ What's left to test, game engines first. The bench compares Twinelike on desktop
 
 | Measure | Result |
 |---|---|
-| Unit tests | 7,674 pass on .NET 8 and on .NET Framework 4.8 |
+| Unit tests | 7,694 pass on .NET 8 and on .NET Framework 4.8 |
 | Generated markup | 103,463 of 103,470 comparable snippets match 3.3.9 |
 | Style layers | 6,566 of 6,753 match, and 185 of the misses are divergence #68 |
 | Passage transitions | 1,187 of 1,200 match on links, and all 228 from commands |

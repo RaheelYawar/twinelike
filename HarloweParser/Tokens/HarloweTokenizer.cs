@@ -61,6 +61,12 @@ namespace Harlowe.Tokens
       "its", "bind"
     };
 
+    /// <summary>The bare words that are values: reference's <c>identifier</c> pattern.</summary>
+    private static readonly HashSet<string> KeywordIdentifiers = new HashSet<string>
+    {
+      "it", "time", "turn", "turns", "visit", "visits", "exit", "exits", "pos"
+    };
+
     /// <summary>
     /// Common-mistake operator spellings that reference Harlowe catches at
     /// lex time and converts into a targeted authoring hint. See the
@@ -1417,6 +1423,11 @@ namespace Harlowe.Tokens
         return;
       }
 
+      // Keywords are in any letter case, as every pattern of reference's markup
+      // is, and a token has them in small letters.
+      string written = word;
+      word = InSmallLetters(word);
+
       if (word == "true" || word == "false")
       {
         Emit(TokenType.BoolLiteral, word, startPos, startLine, startCol);
@@ -1455,15 +1466,39 @@ namespace Harlowe.Tokens
         // ts/markup/markup.ts). The two name sets don't actually overlap —
         // `colour` is a datatype name, never a hue — so the order is fidelity,
         // not conflict resolution. Case-insensitive, whole-word.
-        Emit(TokenType.DatatypeLiteral, word, startPos, startLine, startCol);
+        Emit(TokenType.DatatypeLiteral, written, startPos, startLine, startCol);
       else if (Runtime.ColourValue.IsNamed(word))
         // Built-in colour names lex as colour literals in expression mode,
         // matching reference's `colour` rule in ts/markup/patterns.ts (which
         // outranks plain identifiers). Case-insensitive, whole-word — the
         // identifier scan already guarantees the boundary.
-        Emit(TokenType.ColourLiteral, word, startPos, startLine, startCol);
+        Emit(TokenType.ColourLiteral, written, startPos, startLine, startCol);
       else
-        Emit(TokenType.Identifier, word, startPos, startLine, startCol);
+        Emit(TokenType.Identifier, KeywordIdentifiers.Contains(word) ? word : written, startPos, startLine, startCol);
+    }
+
+    /// <summary><paramref name="word"/> with its ASCII capitals made small, which is all JavaScript's <c>i</c> flag matches to an ASCII letter.</summary>
+    private static string InSmallLetters(string word)
+    {
+      for (int i = 0; i < word.Length; i++)
+      {
+        if (word[i] < 'A' || word[i] > 'Z') continue;
+        var letters = word.ToCharArray();
+        for (; i < letters.Length; i++) letters[i] = Small(letters[i]);
+        return new string(letters);
+      }
+      return word;
+    }
+
+    private static char Small(char c) => c >= 'A' && c <= 'Z' ? (char)(c | 0x20) : c;
+
+    /// <summary>True when <paramref name="word"/>, in small letters, is in the source at <paramref name="at"/> in any letter case.</summary>
+    private bool IsAt(int at, string word)
+    {
+      if (at < 0 || at + word.Length > _src.Length) return false;
+      for (int i = 0; i < word.Length; i++)
+        if (Small(_src[at + i]) != word[i]) return false;
+      return true;
     }
 
     /// <summary>
@@ -1630,7 +1665,9 @@ namespace Harlowe.Tokens
         int q = SkipMarkupSpace(p);
         if (q > p && WordAt(q, "not"))
         {
-          spelling?.Append(" not");
+          // Reference looks for a `not` in small letters here, so 3.3.9 reads
+          // `3 IS NOT < 5` as `3 < 5`, which is true.
+          if (string.CompareOrdinal(_src, q, "not", 0, 3) == 0) spelling?.Append(" not");
           p = q + 3;
           q = SkipMarkupSpace(p);
         }
@@ -1654,7 +1691,7 @@ namespace Harlowe.Tokens
     /// <summary>True when <paramref name="word"/> stands whole at <paramref name="pos"/>.</summary>
     private bool WordAt(int pos, string word)
     {
-      if (pos + word.Length > _src.Length || string.CompareOrdinal(_src, pos, word, 0, word.Length) != 0) return false;
+      if (!IsAt(pos, word)) return false;
       int end = pos + word.Length;
       return end >= _src.Length || !IsIdContinue(_src[end]);
     }
@@ -1676,7 +1713,7 @@ namespace Harlowe.Tokens
 
     /// <summary>
     /// Allocation-free <see cref="PeekNextWordFrom"/>: true when the next word
-    /// from <paramref name="from"/> is exactly <paramref name="word"/>. Used by
+    /// from <paramref name="from"/> is <paramref name="word"/> in any letter case. Used by
     /// the per-identifier checks on the lex hot path, which only ever compare
     /// the peeked word against a constant and would otherwise allocate a
     /// throwaway string for every identifier in every expression.
@@ -1688,16 +1725,13 @@ namespace Harlowe.Tokens
       if (p >= _src.Length || !char.IsLetter(_src[p])) return false;
       int wordStart = p;
       while (p < _src.Length && IsIdContinue(_src[p])) p++;
-      if (p - wordStart != word.Length) return false;
-      for (int i = 0; i < word.Length; i++)
-        if (_src[wordStart + i] != word[i]) return false;
-      return true;
+      return p - wordStart == word.Length && IsAt(wordStart, word);
     }
 
     /// <summary>
     /// Lookahead helper: skips any whitespace starting at <paramref name="from"/>,
-    /// then reads a contiguous identifier word. Returns the word (or null if no
-    /// identifier is found there). <paramref name="afterPos"/> is set to the
+    /// then reads a contiguous identifier word. Returns the word in small letters
+    /// (or null if no identifier is found there). <paramref name="afterPos"/> is set to the
     /// position just past the word on success, or to <paramref name="from"/> on
     /// failure. Does not move the tokenizer cursor.
     /// </summary>
@@ -1713,7 +1747,7 @@ namespace Harlowe.Tokens
       int wordStart = p;
       while (p < _src.Length && IsIdContinue(_src[p])) p++;
       afterPos = p;
-      return _src.Substring(wordStart, p - wordStart);
+      return InSmallLetters(_src.Substring(wordStart, p - wordStart));
     }
 
     /// <summary>
@@ -1737,7 +1771,7 @@ namespace Harlowe.Tokens
     {
       if (_pos == 0) return false;
       if (char.IsWhiteSpace(_src[_pos - 1])) return false;
-      if (_pos + 1 >= _src.Length || _src[_pos + 1] != 's') return false;
+      if (!IsAt(_pos + 1, "s")) return false;
       if (_pos + 2 < _src.Length && IsIdContinue(_src[_pos + 2])) return false;
       if (_tokens.Count == 0) return false;
       var prev = _tokens[_tokens.Count - 1].Type;
@@ -1801,12 +1835,12 @@ namespace Harlowe.Tokens
     /// Tries to consume the <c>2bind</c> two-way bind operator (precedence 6).
     /// Required because <c>2bind</c> begins with a digit and would otherwise
     /// tokenize as <c>NumberLiteral("2") + Identifier("bind")</c>. Matches only
-    /// when the literal characters <c>2bind</c> are not followed by another
+    /// when <c>2bind</c>, in any letter case, isn't followed by another
     /// identifier-continuation char.
     /// </summary>
     private bool TryScanTwoBind(int startPos, int startLine, int startCol)
     {
-      if (!MatchString("2bind")) return false;
+      if (!IsAt(_pos, "2bind")) return false;
       int after = _pos + 5;
       if (after < _src.Length && IsIdContinue(_src[after])) return false;
       AdvanceN(5);
@@ -1930,8 +1964,7 @@ namespace Harlowe.Tokens
     /// </summary>
     private bool TryScanTypeSuffix(int startPos, int startLine, int startCol)
     {
-      if (_pos + 4 >= _src.Length) return false;
-      if (_src[_pos + 1] != 't' || _src[_pos + 2] != 'y' || _src[_pos + 3] != 'p' || _src[_pos + 4] != 'e') return false;
+      if (!IsAt(_pos + 1, "type")) return false;
       int after = _pos + 5;
       if (after < _src.Length && IsIdContinue(_src[after])) return false;
       AdvanceN(5);
