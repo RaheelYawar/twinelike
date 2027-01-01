@@ -53,6 +53,7 @@ namespace Harlowe.Runtime
     public static HarloweValue Call(HarloweValue target, List<HarloweValue> args, MacroRegistry registry, MacroContext context)
     {
       if (target.IsError) return target;
+      if (context.Dialog != null) return MacroContext.Waiting;
       if (target.Kind != HarloweValueKind.CustomMacro)
         return HarloweValue.OfError($"I can't call {target.ObjectName} because it isn't a custom macro.");
       var macro = target.AsCustomMacro;

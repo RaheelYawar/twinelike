@@ -23,6 +23,8 @@
     "about": "bind and 2bind, and the page after each click of a (cycling-link:) or (seq-link:)." },
   { "suite": "controls", "probe": "controls", "sets": ["controls", "controls2", "controls3"],
     "about": "(input:), (force-input:), (input-box:), (force-input-box:), (dropdown:), (checkbox:) and (meter:), after each thing the player does to them, alone and in a grid of places they can go." },
+  { "suite": "dialogs", "probe": "controls", "sets": ["dialogs", "dialogs2", "dialogs3"],
+    "about": "(alert:), (dialog:), (confirm:) and (prompt:), after each thing the player does in them or on the page under them." },
   { "suite": "nav", "probe": "nav", "sets": ["nav", "nav2", "nav3", "seed", "undo", "forget", "mock", "redirect"],
     "about": "startup passages, navigation and undo, (seed:) across turns, (undo:), (forget-undos:) and (forget-visits:), and the debug-mode (mock-visits:) and (mock-turns:)." },
   { "suite": "live", "probe": "live", "sets": ["live1", "live2", "live5", "live6"],

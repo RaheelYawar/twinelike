@@ -10,8 +10,10 @@ namespace Twinelike.Cases
   /// <summary>
   /// Cases <c>{ source, do: [step, …] }</c>, where a step is <c>click N</c>,
   /// <c>type N text</c>, <c>check N</c>, <c>choose N option</c> or <c>wait ms</c>,
-  /// on the page's Nth link, text field, checkbox or dropdown. Writes the page
-  /// after each, with its controls as <c>record controls</c> writes them.
+  /// on the page's Nth link, text field, checkbox or dropdown, or <c>button N</c>,
+  /// in a dialog. With a dialog open, each is done in it, unless the step starts
+  /// with <c>page</c>. Writes the page after each, with its controls and dialog as
+  /// <c>record controls</c> writes them.
   /// </summary>
   internal static class Controls
   {
@@ -24,7 +26,7 @@ namespace Twinelike.Cases
         story.AddPassage(new HarlowePassage { Name = "test", RawBody = c["source"].Text });
         story.AddPassage(new HarlowePassage { Name = "b", RawBody = "B" });
         story.StartNode = story.GetPassage("test").Pid;
-        var host = new Host(new StorySession(story, 42) { OutputFeatures = OutputFeatures.LinkLabels | OutputFeatures.Controls });
+        var host = new Host(new StorySession(story, 42) { OutputFeatures = OutputFeatures.LinkLabels | OutputFeatures.Controls | OutputFeatures.Dialogs });
         var log = new List<string> { host.Page() };
         foreach (var step in c["do"].Items) log.Add(host.Do(step.Text) ? host.Page() : "(nothing there)");
         output.Add(log);
@@ -39,6 +41,9 @@ namespace Twinelike.Cases
       private RenderResult _page;
       private readonly Dictionary<string, string> _used = new Dictionary<string, string>();
 
+      // The dialog the step is done in, or null for the page.
+      private StoryDialog _acted;
+
       public Host(StorySession session)
       {
         _session = session;
@@ -47,12 +52,19 @@ namespace Twinelike.Cases
 
       public bool Do(string step)
       {
+        bool onPage = step.StartsWith("page ", StringComparison.Ordinal);
+        if (onPage) step = step.Substring(5);
+        _acted = onPage ? null : _page.Dialog;
         var words = step.Split(new[] { ' ' }, 3);
         int at = int.Parse(words[1], CultureInfo.InvariantCulture);
         switch (words[0])
         {
           case "wait":
             for (int ms = 0; ms < at; ms++) _page = _session.Tick(1) ?? _page;
+            return true;
+          case "button":
+            if (_acted == null || at >= _acted.Buttons.Count) return false;
+            Show(_session.DispatchEvent(_acted.Buttons[at].Id));
             return true;
           case "click":
             var link = At(at, e => e.Kind == BufferedRenderOutput.Kind.Link || e.Kind == BufferedRenderOutput.Kind.BeginLink
@@ -89,8 +101,14 @@ namespace Twinelike.Cases
 
       private BufferedRenderOutput.Entry At(int n, Func<BufferedRenderOutput.Entry, bool> counts)
       {
-        foreach (var e in _page.Entries)
+        foreach (var e in _acted != null ? _acted.Message.Entries : _page.Entries)
           if (counts(e) && n-- == 0) return e;
+        // A dialog's own field comes after its message.
+        if (_acted?.Field != null)
+        {
+          var field = new BufferedRenderOutput.Entry { Kind = BufferedRenderOutput.Kind.BeginControl, Control = _acted.Field };
+          if (counts(field) && n == 0) return field;
+        }
         return null;
       }
 
@@ -102,13 +120,24 @@ namespace Twinelike.Cases
       /// <summary>The page as the host shows it, and a note when a page the session draws afresh differs.</summary>
       public string Page()
       {
-        string shown = Write(_page.Entries);
+        string shown = Write(_page);
         if (_used.Count == 0) return shown;
         var held = new Dictionary<string, string>(_used);
         _used.Clear();
-        string fresh = Write(_session.DispatchEvent(null).Entries);
+        string fresh = Write(_session.DispatchEvent(null));
         foreach (var used in held) _used.Add(used.Key, used.Value);
         return shown == fresh ? shown : shown + "⟦should be " + fresh + "⟧";
+      }
+
+      private string Write(RenderResult page)
+      {
+        string written = Write(page.Entries);
+        var dialog = page.Dialog;
+        if (dialog == null) return written;
+        written += "⟦dialog:" + Write(dialog.Message.Entries);
+        if (dialog.Field != null) written += "⟦field:" + (_used.TryGetValue(dialog.Field.Id, out var used) ? used : dialog.Field.Text) + "⟧\n";
+        foreach (var button in dialog.Buttons) written += "⟦button:" + button.Label + "⟧";
+        return written + "⟧";
       }
 
       private string Write(List<BufferedRenderOutput.Entry> entries)

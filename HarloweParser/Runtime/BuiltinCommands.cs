@@ -14,6 +14,9 @@ namespace Harlowe.Runtime
     /// <summary>The changer applies to an input control, which is made and sets its variable even when the changer hides it. See <see cref="IControlMacro"/>.</summary>
     Controls,
 
+    /// <summary>The changer's styles apply to the message of the dialog the command opens, and the rest of it to the command.</summary>
+    Opens,
+
     /// <summary>The changer applies to the hooks the command reveals.</summary>
     Reveals,
 
@@ -51,6 +54,8 @@ namespace Harlowe.Runtime
       Add(table, CommandRole.Controls, "cycling-link", "seq-link", "input", "force-input", "input-box", "force-input-box",
         "dropdown", "checkbox", "meter");
       Alias(table, "sequence-link", "seq-link");
+      Add(table, CommandRole.Opens, "dialog");
+      Alias(table, "alert", "dialog");
       Add(table, CommandRole.Reveals, "show", "rerun");
       Add(table, CommandRole.Moves, "go-to", "redirect", "click-goto", "click-undo",
         "mouseover-goto", "mouseover-undo", "mouseout-goto", "mouseout-undo");

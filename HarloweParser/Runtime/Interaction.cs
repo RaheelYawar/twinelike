@@ -297,6 +297,40 @@ namespace Harlowe.Runtime
       }
     }
 
+    /// <summary>The ids of the links whose labels are in <paramref name="root"/>.</summary>
+    internal static HashSet<string> LabelsIn(RenderRoot root)
+    {
+      var labels = new List<RenderNode>();
+      RenderNodes.CollectWhere(root, n => n is RenderHookNode h && h.LabelRegionId != null, labels);
+      var ids = new HashSet<string>();
+      for (int i = 0; i < labels.Count; i++) ids.Add(((RenderHookNode)labels[i]).LabelRegionId);
+      return ids;
+    }
+
+    /// <summary>
+    /// Makes the links in a page that a dialog has stopped look like links. A
+    /// render gives them their regions at its end, which this one hasn't come to,
+    /// and a page under a dialog takes no clicks.
+    /// </summary>
+    internal static void ShowLinks(RenderRoot root)
+    {
+      var labels = new List<RenderNode>();
+      RenderNodes.CollectWhere(root, n => n is RenderHookNode h && h.LabelRegionId != null && h.Children.Count > 0, labels);
+      for (int i = 0; i < labels.Count; i++)
+      {
+        var label = (RenderHookNode)labels[i];
+        if (label.Children.Count == 1 && (label.Children[0] is RenderInteractiveNode
+          || label.Children[0] is RenderStyleNode style && style.SourceRegionId == label.LabelRegionId)) continue;
+        var region = new RenderInteractiveNode
+        {
+          Region = new InteractiveRegion { Id = label.LabelRegionId, Kind = InteractionKind.Click, IsLink = true }
+        };
+        region.Children.AddRange(label.Children);
+        label.Children.Clear();
+        label.Children.Add(region);
+      }
+    }
+
     /// <summary>
     /// Remove every <see cref="RenderInteractiveNode"/>, every
     /// <see cref="RenderStyleNode"/> tagged with a non-null

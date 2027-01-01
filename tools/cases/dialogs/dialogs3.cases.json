@@ -1,0 +1,12 @@
+[
+{"source": "(alert: [(link-undo: \"back\", \"no-undo\")(link: \"forget\")[(forget-undos: 1)]])z", "do": ["click 0"]},
+{"source": "(alert: [(link-undo: \"back\", \"no-undo\")(link: \"forget\")[(forget-undos: 1)]])z", "do": ["click 1"]},
+{"source": "(alert: [(link-undo: \"back\", \"no-undo\")(link: \"forget\")[(forget-undos: 1)]])z", "do": ["click 1", "button 0"]},
+{"source": "(alert: [(link-undo: \"back\", \"no-undo\")])z", "do": ["click 0", "wait 1000"]},
+{"source": "(link-undo: \"back\", \"no-undo\")(alert: [(link: \"forget\")[(forget-undos: 1)]])z", "do": ["click 0", "button 0"]},
+{"source": "(set: $a to 0, $b to 0)(meter: bind $a, 10, \"=X=\", \"(if: $a is 1)[(alert: \\\"q\\\")]$a\")(set: $a to 1, $b to 99)$b", "do": ["button 0"]},
+{"source": "<(prompt: \"q\", \"a\nb\")>", "do": ["button 0"]},
+{"source": "<(prompt: \"q\", \"a\\nb\")>", "do": ["button 0"]},
+{"source": "(after: 1s)[(set: $a to it + 1)(alert: \"q\")A$a](live: 500ms)[(set: $b to it + 1)B]", "do": ["wait 1300", "button 0", "wait 1200"]},
+{"source": "(live: 1s)[(stop:)(alert: \"q\")A](live: 2s)[B(stop:)]", "do": ["wait 1200", "button 0", "wait 1200"]}
+]

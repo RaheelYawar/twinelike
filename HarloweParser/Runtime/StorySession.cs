@@ -44,7 +44,7 @@ namespace Harlowe.Runtime
   /// state or visit counts.
   /// </para>
   /// </summary>
-  public class StorySession : IEvaluationContext
+  public partial class StorySession : IEvaluationContext
   {
     private readonly HarloweStory _story;
     private readonly MacroRegistry _registry;
@@ -163,25 +163,28 @@ namespace Harlowe.Runtime
     // process, violating the no-throws runtime contract.
     private const int AbsoluteMaxDisplayDepth = MacroContext.MaxRenderNesting;
 
-    private int _maxDisplayDepth = DefaultMaxDisplayDepth;
+    private HostSettings _settings = new HostSettings(false, DefaultMaxDisplayDepth);
+
+    // Those story code runs under. They change as a render, click or tick
+    // starts, so a turn played again after a dialog has the ones it had.
+    private HostSettings _settingsInForce;
 
     /// <summary>
     /// Maximum nesting depth of (display:) calls and printed markup, which share
-    /// one limit because either can recurse through the other. Mutating
-    /// mid-render is supported but only affects subsequent nested renders — the
-    /// active stack frame continues unaffected. Values are clamped to
+    /// one limit because either can recurse through the other. A change applies
+    /// from the next render, click or tick. Values are clamped to
     /// <c>[1, 128]</c>: under 1 would refuse a single (display:) call (the
     /// documented baseline); above 128 risks a StackOverflowException, which
     /// terminates the host process and bypasses the in-prose error contract.
     /// </summary>
     public int MaxDisplayDepth
     {
-      get => _maxDisplayDepth;
+      get => _settings.MaxDisplayDepth;
       set
       {
         if (value < 1) value = 1;
         else if (value > AbsoluteMaxDisplayDepth) value = AbsoluteMaxDisplayDepth;
-        _maxDisplayDepth = value;
+        _settings = new HostSettings(_settings.DebugMode, value);
       }
     }
 
@@ -190,10 +193,10 @@ namespace Harlowe.Runtime
     /// <see cref="RenderResult.Entries"/>, for hosts that walk that list. The
     /// default, <see cref="OutputFeatures.None"/>, holds only core channels: a
     /// structured link label arrives as a flat link followed by any errors from
-    /// inside it. Hosts replaying through an adapter don't need this, since
-    /// <see cref="RenderResult.ReplayTo"/> follows the adapter's type. Applies
-    /// to results built after it is set; <see cref="RenderResult.Text"/> and
-    /// saves don't depend on it.
+    /// inside it. Hosts replaying through an adapter only need this for
+    /// <see cref="OutputFeatures.Dialogs"/>, since
+    /// <see cref="RenderResult.ReplayTo"/> follows the adapter's type for the
+    /// rest. Applies to results built after it is set. Saves don't depend on it.
     /// </summary>
     public OutputFeatures OutputFeatures { get; set; }
 
@@ -371,11 +374,13 @@ namespace Harlowe.Runtime
     /// navigation state or visit counts. Automatically follows any
     /// <c>(goto:)</c> macros (updating <see cref="CurrentPassage"/> as a side
     /// effect if a redirect fires). Call this for the initial render and after
-    /// <see cref="Undo"/>.
+    /// <see cref="Undo"/>. While a dialog is open, it takes the turn back to its
+    /// start, so the story asks again.
     /// </summary>
     public RenderResult Render()
     {
       RefuseWhileRunning(nameof(Render));
+      if (OpenDialog != null) RewindTurn();
       return RenderInternal(0);
     }
 
@@ -538,14 +543,18 @@ namespace Harlowe.Runtime
     /// Whether the story runs in debug mode, reference Harlowe's
     /// <c>options.debug</c>, which Twine sets when it tests a story. Debug mode
     /// lets <c>(mock-visits:)</c> and <c>(mock-turns:)</c> run; outside it they
-    /// are in-prose errors. False unless the host sets it, and it can change
-    /// between renders. Twine's test builds mark it with an <c>options="debug"</c>
+    /// are in-prose errors. False unless the host sets it. A change applies from
+    /// the next render, click or tick. Twine's test builds mark it with an <c>options="debug"</c>
     /// attribute on <c>tw-storydata</c>, which the Twine 2 HTML spec doesn't
     /// define and the loaders don't read, so a host that wants it sets it here.
     /// What a mock call already did stays when debug mode is turned off, and a
     /// save keeps it either way, as in reference.
     /// </summary>
-    public bool DebugMode { get; set; }
+    public bool DebugMode
+    {
+      get => _settings.DebugMode;
+      set => _settings = new HostSettings(value, _settings.MaxDisplayDepth);
+    }
 
     /// <summary>
     /// <c>(forget-undos:)</c>: erases turns from the start of the timeline, so
@@ -883,6 +892,7 @@ namespace Harlowe.Runtime
       }
 
       var result = Saving.SaveSerializer.DeserialiseTimeline(blob, _story, _registry, NewSaveContext());
+      result.IsSpoiled = !result.Ok;
       if (!result.Ok) LastLoadError = result.Error;
       return result;
     }
@@ -1052,6 +1062,7 @@ namespace Harlowe.Runtime
       _loadedGame = false;
       _liveRoot = null;
       _liveContext = null;
+      _log.Begin(null);
       _passageStartMs = _clockMs;
     }
 
@@ -1063,14 +1074,18 @@ namespace Harlowe.Runtime
     /// </summary>
     private void RewindTurn()
     {
-      if (_pastBeforeForget != null)
-      {
-        _past.Clear();
-        _past.AddRange(_pastBeforeForget);
-        _forgotten = _forgottenBefore;
-        _pastBeforeForget = null;
-      }
+      TakeBackForgetUndos();
       RestoreToPresent();
+    }
+
+    /// <summary>Brings back the turns this turn's <c>(forget-undos:)</c> erased.</summary>
+    private void TakeBackForgetUndos()
+    {
+      if (_pastBeforeForget == null) return;
+      _past.Clear();
+      _past.AddRange(_pastBeforeForget);
+      _forgotten = _forgottenBefore;
+      _pastBeforeForget = null;
     }
 
     /// <summary>
@@ -1236,17 +1251,25 @@ namespace Harlowe.Runtime
       bool loadedInRender = _loadedGame;
       bool restarted = false;
       bool replay = false;
+      _move = move;
       while (true)
       {
-        if (depth == 0)
+        _arrived = true;
+        bool startsTurn = depth == 0 && !isRedirect, isSecondRender = false;
+        bool playsAgain = startsTurn && _playingAgain;
+        _playingAgain = false;
+        if (depth == 0) _loadedPresentUnplayed = false;
+        if (playsAgain)
         {
-          _loadedPresentUnplayed = false;
-          if (!isRedirect)
-          {
-            _pastBeforeForget = null;
-            replay = _playedBefore = _present.Played;
-            _present.Played = true;
-          }
+          replay = _playedBefore;
+          loadedInRender = _log.Start.LoadedInRender;
+        }
+        else if (startsTurn)
+        {
+          _pastBeforeForget = null;
+          isSecondRender = _present.Played && !_liveAtTurnStart;
+          replay = _playedBefore = _present.Played;
+          _present.Played = true;
         }
         // Reset live state at the start of each top-level render. If this
         // render fails (missing passage, goto-depth exceeded), there is no
@@ -1260,6 +1283,7 @@ namespace Harlowe.Runtime
           _liveRoot = null;
           _liveContext = null;
           _registry.EvaluationDepth = 0;
+          if (startsTurn && !playsAgain) _settingsInForce = _settings;
           // A replay of a restored turn starts from its entry passage and rebuilds
           // the redirect trail from scratch — seeded with the entry so the derived
           // `visits` counts it mid-replay (a restored Moment's PassageName is the
@@ -1289,6 +1313,7 @@ namespace Harlowe.Runtime
           // Visits is copied — RecordRedirect appends to the live list in place.
           _renderEntryPassage = _currentPassage;
           _renderEntryVisits = _present.Visits == null ? null : new List<string>(_present.Visits);
+          if (startsTurn && !playsAgain) _log.Begin(StartOfTurn(isSecondRender, loadedInRender));
         }
 
         if (string.IsNullOrEmpty(_currentPassage))
@@ -1310,19 +1335,22 @@ namespace Harlowe.Runtime
           NextRegionIndex = _nextRegionIndex
         };
         ctx.RenderPassage = (name, output) => InlineDisplayPassage(name, output, ctx);
-        ctx.MaxRenderDepth = () => MaxDisplayDepth;
+        ctx.MaxRenderDepth = () => _settingsInForce.MaxDisplayDepth;
         ctx.PassageExists = name => _story.GetPassage(name) != null;
         ctx.FindPassage = name => _story.GetPassage(name);
         ctx.AllPassages = () => _story.Passages;
         ctx.CanUndo = () => _past.Count > 0;
         ctx.ForgetUndos = ForgetUndos;
         ctx.ForgetVisits = ForgetVisits;
-        ctx.DebugMode = () => DebugMode;
+        ctx.DebugMode = () => _settingsInForce.DebugMode;
         ctx.MockVisits = names => _present.MockVisits = names;
         ctx.MockTurns = count => _present.MockTurns = count;
-        ctx.SaveGame = (s, fn) => SaveGame(s, fn);
-        ctx.SavedGames = SavedGames;
-        ctx.PrepareLoad = PrepareLoad;
+        ctx.Log = _log;
+        ctx.ShowDialog = request => ShowDialog(request, ctx);
+        ctx.SaveGame = (s, fn) => _log.Recall(() => SaveGame(s, fn));
+        ctx.SavedGames = () => _log.Recall(SavedGames);
+        ctx.PrepareLoad = slot => _log.Recall(() => PrepareLoad(slot));
+        ctx.DeleteSave = slot => _log.Recall(() => _storage.TryDelete(Saving.SaveKeys.ToStorageKey(_story?.Ifid, slot)));
         ctx.LoadedGame = _loadedGame;
         ctx.IsReplay = replay;
         _registry.Context = ctx;
@@ -1348,6 +1376,14 @@ namespace Harlowe.Runtime
         // Before any early return below: an abandoned render's ids stay spent.
         _nextRegionIndex = ctx.NextRegionIndex;
 
+        if (ctx.Dialog != null)
+        {
+          InteractionPass.ShowLinks(builder.Root);
+          _liveRoot = builder.Root;
+          _liveContext = ctx;
+          return Arrival(restarted);
+        }
+
         // A staged (load-game:) replaces the whole timeline and shows the loaded
         // passage. Install after the body render (not mid-macro), then render the
         // loaded present from scratch — depth resets to 0, a fresh navigation. The
@@ -1357,7 +1393,7 @@ namespace Harlowe.Runtime
           var loaded = ctx.PendingLoad;
           ctx.PendingLoad = null;
           InstallTimeline(loaded);
-          move = PassageMove.Then(move, PassageMove.Plain);
+          _move = MoveOn(PassageMove.Plain);
           loadedInRender = true;
           depth = 0;
           isRedirect = false;
@@ -1368,7 +1404,7 @@ namespace Harlowe.Runtime
         {
           ctx.PendingRestart = false;
           StartOver();
-          move = PassageMove.Then(move, PassageMove.Plain);
+          _move = MoveOn(PassageMove.Plain);
           restarted = true;
           depth = 0;
           isRedirect = false;
@@ -1389,7 +1425,7 @@ namespace Harlowe.Runtime
             // a game, so a load -> (undo:) -> (load-game:) cycle reports an
             // error rather than looping forever.
             if (loadedInRender) _loadedGame = true;
-            move = PassageMove.Then(move, ctx.PendingMove);
+            _move = MoveOn(ctx.PendingMove);
             depth = 0;
             isRedirect = false;
             continue;
@@ -1398,6 +1434,9 @@ namespace Harlowe.Runtime
 
         if (ctx.PendingGoto != null)
         {
+          // After the player has answered a dialog, it starts a turn, as from a
+          // click: an undo comes back to the question.
+          if (ctx.PlayerActed && !ctx.PendingIsRedirect) return GoTo(ctx.PendingGoto, ctx.PendingMove);
           if (depth >= MaxGotoDepth)
           {
             // Roll the turn back to its entry: every hop already committed
@@ -1414,11 +1453,11 @@ namespace Harlowe.Runtime
               Kind = BufferedRenderOutput.Kind.Error,
               Content = "too many (goto:) redirects"
             });
-            return new RenderResult { PassageName = _currentPassage, Text = string.Empty, Entries = errEntries, Depart = move?.Depart, Arrive = move?.Arrive };
+            return new RenderResult { PassageName = _currentPassage, Text = string.Empty, Entries = errEntries, Depart = _move?.Depart, Arrive = _move?.Arrive };
           }
           RecordRedirect(ctx.PendingGoto);
           EnterPassage(ctx.PendingGoto);
-          move = PassageMove.Then(move, ctx.PendingMove);
+          _move = MoveOn(ctx.PendingMove);
           isRedirect = ctx.PendingIsRedirect;
           depth++;
           continue;
@@ -1447,12 +1486,18 @@ namespace Harlowe.Runtime
         _liveRoot = builder.Root;
         _liveContext = ctx;
 
-        var result = BuildResultFromLiveTree(false);
-        result.Depart = move?.Depart;
-        result.Arrive = move?.Arrive;
-        result.Restarted = restarted;
-        return result;
+        return Arrival(restarted);
       }
+    }
+
+    /// <summary>The page a render came to. After an answer it can be the page the host already has.</summary>
+    private RenderResult Arrival(bool restarted)
+    {
+      var result = BuildResultFromLiveTree(!_arrived);
+      result.Depart = _move?.Depart;
+      result.Arrive = _move?.Arrive;
+      result.Restarted = restarted;
+      return result;
     }
 
     /// <summary>
@@ -1523,27 +1568,19 @@ namespace Harlowe.Runtime
     /// </summary>
     public RenderResult DispatchEvent(string regionId)
     {
-      RefuseWhileRunning(nameof(DispatchEvent));
-      _running = true;
-      bool finished = false;
-      try
+      return Guarded(nameof(DispatchEvent), () =>
       {
-        var result = Dispatch(regionId);
-        finished = true;
-        return result;
-      }
-      finally
-      {
-        _running = false;
-        if (!finished) RewindTurn();
-      }
+        if (OpenDialog != null) return DispatchInDialog(regionId);
+        if (_liveRoot == null || _liveContext == null) return EmptyResult(_currentPassage, true);
+        if (regionId == null || !_liveContext.ClickHandlers.ContainsKey(regionId) && !_liveContext.Controls.ContainsKey(regionId))
+          return BuildResultFromLiveTree(true);
+        return Play(new PageEvent { Play = () => Dispatch(regionId) });
+      });
     }
 
     private RenderResult Dispatch(string regionId)
     {
-      if (_liveRoot == null || _liveContext == null) return EmptyResult(_currentPassage, true);
-      if (regionId == null) return BuildResultFromLiveTree(true);
-      if (_liveContext.Controls.TryGetValue(regionId, out var control) && IsInReach(control))
+      if (_liveContext.Controls.TryGetValue(regionId, out var control) && IsInReach(control, _liveRoot))
       {
         ResetBudgets();
         control.Activate();
@@ -1571,20 +1608,27 @@ namespace Harlowe.Runtime
       if (fired.LabelTarget && Rendering.RenderNodes.LabelHasError(_liveRoot, regionId))
         return BuildResultFromLiveTree(true);
 
+      // Each dispatch gets its own nested-render budget. Sharing the render's
+      // would let a long-lived passage run out after enough clicks. The target
+      // lookups in Fire aren't charged to it: an event makes a fixed few of them
+      // however the story is written, unlike the macros its hook runs.
+      ResetBudgets();
+      Fire(fired, _liveContext, _liveRoot);
+      return FinishEvent();
+    }
+
+    /// <summary>Runs the hook of an interaction on <paramref name="root"/>, the page or a dialog's message.</summary>
+    private void Fire(Interaction fired, MacroContext context, Rendering.RenderRoot root)
+    {
+      string regionId = fired.RegionId;
       // Consume — single-use unless (click-rerun:). Remove the fired
       // interaction from the persistent list so the interaction pass below
       // won't re-wrap or re-register it. (The handler dictionary is rebuilt
       // from the list by the pass, so there is no separate registry entry to
       // remove.)
       if (fired.Once)
-        _liveContext.Interactions.Remove(fired);
-      var checkbox = fired.Kind == InteractionKind.Click ? CheckboxAround(regionId) : null;
-
-      // Each dispatch gets its own nested-render budget. Sharing the render's
-      // would let a long-lived passage run out after enough clicks. The target
-      // lookups below aren't charged to it: an event makes a fixed few of them
-      // however the story is written, unlike the macros its hook runs.
-      ResetBudgets();
+        context.Interactions.Remove(fired);
+      var checkbox = fired.Kind == InteractionKind.Click ? CheckboxAround(regionId, context, root) : null;
 
       // The deferred hook renders into each place it goes, using the live
       // context, so inner (click:)/(enchant:)/(replace:) calls register against
@@ -1602,9 +1646,9 @@ namespace Harlowe.Runtime
         // strips all wraps next.
         var targets = new List<Rendering.RenderNode>();
         if (fired.Target != null)
-          targets.AddRange(Rendering.HookResolver.Resolve(_liveRoot, fired.Target));
+          targets.AddRange(Rendering.HookResolver.Resolve(root, fired.Target));
         else
-          Rendering.RenderNodes.CollectWhere(_liveRoot,
+          Rendering.RenderNodes.CollectWhere(root,
             n => n is Rendering.RenderHookNode h && h.SourceRegionId == regionId, targets);
         for (int i = 0; i < targets.Count; i++)
           if (targets[i] is Rendering.IRenderContainer container)
@@ -1621,7 +1665,7 @@ namespace Harlowe.Runtime
         // left the page still gets its content, out of sight, as reference
         // renders into the detached hook, so its macros still run.
         var anchors = new List<Rendering.RenderNode>();
-        Rendering.RenderNodes.CollectWhere(_liveRoot,
+        Rendering.RenderNodes.CollectWhere(root,
           n => n is Rendering.RenderHookNode h && h.RevealRegionId == regionId, anchors);
         for (int i = 0; i < anchors.Count; i++)
           if (anchors[i] is Rendering.IRenderContainer anchor)
@@ -1630,8 +1674,8 @@ namespace Harlowe.Runtime
           places.Add(new Changer.RevisionTarget(new Rendering.RenderHookNode(), fired.RevealMode));
       }
       // The hook runs with the temp variables it could see when it was armed.
-      using (fired.TempScopes != null ? _liveContext.Store.EnterScopeChain(fired.TempScopes) : null)
-        Changer.RenderInPlace(places, fired.Styles, fired.RenderDeferredHook, _liveRoot, _liveContext);
+      using (fired.TempScopes != null ? context.Store.EnterScopeChain(fired.TempScopes) : null)
+        Changer.RenderInPlace(places, fired.Styles, fired.RenderDeferredHook, root, context);
 
       // A consumed link-changer's label reverts to plain prose: clear the tag
       // so ?link stops matching it and no pass re-arms a spent link (reference
@@ -1640,7 +1684,7 @@ namespace Harlowe.Runtime
       if (fired.Mode == null && fired.LabelTarget && fired.Once)
       {
         var labels = new List<Rendering.RenderNode>();
-        Rendering.RenderNodes.CollectWhere(_liveRoot,
+        Rendering.RenderNodes.CollectWhere(root,
           n => n is Rendering.RenderHookNode h && h.LabelRegionId == regionId, labels);
         for (int i = 0; i < labels.Count; i++)
           ((Rendering.RenderHookNode)labels[i]).LabelRegionId = null;
@@ -1648,9 +1692,7 @@ namespace Harlowe.Runtime
 
       // A browser passes a click anywhere in a label on to its checkbox, after
       // what was clicked has run.
-      if (checkbox != null && !_liveContext.NavigationHalt && IsInReach(checkbox)) checkbox.Activate();
-
-      return FinishEvent();
+      if (checkbox != null && !context.NavigationHalt && IsInReach(checkbox, root)) checkbox.Activate();
     }
 
     /// <summary>
@@ -1660,6 +1702,14 @@ namespace Harlowe.Runtime
     /// </summary>
     private RenderResult FinishEvent()
     {
+      if (_liveContext.Dialog != null)
+      {
+        // The page stays as it is under the dialog.
+        InteractionPass.ShowLinks(_liveRoot);
+        _nextRegionIndex = _liveContext.NextRegionIndex;
+        return BuildResultFromLiveTree(true);
+      }
+
       _liveContext.ForgetLostControls();
       // Re-run both passes (strip + re-apply — idempotent). The interaction
       // pass strips every interactive wrap (including the consumed region's)
@@ -1727,8 +1777,8 @@ namespace Harlowe.Runtime
       return BuildResultFromLiveTree(true);
     }
 
-    /// <summary>Whether the player can use <paramref name="control"/>: it's on the page, and not hidden.</summary>
-    private bool IsInReach(PageControl control) => control.IsUsable && CountOf(_liveRoot, node => ReferenceEquals(node, control.Place)) > 0;
+    /// <summary>Whether the player can use <paramref name="control"/>: it's on <paramref name="root"/>, and not hidden.</summary>
+    private static bool IsInReach(PageControl control, Rendering.RenderRoot root) => control.IsUsable && CountOf(root, node => ReferenceEquals(node, control.Place)) > 0;
 
     private static int CountOf(Rendering.IRenderContainer container, System.Func<Rendering.RenderNode, bool> match)
     {
@@ -1738,13 +1788,13 @@ namespace Harlowe.Runtime
     }
 
     /// <summary>The checkbox whose label everything clicked with <paramref name="regionId"/> is in, or null.</summary>
-    private PageControl CheckboxAround(string regionId)
+    private static PageControl CheckboxAround(string regionId, MacroContext context, Rendering.RenderRoot root)
     {
-      if (_liveContext.Controls.Count == 0) return null;
+      if (context.Controls.Count == 0) return null;
       Rendering.RenderControlNode around = null;
       bool found = false, shared = true;
-      Search(_liveRoot, null);
-      return shared && around != null && _liveContext.Controls.TryGetValue(around.Control.Id, out var checkbox) ? checkbox : null;
+      Search(root, null);
+      return shared && around != null && context.Controls.TryGetValue(around.Control.Id, out var checkbox) ? checkbox : null;
 
       void Search(Rendering.IRenderContainer container, Rendering.RenderControlNode checkboxHere)
       {
@@ -1781,7 +1831,7 @@ namespace Harlowe.Runtime
     public RenderResult EnterText(string controlId, string text)
     {
       if (text == null) throw new System.ArgumentNullException(nameof(text));
-      return UseControl(nameof(EnterText), controlId, control => control.EnterText(text));
+      return UseControl(nameof(EnterText), controlId, control => control.EnterText(text), text);
     }
 
     /// <summary>The player ticked or unticked a <c>(checkbox:)</c>. Returns what <see cref="EnterText"/> does.</summary>
@@ -1792,28 +1842,18 @@ namespace Harlowe.Runtime
     public RenderResult ChooseOption(string controlId, int index)
       => UseControl(nameof(ChooseOption), controlId, control => control.Choose(index));
 
-    private RenderResult UseControl(string method, string controlId, System.Func<PageControl, bool> use)
-    {
-      RefuseWhileRunning(method);
-      _running = true;
-      bool finished = false;
-      try
+    private RenderResult UseControl(string method, string controlId, System.Func<PageControl, bool> use, string text = null)
+      => Guarded(method, () =>
       {
-        var result = UseControl(controlId, use);
-        finished = true;
-        return result;
-      }
-      finally
-      {
-        _running = false;
-        if (!finished) RewindTurn();
-      }
-    }
+        if (OpenDialog != null) return UseInDialog(controlId, use, text);
+        if (_liveRoot == null || _liveContext == null) return EmptyResult(_currentPassage, true);
+        if (controlId == null || !_liveContext.Controls.ContainsKey(controlId)) return BuildResultFromLiveTree(true);
+        return Play(new PageEvent { Play = () => UseControl(controlId, use) });
+      });
 
     private RenderResult UseControl(string controlId, System.Func<PageControl, bool> use)
     {
-      if (_liveRoot == null || _liveContext == null) return EmptyResult(_currentPassage, true);
-      if (controlId == null || !_liveContext.Controls.TryGetValue(controlId, out var control) || !IsInReach(control))
+      if (!_liveContext.Controls.TryGetValue(controlId, out var control) || !IsInReach(control, _liveRoot))
         return BuildResultFromLiveTree(true);
       _liveContext.PageChanged = false;
       ResetBudgets();
@@ -1825,6 +1865,7 @@ namespace Harlowe.Runtime
     /// <summary>Gives a dispatch or live render its own budgets, rather than what's left of the render's.</summary>
     private void ResetBudgets()
     {
+      _log.Spend(_liveContext.NestedRenderCost);
       _liveContext.NestedRenderCost = 0;
       _liveContext.FollowersTold = 0;
       _liveContext.ResetTargetWalk(_liveRoot);
@@ -1867,20 +1908,7 @@ namespace Harlowe.Runtime
     /// </summary>
     public RenderResult Tick(double elapsedMilliseconds, bool inputHeld)
     {
-      RefuseWhileRunning(nameof(Tick));
-      _running = true;
-      bool finished = false;
-      try
-      {
-        var result = RunLiveHooks(elapsedMilliseconds, inputHeld);
-        finished = true;
-        return result;
-      }
-      finally
-      {
-        _running = false;
-        if (!finished) RewindTurn();
-      }
+      return Guarded(nameof(Tick), () => RunLiveHooks(elapsedMilliseconds, inputHeld));
     }
 
     private RenderResult RunLiveHooks(double elapsedMilliseconds, bool inputHeld)
@@ -1888,12 +1916,10 @@ namespace Harlowe.Runtime
       if (double.IsNaN(elapsedMilliseconds) || double.IsInfinity(elapsedMilliseconds) || elapsedMilliseconds < 0)
         elapsedMilliseconds = 0;
       _clockMs += elapsedMilliseconds;
-      if (!HasLiveHooks || _liveRoot == null) return null;
+      if (!HasLiveHooks || _liveRoot == null || OpenDialog != null) return null;
 
-      // Hooks made by this frame's renders wait for the next frame, as a new
-      // animation frame request does.
-      var live = new List<LiveHook>(_liveContext.LiveHooks);
-      bool rendered = false;
+      List<int> due = null;
+      var live = _liveContext.LiveHooks;
       for (int i = 0; i < live.Count; i++)
       {
         var hook = live[i];
@@ -1913,7 +1939,30 @@ namespace Harlowe.Runtime
           if (hook.Remaining > 0) continue;
           hook.Remaining = hook.Delay;
         }
+        if (due == null) due = new List<int>();
+        due.Add(i);
+      }
+      if (due == null) return null;
+      if (!SameHooks(due, _lastDue)) _lastDue = due;
+      return Play(new PageEvent { Due = _lastDue });
+    }
 
+    private List<int> _lastDue;
+
+    private static bool SameHooks(List<int> a, List<int> b)
+    {
+      if (b == null || a.Count != b.Count) return false;
+      for (int i = 0; i < a.Count; i++) if (a[i] != b[i]) return false;
+      return true;
+    }
+
+    /// <summary>Renders the hooks at these places in the list. Those made by this frame's renders wait for the next frame, as a new animation frame request does.</summary>
+    private RenderResult RenderLiveHooks(List<int> due)
+    {
+      var live = new List<LiveHook>(_liveContext.LiveHooks);
+      for (int i = 0; i < due.Count && due[i] < live.Count && !_liveContext.NavigationHalt; i++)
+      {
+        var hook = live[due[i]];
         ResetBudgets();
         int stopsBefore = _liveContext.StopsRun;
         // The node it was planted as, on the page or off it: a revision never
@@ -1921,16 +1970,14 @@ namespace Harlowe.Runtime
         hook.Node.Hidden = null;
         hook.Node.Children.Clear();
         hook.Render(hook.Node, _liveRoot);
-        rendered = true;
+        // It hasn't finished, and the answer finds it where it was in the list.
+        if (_liveContext.Dialog != null) break;
         if (hook.After != null || _liveContext.StopsRun != stopsBefore)
         {
           hook.Stopped = true;
           _liveContext.LiveHooks.Remove(hook);
         }
-        if (_liveContext.NavigationHalt) break;
       }
-      if (!rendered) return null;
-
       return FinishEvent();
     }
 
@@ -1968,21 +2015,31 @@ namespace Harlowe.Runtime
     /// <summary>Re-flush the live tree into a fresh <see cref="RenderResult"/>, marked <paramref name="inPlace"/>. Returns an empty result when there is no live tree yet (no render has run).</summary>
     private RenderResult BuildResultFromLiveTree(bool inPlace)
     {
-      if (_liveRoot == null) return EmptyResult(_currentPassage, inPlace);
-      var buf = new BufferedRenderOutput();
-      Rendering.RenderTreeFlusher.Flush(_liveRoot, buf);
-      var withControls = (OutputFeatures & OutputFeatures.LinkLabels) != 0 ? buf.Entries : OutputFeatureAdapter.LowerEntries(buf.Entries);
-      var entries = (OutputFeatures & OutputFeatures.Controls) != 0 ? withControls : OutputFeatureAdapter.LowerControls(withControls);
-      return new RenderResult
-      {
-        PassageName = _currentPassage,
-        InPlace = inPlace,
-        Text = buf.Text,
-        Entries = entries,
-        WithControls = ReferenceEquals(entries, withControls) ? null : withControls,
-      };
+      // A step on the way to the page the host gets.
+      if (_liveRoot == null || _log.HasMore) return EmptyResult(_currentPassage, inPlace);
+      var result = ResultFrom(_liveRoot, inPlace);
+      if (OpenDialog != null) result.Dialog = DialogFor(result);
+      return result;
     }
 
+    private RenderResult ResultFrom(Rendering.RenderRoot root, bool inPlace)
+    {
+      var flat = new BufferedRenderOutput();
+      Rendering.RenderTreeFlusher.Flush(root, flat);
+      var result = new RenderResult { PassageName = _currentPassage, InPlace = inPlace };
+      Fill(result, flat);
+      return result;
+    }
+
+    /// <summary>Gives a result its output, in the channels the host asked for.</summary>
+    private void Fill(RenderResult result, BufferedRenderOutput flat)
+    {
+      var withControls = (OutputFeatures & OutputFeatures.LinkLabels) != 0 ? flat.Entries : OutputFeatureAdapter.LowerEntries(flat.Entries);
+      var entries = (OutputFeatures & OutputFeatures.Controls) != 0 ? withControls : OutputFeatureAdapter.LowerControls(withControls);
+      result.Text = flat.Text;
+      result.Entries = entries;
+      result.WithControls = ReferenceEquals(entries, withControls) ? null : withControls;
+    }
 
     /// <summary>
     /// Renders the named passage into <paramref name="output"/>, which the

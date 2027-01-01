@@ -903,7 +903,11 @@ namespace Harlowe.Runtime
     /// or null.
     /// </summary>
     private HarloweValue WriteVariable(string name, bool isTemporary, HarloweValue value)
-      => StoreVariable(_store, name, isTemporary, value, _registry?.Context);
+    {
+      // Setting one variable can open a dialog, through a meter that follows it, and the next waits for the answer.
+      if (_registry?.Context?.Dialog != null) return MacroContext.Waiting;
+      return StoreVariable(_store, name, isTemporary, value, _registry?.Context);
+    }
 
     internal static HarloweValue StoreVariable(IVariableStore store, string name, bool isTemporary, HarloweValue value, MacroContext context)
     {
@@ -1958,6 +1962,8 @@ namespace Harlowe.Runtime
     /// </summary>
     public HarloweValue EvaluateMacroArguments(string macroName, List<IExpressionNode> arguments, List<HarloweValue> into)
     {
+      // So no assignment is made while a dialog is open.
+      if (_registry?.Context?.Dialog != null) return MacroContext.Waiting;
       for (int i = 0; i < arguments.Count; i++)
       {
         if (arguments[i] is UnaryOpNode spread && spread.Operator == "...")

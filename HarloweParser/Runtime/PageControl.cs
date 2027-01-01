@@ -79,6 +79,8 @@ namespace Harlowe.Runtime
       {
         Id = context.AllocateRegionId();
         Prepare();
+        // One of its options has opened a dialog, so it isn't finished.
+        if (context.Dialog != null) return;
       }
       if (!(context.Output is RenderTreeBuilder builder))
       {

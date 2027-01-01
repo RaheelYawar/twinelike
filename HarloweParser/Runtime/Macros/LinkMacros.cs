@@ -188,7 +188,7 @@ namespace Harlowe.Runtime.Macros
     }
 
     /// <summary>
-    /// Replaces each <c>(link-undo:)</c> link on the page with its second string,
+    /// Replaces each <c>(link-undo:)</c> link, on the page or in an open dialog, with its second string,
     /// as markup, once nothing can be undone: reference's
     /// <c>forgetUndosEvent</c>, which <c>(forget-undos:)</c> fires when it erases
     /// the last past turn. The link stops being one, and what was around only the
@@ -200,14 +200,21 @@ namespace Harlowe.Runtime.Macros
       var links = new List<Interaction>();
       for (int i = 0; i < context.Interactions.Count; i++)
         if (context.Interactions[i].Undo && context.Interactions[i].LabelTarget) links.Add(context.Interactions[i]);
-      var parents = new Rendering.NodeParents(context.LiveRoot);
+      for (int i = 0; i < links.Count; i++) context.Interactions.Remove(links[i]);
+      if (context.LiveRoot == null) return;
+      ShowAlternativesIn(links, context.LiveRoot, context);
+      for (int i = 0; i < context.DialogRoots.Count; i++) ShowAlternativesIn(links, context.DialogRoots[i], context);
+    }
+
+    private static void ShowAlternativesIn(List<Interaction> links, Rendering.RenderRoot root, MacroContext context)
+    {
+      var parents = new Rendering.NodeParents(root);
       for (int i = 0; i < links.Count; i++)
       {
+        if (context.RenderBlocked) return;
         var link = links[i];
-        context.Interactions.Remove(link);
-        if (context.LiveRoot == null || context.RenderBlocked) continue;
         var labels = new List<Rendering.RenderNode>();
-        Rendering.RenderNodes.CollectWhere(context.LiveRoot,
+        Rendering.RenderNodes.CollectWhere(root,
           n => n is Rendering.RenderHookNode h && h.LabelRegionId == link.RegionId, labels);
         var places = new List<Changer.RevisionTarget>(labels.Count);
         for (int j = 0; j < labels.Count; j++)
@@ -220,7 +227,7 @@ namespace Harlowe.Runtime.Macros
         }
         string alternative = link.UndoAlternative ?? string.Empty;
         using (link.TempScopes != null ? context.Store?.EnterScopeChain(link.TempScopes) : null)
-          Changer.RenderInPlace(places, link.Styles, output => BodyRenderer.PrintMarkup(alternative, output, context), context.LiveRoot, context);
+          Changer.RenderInPlace(places, link.Styles, output => BodyRenderer.PrintMarkup(alternative, output, context), root, context);
       }
     }
   }

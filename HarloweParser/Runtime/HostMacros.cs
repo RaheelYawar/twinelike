@@ -22,6 +22,10 @@ namespace Harlowe.Runtime
   /// other values is an error in the prose, so your code only gets values it
   /// can use.</para>
   ///
+  /// <para>After a dialog, such as <c>(prompt:)</c>, the session plays the turn
+  /// again from its start to carry on from there. Your code isn't called again for
+  /// what it has already done: the story gets what it gave the first time.</para>
+  ///
   /// <para>An exception your code throws isn't caught: it comes out of the
   /// session method that was running, with the page half made. To report a
   /// story's mistake, return <see cref="HarloweValue.OfError"/>.</para>
@@ -186,6 +190,27 @@ namespace Harlowe.Runtime
       if (context.IsRestoringSave) return HarloweValue.OfError($"A save can't run the ({Name}:) macro.");
 
       var call = new MacroCall(values, context, Kind == HostMacroKind.Command);
+      if (context.Log == null) return Run(call);
+      // Once the player has answered a dialog, the turn plays again up to there, which the game isn't asked to do.
+      bool isNew = false;
+      var done = context.Log.Recall(() =>
+      {
+        isNew = true;
+        return new HostResult { Value = Run(call), Writes = call.Writes };
+      });
+      if (!isNew) call.WriteAgain(done.Writes);
+      return HarloweVariableStore.DeepCopyValue(done.Value);
+    }
+
+    /// <summary>What one call did, for the next time the turn is played.</summary>
+    private sealed class HostResult
+    {
+      public HarloweValue Value;
+      public List<KeyValuePair<string, HarloweValue>> Writes;
+    }
+
+    private HarloweValue Run(MacroCall call)
+    {
       HarloweValue result;
       try
       {
@@ -269,9 +294,25 @@ namespace Harlowe.Runtime
         : value.IsError ? value
         : IsUnwritten(value) ? HarloweValue.OfError("A game can only store a changer that the story made.")
         : ExpressionEvaluator.StoreVariable(_context.Store, name, false, HarloweVariableStore.DeepCopyValue(value), _context);
-      if (error == null) return true;
-      Refusal = Refusal ?? error;
-      return false;
+      if (error != null)
+      {
+        Refusal = Refusal ?? error;
+        return false;
+      }
+      if (Writes == null) Writes = new List<KeyValuePair<string, HarloweValue>>();
+      Writes.Add(new KeyValuePair<string, HarloweValue>(name, HarloweVariableStore.DeepCopyValue(value)));
+      return true;
+    }
+
+    /// <summary>The variables it has set, in order. Null for none.</summary>
+    internal List<KeyValuePair<string, HarloweValue>> Writes { get; private set; }
+
+    /// <summary>Sets the variables an earlier call set.</summary>
+    internal void WriteAgain(List<KeyValuePair<string, HarloweValue>> writes)
+    {
+      if (writes == null) return;
+      for (int i = 0; i < writes.Count; i++)
+        ExpressionEvaluator.StoreVariable(_context.Store, writes[i].Key, false, HarloweVariableStore.DeepCopyValue(writes[i].Value), _context);
     }
 
     /// <summary>True for a changer the game made in code, which no macro call would make again, so it can't be saved.</summary>

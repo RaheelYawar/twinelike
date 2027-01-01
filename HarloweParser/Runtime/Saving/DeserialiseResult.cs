@@ -26,6 +26,9 @@ namespace Harlowe.Runtime.Saving
     /// </summary>
     public string InitialSeed;
 
+    /// <summary>True when there was a save to read but it can't be used, so the player may want it gone.</summary>
+    internal bool IsSpoiled;
+
     /// <summary>The turns <c>(forget-undos:)</c> had erased before the save, or null when it had erased none.</summary>
     public ForgottenTurns Forgotten;
     /// <summary>Human-readable failure reason, or null on success.</summary>

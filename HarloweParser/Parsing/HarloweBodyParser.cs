@@ -55,9 +55,9 @@ namespace Harlowe.Parsing
 
     /// <summary>
     /// Reads a code hook's contents, with the cursor just past its <c>[</c>, and
-    /// stops at the paired <c>]</c> without consuming it. Counts as one hook
-    /// level toward the nesting limit, so macros nested through code hooks can't
-    /// recurse past it.
+    /// stops at the paired <c>]</c> without consuming it. Counts as two hook
+    /// levels toward the nesting limit, since the macro call it's in takes stack
+    /// too, so macros nested through code hooks can't recurse past it.
     /// </summary>
     internal List<IBodyNode> ParseCodeHookChildren(TokenCursor cursor)
     {
@@ -72,14 +72,14 @@ namespace Harlowe.Parsing
       _pendingUnclosedHook = null;
       _outerSpans += _levelBraces + _levelUnclosed;
       _levelBraces = _levelUnclosed = 0;
-      _depth++;
+      _depth += 2;
       try
       {
         return ParseNodes(cursor, terminator: TokenType.BracketClose);
       }
       finally
       {
-        _depth--;
+        _depth -= 2;
         _outerSpans = outerSpans;
         _levelBraces = levelBraces;
         _levelUnclosed = levelUnclosed;

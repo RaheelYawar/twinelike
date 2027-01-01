@@ -7,8 +7,9 @@ namespace Harlowe.Runtime.Macros
   /// success it stages the deserialised timeline on
   /// <see cref="MacroContext.PendingLoad"/>, so the body renderer halts — as for
   /// <c>(goto:)</c> — and the session installs it and shows the loaded passage after
-  /// the render. A missing slot or corrupt save renders an in-prose error (and the
-  /// session records it in <c>LastLoadError</c> for the host).
+  /// the render. A missing slot is an in-prose error. For a save that can't be
+  /// used, a dialog offers to delete it, in 3.3.9's words, and the story goes on
+  /// without it. The session records either in <c>LastLoadError</c> for the host.
   ///
   /// <para>A <c>(load-game:)</c> reached while rendering a just-loaded passage is an
   /// error — the infinite-loop guard, matching reference's <c>section.loadedGame</c>
@@ -46,9 +47,28 @@ namespace Harlowe.Runtime.Macros
 
       var result = context.PrepareLoad(slot);
       if (!result.Ok)
-        return HarloweValue.OfError(result.Error);
+        return result.IsSpoiled ? OfferToDelete(slot, result.Error, context) : HarloweValue.OfError(result.Error);
 
       context.PendingLoad = result;
+      return null;
+    }
+
+    private static HarloweValue OfferToDelete(string slot, string reason, MacroContext context)
+    {
+      var answer = context.Ask(new DialogRequest
+      {
+        Message = HarloweValue.OfString("Sorry to interrupt... The story tried to load saved data, but there was a problem.\n" + reason
+          + "\n\nThat data might have been saved from a different version of this story. Should I delete it?"
+          + "\n(Type 'delete' and choose Yes to delete it.)"
+          + "\n\nEither way, the story will now continue without loading the data."),
+        IsPlainText = true,
+        FieldText = string.Empty,
+        Buttons = new[] { "Yes", "No" },
+        Confirm = 0,
+      }, out var refused);
+      // Where no dialog can open, the reason is all there is to show.
+      if (answer == null) return ReferenceEquals(refused, MacroContext.Waiting) ? refused : HarloweValue.OfError(reason);
+      if (answer.Button == 0 && answer.Text == "delete") context.DeleteSave(slot);
       return null;
     }
   }

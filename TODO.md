@@ -18,16 +18,6 @@ The tests and the bench run on desktop .NET, and `TEST-BENCH-PLAN.md` has the st
 
 ## Library gaps any host hits
 
-In suggested order.
-
-### 1. Dialogs that stop the passage (L)
-
-`(prompt:)`, `(confirm:)`, `(alert:)` and `(dialog:)`. `(prompt:)` is the missing macro most surveyed stories use, 16 of 156. In 3.3.9 the passage stops at the call and carries on with the answer. A render here runs to its end in one call, and an engine can't wait inside a frame.
-
-One way that fits: end the render at the dialog, let the host ask, then render the turn from its start with the answers so far, as undo and load already do. A dialog in a click or timed hook needs the page as it was before that hook ran, which nothing keeps yet. This also settles divergence #52, the offer to delete a save that can't load.
-
-### 2. Smaller gaps
-
 | Gap | 3.3.9 | Here | Size |
 |---|---|---|---|
 | `(css:)` | Applies raw CSS | Error, in 11 of 156 surveyed stories. A raw string on `StyleSpec` would let web hosts use it and others ignore it | S |
@@ -49,7 +39,7 @@ Much of a host isn't engine code: which style wins, CSS colours, animation keyfr
 
 ## Macros still missing
 
-With those above, these are the 105 names 3.3.9 has and Twinelike lacks, aliases included. Each is an in-prose error today.
+With those above, these are the 101 names 3.3.9 has and Twinelike lacks, aliases included. Each is an in-prose error today.
 
 | Family | Macros | What it takes |
 |---|---|---|
@@ -99,6 +89,7 @@ The timings and stack sizes are from 2026-11-26 unless dated.
 - Values that keep doubling aren't capped. Thirty doublings of a string throw `OutOfMemoryException` out of `Render`, the one way a story can still make it throw that we know of. Thirty of an array take eight seconds.
 - About 110 nested hooks with a changer each overflow a 160 KB stack. The margin under the 512 KB target is thin too: 120 nested `(for:)` hooks around a printed string need about 390 KB in Release and 450 KB in Debug.
 - Live hooks that print the passage's own source multiply. The fuzzer's `(range: 1, 200000)(live: 100ms)|a>[x(s(print: (passage:)'s source)top:)](show: ?a)` takes 15 seconds over its ticks (2026-12-01).
+- Answering a dialog plays the turn again, so it takes as long as the turn has so far. A page that takes 0.4 seconds to draw after each click takes 4 seconds to answer a dialog after ten (2027-01-01).
 - An `IExpressionVisitor` outside the library, or a hand-built tree of left-nested `of`, recurses once per operator.
 
 ## Upkeep

@@ -65,6 +65,11 @@ namespace Twinelike.Cases
       Add("meter-self", "(set: $v to 1)(meter: bind $v, 9, \"X\", \"" + Nest("[", "]", 60, "(set: $v to it + 1)(set: $v to it + 1)$v") + "\")");
       Add("meter-ring", "(set: $v to 1, $w to 1)(meter: bind $v, 9, \"X\", \"(set: $w to it + 1)\")(meter: bind $w, 9, \"X\", \"(set: $v to it + 1)\")");
       Add("meter-nest", "(set: $v to 1, $m to \"(meter: bind $v, 9, 'X', $m)\")$m");
+      Add("dialog-nest", Nest("(alert: [", "])", 120, "x"));
+      Add("print-nest", Nest("(print: [", "])", 120, "x"));
+      Add("dialog-self", "(set: $d to \"(alert: $d)\")$d");
+      Add("dialog-macro", "(set: $r to (macro: num-type _n, [(if: _n > 0)[(alert: [(print: ($r: _n - 1))])](output-data: 1)]))($r: 100000)");
+      Add("dialog-value", "(set: $r to (macro: num-type _n, [(output-data: (prompt: [(print: ($r: _n - 1))], \"p\"))]))($r: 100000)");
       const string Grow = "(set: $d to 0)(for: each _i, ...(range: 1, 150000))[(set: $d to {0})]";
       foreach (var (name, wrap) in new[] { ("array", "(a: $d)"), ("ds", "(ds: $d)"), ("dm", "(dm: \"k\", $d)") })
       {
@@ -127,7 +132,9 @@ namespace Twinelike.Cases
         story.AddPassage(new HarlowePassage { Name = "again2", RawBody = "|a)[(display: 'again2')](show: ?a)" });
         story.AddPassage(new HarlowePassage { Name = "again3", RawBody = "|a>[y](replace: ?a)[(display: 'again3')]" });
         story.StartNode = story.GetPassage("Start").Pid;
-        var r = new StorySession(story).Render();
+        var session = new StorySession(story) { OutputFeatures = OutputFeatures.Dialogs };
+        var r = session.Render();
+        for (int i = 0; i < 20 && r.Dialog != null; i++) r = session.DispatchEvent(r.Dialog.Buttons[0].Id);
         int errors = 0;
         string first = "";
         foreach (var e in r.Entries)

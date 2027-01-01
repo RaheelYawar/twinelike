@@ -38,6 +38,15 @@ namespace Harlowe.Runtime
     public bool Restarted;
 
     /// <summary>
+    /// The dialog that's open over this page, which has to be answered before
+    /// the story goes on, or null. Only set when the session's
+    /// <see cref="StorySession.OutputFeatures"/> include
+    /// <see cref="OutputFeatures.Dialogs"/>. Without it, this result is the
+    /// dialog itself, as a page of text and click regions.
+    /// </summary>
+    public StoryDialog Dialog;
+
+    /// <summary>
     /// How the page shown until now leaves, when a command in it changed passage:
     /// a <c>(goto:)</c>, <c>(undo:)</c> or <c>(load-game:)</c>, or a click or hover
     /// one such as <c>(click-goto:)</c>, with the <c>(transition-depart:)</c> and

@@ -1,0 +1,12 @@
+[
+["z⟦dialog:no-undo⟦link:forget⟧⟦button:OK⟧⟧", "z⟦dialog:no-undo⟦button:OK⟧⟧"],
+["z⟦dialog:no-undo⟦link:forget⟧⟦button:OK⟧⟧", "(nothing there)"],
+["z⟦dialog:no-undo⟦link:forget⟧⟦button:OK⟧⟧", "(nothing there)", "z"],
+["z⟦dialog:no-undo⟦button:OK⟧⟧", "(nothing there)", "z⟦dialog:no-undo⟦button:OK⟧⟧"],
+["no-undoz⟦dialog:⟦link:forget⟧⟦button:OK⟧⟧", "no-undoz⟦dialog:⟦button:OK⟧⟧", "no-undoz"],
+["⟦meter 33.3 33.3 10 center:⟧⟦dialog:q⟦button:OK⟧⟧", "⟦meter 33.3 33.3 10 center:1⟧99"],
+["<>⟦dialog:q⟦field:ab⟧\n⟦button:OK⟧⟦button:Cancel⟧⟧", "<ab>"],
+["<>⟦dialog:q⟦field:ab⟧\n⟦button:OK⟧⟦button:Cancel⟧⟧", "<ab>"],
+["", "AB⟦dialog:q⟦button:OK⟧⟧", "A1B", "A1B"],
+["", "A⟦dialog:q⟦button:OK⟧⟧", "A", "AB"]
+]

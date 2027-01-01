@@ -99,6 +99,10 @@ namespace Harlowe.Runtime.Macros
       registry.Register(new DropdownMacro());
       registry.Register(new CheckboxMacro());
       registry.Register(new MeterMacro());
+      registry.Register(new DialogMacro("dialog"));
+      registry.Register(new DialogMacro("alert"));
+      registry.Register(new ConfirmMacro());
+      registry.Register(new PromptMacro());
       registry.Register(new RerunMacro());
       // "data-names" also covers reference's "datanames", which normalizes the same.
       registry.Register(new DatamapListMacro("dm-names", DatamapListMacro.Part.Names));

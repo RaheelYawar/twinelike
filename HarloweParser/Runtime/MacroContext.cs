@@ -170,8 +170,50 @@ namespace Harlowe.Runtime
     /// <summary>The transitions attached to the command that's running. Plain without any.</summary>
     internal PassageMove AttachedMove = PassageMove.Plain;
 
-    /// <summary>True when render should stop and hand control back to the session for a navigation — a pending <c>(goto:)</c>, <c>(undo:)</c>, <c>(load-game:)</c> or <c>(restart:)</c>.</summary>
-    public bool NavigationHalt => PendingGoto != null || PendingUndo || PendingLoad != null || PendingRestart;
+    /// <summary>True when story code should stop and hand control back to the session: a <c>(goto:)</c>, <c>(undo:)</c>, <c>(load-game:)</c> or <c>(restart:)</c> is pending, or a dialog is open.</summary>
+    public bool NavigationHalt => PendingGoto != null || PendingUndo || PendingLoad != null || PendingRestart || Dialog != null;
+
+    /// <summary>
+    /// The dialog waiting for an answer, or null. All story code stops there. When
+    /// the player answers, the session plays the turn again from its start, with
+    /// the answer, so nothing has to carry on from this context.
+    /// </summary>
+    internal PageDialog Dialog;
+
+    /// <summary>The messages of the dialogs being played, the innermost last. Controls in one are in reach, as those on the page are.</summary>
+    internal readonly List<RenderRoot> DialogRoots = new List<RenderRoot>();
+
+    /// <summary>Shows a dialog and gives the player's answer, or null, when the dialog is now open or the error says why it can't be. Null outside a session.</summary>
+    internal Func<DialogRequest, DialogAnswer> ShowDialog;
+
+    /// <summary>What the session notes about the turn. Null outside a session.</summary>
+    internal TurnLog Log;
+
+    /// <summary>What an expression comes to when a dialog in it is waiting. It's never shown, since the page shows no errors then.</summary>
+    internal static readonly HarloweValue Waiting = HarloweValue.OfError("This is waiting for the player to answer a dialog.");
+
+    /// <summary>True once the player has done something in a dialog during this render, which makes a <c>(goto:)</c> after it a turn of its own.</summary>
+    internal bool PlayerActed;
+
+    // A level takes several times the stack of a nested print.
+    private const int MaxDialogDepth = 16;
+
+    private int _guards;
+
+    /// <summary>Asks the player. Without an answer, <paramref name="error"/> is the macro's result, which <see cref="Waiting"/> is while the dialog's open.</summary>
+    internal DialogAnswer Ask(DialogRequest request, out HarloweValue error)
+    {
+      error = EvaluatingOnly != null ? HarloweValue.OfError($"I can't use a dialog macro in {EvaluatingOnly}.")
+        : _guards > 0 ? HarloweValue.OfError("I can't use a dialog macro in a lambda that runs again each time the page changes.")
+        : ShowDialog == null ? HarloweValue.OfError("A dialog can only be shown in a story session.")
+        : DialogRoots.Count == MaxDialogDepth ? HarloweValue.OfError("There are too many dialogs inside each other, which may have trapped me in an infinite loop.")
+        : Log.IsFull ? HarloweValue.OfError("Too much has happened in this passage for it to show a dialog now.")
+        : null;
+      if (error != null) return null;
+      var answer = ShowDialog(request);
+      if (answer == null) error = Waiting;
+      return answer;
+    }
 
     /// <summary>The custom macro whose body is running, or null. Each call saves and restores the one it interrupts.</summary>
     internal CustomMacroFrame CurrentCustomMacro;
@@ -208,6 +250,9 @@ namespace Harlowe.Runtime
 
     /// <summary>Read + deserialise a slot's blob without installing it (the deferred half of a load). Wired to <see cref="StorySession"/>; null in standalone tests.</summary>
     public Func<string, Saving.DeserialiseResult> PrepareLoad;
+
+    /// <summary>Deletes the save in a slot.</summary>
+    internal Action<string> DeleteSave;
 
     /// <summary>
     /// The conditional pairing flag — reference's per-frame <c>lastHookShown</c>.
@@ -348,11 +393,12 @@ namespace Harlowe.Runtime
     }
 
     /// <summary>
-    /// Whether <paramref name="builder"/> writes on the page. A custom macro's
+    /// Whether <paramref name="builder"/> writes on the page or in a dialog. A custom macro's
     /// body renders out of sight, and only what it gives <c>(output:)</c> gets
     /// to the page, so a control made there isn't one a player can use.
     /// </summary>
-    internal bool IsPage(Rendering.RenderTreeBuilder builder) => LiveRoot != null && ReferenceEquals(builder.Root, LiveRoot);
+    internal bool IsPage(Rendering.RenderTreeBuilder builder)
+      => LiveRoot != null && (ReferenceEquals(builder.Root, LiveRoot) || DialogRoots.Contains(builder.Root));
 
     /// <summary>Whether <paramref name="node"/> is on the page now, not hidden or replaced. Searching costs as much as finding a macro's targets, and shows the same error once the budget for that is spent.</summary>
     internal bool IsOnPage(Rendering.RenderNode node)
@@ -364,6 +410,8 @@ namespace Harlowe.Runtime
       }
       var found = new List<Rendering.RenderNode>();
       Rendering.RenderNodes.CollectWhere(LiveRoot, n => ReferenceEquals(n, node), found);
+      for (int i = 0; i < DialogRoots.Count && found.Count == 0; i++)
+        Rendering.RenderNodes.CollectWhere(DialogRoots[i], n => ReferenceEquals(n, node), found);
       return found.Count > 0;
     }
 
@@ -730,6 +778,7 @@ namespace Harlowe.Runtime
       public SideEffectGuard(MacroContext ctx)
       {
         _ctx = ctx;
+        ctx._guards++;
         _pendingGoto = ctx.PendingGoto;
         _pendingIsRedirect = ctx.PendingIsRedirect;
         _pendingUndo = ctx.PendingUndo;
@@ -745,6 +794,7 @@ namespace Harlowe.Runtime
 
       public void Dispose()
       {
+        _ctx._guards--;
         _ctx.PendingGoto = _pendingGoto;
         _ctx.PendingIsRedirect = _pendingIsRedirect;
         _ctx.PendingUndo = _pendingUndo;

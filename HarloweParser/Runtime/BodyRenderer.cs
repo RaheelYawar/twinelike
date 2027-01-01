@@ -210,7 +210,10 @@ namespace Harlowe.Runtime
       {
         if (level != null) level.Index = i;
         if (unit != null && unit.End == null && leadEnd >= 0 && i > leadEnd) PlantEnd(unit);
-        if (_context.RenderBlocked) break;
+        // Under an open dialog, the text after it shows, and nothing runs.
+        bool waiting = _context.Dialog != null;
+        if (waiting && (RunsCode(children[i]) || _planned != null && _planned.ContainsKey(i))) continue;
+        if (_context.RenderBlocked && !waiting) break;
         _siblingIndex = i;
         if (unit != null && i == lead)
         {
@@ -660,6 +663,8 @@ namespace Harlowe.Runtime
               else if (changer.IsVerbatim) ApplyToCommand(changer, renderer => renderer.RunVerbatim(command.BuiltinName, command.Arguments));
               else ApplyToCommand(changer, renderer => renderer.RunBuiltin(command.BuiltinName, command.Arguments));
             };
+          else if (role == CommandRole.Opens)
+            adjacent.Attach = changer => ApplyToCommand(changer.WithoutStyles(), renderer => renderer.Plant(() => Macros.DialogMacro.Open(command.Arguments, _context, changer)));
           else if (role == CommandRole.Controls)
             adjacent.Attach = changer => RunControl(command, changer);
           else if (role == CommandRole.Reveals)
@@ -1239,6 +1244,8 @@ namespace Harlowe.Runtime
     {
       bool? collapses = _pendingCollapses;
       _pendingCollapses = null;
+      // One after a dialog that's open shows once it's answered.
+      if (_context.Dialog != null) return;
       // In printed output inside a span, a hook rendered later keeps its
       // whitespace: reference's collapse() skips text inside <tw-expression>.
       if (collapses == null && _inPrintedOutput) collapses = false;
@@ -2085,6 +2092,19 @@ namespace Harlowe.Runtime
       {
         _context.ExitCustomMacro();
       }
+    }
+
+    /// <summary>Renders a dialog's message, a string of markup or a code hook, in a scope of its own.</summary>
+    internal static void RenderMessage(HarloweValue message, Rendering.RenderTreeBuilder builder, MacroContext context, bool isVerbatim)
+    {
+      if (isVerbatim)
+      {
+        builder.Text(message.Kind == HarloweValueKind.String ? message.AsString : message.AsCodeHook.InnerSource);
+        return;
+      }
+      var renderer = new BodyRenderer(builder, (MacroRegistry)context.Invoker, context, false);
+      if (message.Kind == HarloweValueKind.String) renderer.RenderPrintedMarkup(message.AsString);
+      else renderer.RenderCodeHook(message.AsCodeHook);
     }
 
     /// <summary>Renders a printed code hook's contents, in its own scope, under the limits on nested renders.</summary>

@@ -112,7 +112,7 @@ namespace Harlowe.Runtime.Macros
     }
 
     /// <summary>A field of one line drops line breaks, as a browser's does. The variable keeps those it had.</summary>
-    private static string Fitting(string text, bool isBox)
+    internal static string Fitting(string text, bool isBox)
     {
       text = text.Replace("\r\n", "\n").Replace('\r', '\n');
       return isBox ? text : BodyRenderer.WithoutLineBreaks(text);

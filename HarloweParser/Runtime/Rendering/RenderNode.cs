@@ -420,6 +420,9 @@ namespace Harlowe.Runtime.Rendering
     private bool _pendingHide;
     private RenderTreeBuilder _writer;
 
+    /// <summary>Set on a page under an open dialog. What's left of it can't work itself out yet, so it takes no errors, and the page after the answer is a new one.</summary>
+    internal bool IsWaiting;
+
     /// <summary>Where the builders writing into this tree get each hook transition's <see cref="StyleSpec.TransitionId"/>. The session sets it on the page's tree. Null on a tree built aside, whose layers get their ids when they're written into the page's.</summary>
     internal TransitionIdSource TransitionIds;
 
@@ -434,7 +437,8 @@ namespace Harlowe.Runtime.Rendering
   /// <summary>
   /// Hands out <see cref="StyleSpec.TransitionId"/>s, and numbers the renders
   /// that make and fill hooks, which say whether an enchantment's transition
-  /// plays. A session keeps one for its whole life, so both only grow.
+  /// plays. A session keeps one for its whole life, so both only
+  /// grow, apart from when a turn is played again to get past a dialog.
   /// </summary>
   internal sealed class TransitionIdSource
   {
@@ -445,6 +449,19 @@ namespace Harlowe.Runtime.Rendering
 
     /// <summary>A new id, never 0 and never one given before.</summary>
     internal long Next() => ++_last;
+
+    /// <summary>The last id given.</summary>
+    internal long Last => _last;
+
+    /// <summary>Goes back to where a turn started, to play it again.</summary>
+    internal void Rewind(long last, long render)
+    {
+      _last = last;
+      CurrentRender = render;
+    }
+
+    /// <summary>Gives no id up to <paramref name="last"/> again.</summary>
+    internal void SkipTo(long last) => _last = System.Math.Max(_last, last);
 
     /// <summary>Called as the enchantment pass ends a render, so what's made after it belongs to the next.</summary>
     internal void EndRender() => CurrentRender++;

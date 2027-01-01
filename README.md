@@ -117,6 +117,16 @@ if (page != null) Show(page);                           // null: nothing else ch
 
 Without it, a checkbox or dropdown is a click region, a meter is text, and a text field is an error.
 
+With `OutputFeatures.Dialogs`, a story's `(prompt:)`, `(confirm:)`, `(alert:)` or `(dialog:)` is in `RenderResult.Dialog`, and the story waits for the answer. Draw it over the page, and pass the id of the button the player presses to `DispatchEvent`, which returns the page carried on from there:
+
+```csharp
+if (page.Dialog != null) ShowDialog(page.Dialog);   // its Message, Field and Buttons
+// …
+Show(session.DispatchEvent(button.Id));             // after EnterText(Field.Id, text), if there's a field
+```
+
+Without it, the dialog comes as a page of its own, with its buttons as click regions, so every host can play the story.
+
 ### Mapping to common engines
 
 The bracketing primitives (`PushStyle`/`PopStyle`, `BeginInteractive`/`EndInteractive`) intentionally line up with how inline-tag rich-text systems already work:
@@ -288,7 +298,7 @@ A story keeps the semantics of the Harlowe major it declares. `format-version` s
 | Custom macros: `(macro:)`, `(output:)`, `(output-data:)`, `(error:)`, `(partial:)`, `($name:)` calls, typed variables, code hooks, `startup` passages | ✓ |
 | Macros the host game adds (`HostMacros`) | ✓ |
 | Input: `(input:)`, `(input-box:)`, `(force-input:)`, `(force-input-box:)`, `(dropdown:)`, `(checkbox:)`, `(meter:)` | ✓ |
-| Dialogs: `(prompt:)`, `(confirm:)`, `(alert:)`, `(dialog:)` | ✗ |
+| Dialogs: `(prompt:)`, `(confirm:)`, `(alert:)`, `(dialog:)` | ✓ |
 | `(redirect:)`, `(restart:)` / `(reload:)`, `(visited:)` | ✓ |
 | The `(doubleclick-…:)` macros, dates, sidebar icons, storylets | ✗ |
 

@@ -260,7 +260,10 @@ namespace Harlowe.Runtime.Rendering
       if (_stack.Count > 1) Pop();
     }
 
-    public void Error(string message) => Current.Children.Add(new RenderErrorNode { Message = message });
+    public void Error(string message)
+    {
+      if (!_root.IsWaiting) Current.Children.Add(new RenderErrorNode { Message = message });
+    }
 
     public void PushStyle(StyleSpec style)
     {

@@ -473,7 +473,8 @@ async function moves() {
 // ----- input controls -----
 
 // Runs in the page. Each control as ⟦input LEFT WIDTH:text⟧, ⟦box LEFT WIDTH HEIGHT:text⟧, ⟦select:a|*chosen|-⟧ with a
-// separator as -, ⟦check x:label⟧ and ⟦meter LEFT WIDTH FILL ALIGN:label⟧, and a link as ⟦link:…⟧.
+// separator as -, ⟦check x:label⟧ and ⟦meter LEFT WIDTH FILL ALIGN:label⟧, and a link as ⟦link:…⟧. Each open dialog
+// follows the page, as ⟦dialog:message⟦field:text⟧⟦button:…⟧⟧.
 function pageWithControls() {
   const number = s => +parseFloat(s).toFixed(1);
   const place = el => { const own = el.closest('tw-expression')?.style; return `${number(own?.marginLeft || 0)} ${number(own?.width || 0)}`; };
@@ -486,6 +487,9 @@ function pageWithControls() {
       if (t === 'TW-SIDEBAR' || t === 'SCRIPT' || t === 'STYLE') continue;
       if (t === 'TW-ERROR') out += '⟦error⟧';
       else if (t === 'BR' || t === 'TW-CONSECUTIVE-BR') out += '\n';
+      else if (t === 'TW-DIALOG') out += `⟦dialog:${shown(c)}⟧`;
+      else if (t === 'TW-LINK' && c.parentElement.tagName === 'TW-DIALOG-LINKS') out += `⟦button:${shown(c)}⟧`;
+      else if (t === 'INPUT' && c.parentElement.tagName === 'TW-DIALOG' && c.nextElementSibling?.tagName === 'TW-DIALOG-LINKS') out += `⟦field:${c.value}⟧`;
       else if (t === 'TW-LINK') out += `⟦link:${shown(c)}⟧`;
       else if (t === 'SELECT') out += `⟦select:${[...c.options].map(o => o.disabled ? '-' : (o.selected ? '*' : '') + o.text).join('|')}⟧`;
       else if (t === 'TEXTAREA') out += `⟦box ${place(c)} ${c.rows}:${c.value}⟧`;
@@ -500,16 +504,19 @@ function pageWithControls() {
     }
     return out;
   };
-  return shown([...document.querySelectorAll('tw-story > tw-passage')].pop());
+  const dialogs = [...document.querySelectorAll('tw-backdrop')].map(shown).join('');
+  return shown([...document.querySelectorAll('tw-story > tw-passage, tw-story > tw-transition-container > tw-passage')].pop()) + dialogs;
 }
 
-// Runs in the page. Does one step the way a player does, and says whether there was anything to do it to.
+// Runs in the page. Does one step the way a player does, and says whether there was anything to do it to. With a dialog
+// open, it's done in the newest one, unless the step starts with "page ".
 function useControl(step) {
-  const [, verb, at, rest] = /^(\w+) (\d+) ?([^]*)$/.exec(step);
-  const passage = [...document.querySelectorAll('tw-story > tw-passage')].pop();
-  const el = passage.querySelectorAll({ click: 'tw-link, .enchantment-link', type: 'textarea, input[type=text]', check: 'input[type=checkbox]', choose: 'select' }[verb])[at];
+  const [, page, verb, at, rest] = /^(page )?(\w+) (\d+) ?([^]*)$/.exec(step);
+  const dialog = !page && [...document.querySelectorAll('tw-dialog')].pop();
+  const passage = dialog || [...document.querySelectorAll('tw-story > tw-passage')].pop();
+  const el = passage.querySelectorAll({ click: ':not(tw-dialog-links) > tw-link, .enchantment-link', button: 'tw-dialog-links > tw-link', type: 'textarea, input[type=text]', check: 'input[type=checkbox]', choose: 'select' }[verb])[at];
   if (!el) return false;
-  if (verb === 'click' || verb === 'check') el.click();
+  if (verb === 'click' || verb === 'button' || verb === 'check') el.click();
   else {
     if (verb === 'type') el.value = rest;
     else el.selectedIndex = +rest;
@@ -523,30 +530,42 @@ async function controls() {
   const browser = await launch();
   const out = [];
   let next = 0;
-  await Promise.all(Array.from({ length: 8 }, async () => {
+  const open = async () => {
     const { page } = await openPage(browser, blank());
     await settle(page);
     await page.clock.pauseAt(1_000_000);
+    return page;
+  };
+  await Promise.all(Array.from({ length: 8 }, async () => {
+    let page = await open();
     for (let i; (i = next++) < cases.length;) {
-      await page.evaluate(({ source }) => {
-        const { $, State, Engine, Passages } = window.__H;
-        const put = (name, text) => Passages.set(name, Passages.create($(`<div name="${name}" tags="">`).text(text)));
-        $('tw-story').empty();
-        State.reset();
-        Passages.clear();
-        put('b', 'B');
-        put('test', source);
-        Engine.goToPassage('test');
-      }, cases[i]);
-      const log = [await page.evaluate(pageWithControls)];
-      for (const step of cases[i].do ?? []) {
-        const wait = /^wait (\d+)$/.exec(step);
-        if (wait) await page.clock.runFor(+wait[1]);
-        else if (!await page.evaluate(useControl, step)) { log.push('(nothing there)'); continue; }
-        else await page.clock.runFor(1);
+      const log = out[i] = [];
+      try {
+        await page.evaluate(({ source }) => {
+          const { $, State, Engine, Passages } = window.__H;
+          const put = (name, text) => Passages.set(name, Passages.create($(`<div name="${name}" tags="">`).text(text)));
+          $('tw-story').empty();
+          State.reset();
+          Passages.clear();
+          put('b', 'B');
+          put('test', source);
+          Engine.goToPassage('test');
+        }, cases[i]);
         log.push(await page.evaluate(pageWithControls));
+        for (const step of cases[i].do ?? []) {
+          const wait = /^wait (\d+)$/.exec(step);
+          if (wait) await page.clock.runFor(+wait[1]);
+          else if (!await page.evaluate(useControl, step)) { log.push('(nothing there)'); continue; }
+          else await page.clock.runFor(1);
+          log.push(await page.evaluate(pageWithControls));
+        }
+        // Harlowe shows an exception in its own code in a dialog, or lets it out. Either leaves the page half built.
+        const crash = log.findIndex(shown => shown.includes('Sorry to interrupt'));
+        if (crash >= 0) { log.length = crash; throw new Error(); }
+      } catch {
+        log.push('(Harlowe crashed)');
+        page = await open();
       }
-      out[i] = log;
     }
   }));
   await browser.close();

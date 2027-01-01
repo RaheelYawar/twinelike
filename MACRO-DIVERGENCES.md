@@ -2,7 +2,7 @@
 
 What an author or player can see differ between Twinelike and real Harlowe 3.3.9, in macros and syntax that work in both. Missing macros and bugs worth fixing are in `TODO.md`. Differences between Harlowe's own majors are in `COMPATIBILITY.md`, so ask which major a behaviour belongs to before adding it here.
 
-**42 active, all low severity: 19 deliberate, one partly (#55).** Numbers are permanent, because code, tests and other docs cite them. A fixed entry moves to the [table at the end](#fixed), and #27 was never used.
+**42 active, all low severity: 20 deliberate, one partly (#55).** Numbers are permanent, because code, tests and other docs cite them. A fixed entry moves to the [table at the end](#fixed), and #27 was never used.
 
 ## What a host will notice
 
@@ -12,12 +12,12 @@ Most entries need an unusual passage to show. These affect the game around the s
 |---|---|
 | Runaway stories | End in an in-prose error rather than hanging or crashing the game (#28, #35) |
 | Time | `time` moves only when the host calls `Tick` (#39) |
-| Saves | One that can't load is an error with a reason, and the host offers to delete it (#52) |
 | Scripts | A story's JavaScript never runs (#53) |
 | Text | A stray `<name\|` shows as text (#45), and `"\0"` is a NUL character, which can cut a string short in native code (#55) |
 | Printed values | A datamap is `name:value` text in name order, not a table (#26) |
 | Clicks | One click fires one region, so `(for:)` with `(click:)` is an error (#43). A `(cycling-link:)` changes at each click whatever is attached to it (#69) |
 | Input controls | Their text isn't page text, so `(replace:)` can't change it (#70) |
+| Dialogs | Nothing on the page under one works until it's answered (#71) |
 | Styles | A transition on `?page` plays once (#67), `(enchant:)` can't `(collapse:)` (#48), and four combinations of styles come out differently (#68) |
 
 ## Active
@@ -139,10 +139,6 @@ Spread datasets, `(sorted:)`, `(passages:)`, `startup` passages and the `(dm-nam
 
 4.0 renders the passage again without counting a visit or a turn. 3.3.9 throws a JavaScript error, so no 3.x story uses it. Here the command is an in-prose error when it runs.
 
-### 52. A save that can't load is an error, not a dialog
-
-When a slot holds a save that can't be loaded, such as one that visited a passage the story no longer has, 3.3.9 asks: "That data might have been saved from a different version of this story. Should I delete it?" Here the reason is an in-prose error and the save is kept. A host can offer the deletion itself, with `LastLoadError` and `ISaveStorage.TryDelete`.
-
 ### 53. A `<script>` in a passage doesn't run (deliberate)
 
 A story's JavaScript never runs here, so a script can't change a variable or the page. Two of reference's specs fail for it: "errors if a non-Harlowe value is assigned to a Harlowe variable" and "errors if a Harlowe-only value is accessed from Javascript".
@@ -191,7 +187,7 @@ With `$a` as `(a: 5, 6, 7)` and `$s` as `"abc"`:
 
 ### 64. A `(goto:)` in a passage is part of the turn it's in (deliberate)
 
-In 3.3.9 a `(go-to:)` that runs as a passage renders starts a new turn, so undoing lands on the passage that holds it and goes straight forward again. Its manual warns of this and suggests `(redirect:)` instead. Here an in-passage `(goto:)` acts as that `(redirect:)`, reference's `State.redirect()`: the passages on the way count in `visits` and `(history:)` but make one turn, and an undo goes back past them. After `test` and then `b`, which goes to `c`, `turns` is 3 there and 2 here (the bench's `nav/undo` set). In a click's hook a `(goto:)` is a new turn in both.
+In 3.3.9 a `(go-to:)` that runs as a passage renders starts a new turn, so undoing lands on the passage that holds it and goes straight forward again. Its manual warns of this and suggests `(redirect:)` instead. Here an in-passage `(goto:)` acts as that `(redirect:)`, reference's `State.redirect()`: the passages on the way count in `visits` and `(history:)` but make one turn, and an undo goes back past them. After `test` and then `b`, which goes to `c`, `turns` is 3 there and 2 here (the bench's `nav/undo` set). In a click's hook a `(goto:)` is a new turn in both. Once the player has answered a dialog in the passage, a `(goto:)` after it is a new turn in both.
 
 ### 65. A spread parameter given a determiner before its last value is unset
 
@@ -242,9 +238,24 @@ The input controls also work with `(verbatim:)`, `(append:)`, `(prepend:)` and `
 | `(force-input: 2bind $v, "a😀b")`, then the story sets `$v` to `"xy"` | `a` and half of the emoji, as it counts UTF-16 units | `a😀` |
 | `(force-input: "a\nb")` | Stops at `a`, since the field can't show the line break that comes next | `ab` |
 
+### 71. Dialogs work where 3.3.9's break (deliberate)
+
+| Written | 3.3.9 | Here |
+|---|---|---|
+| `(if: false)(alert: "q")`, or `(hidden:)` | An empty dialog | No dialog |
+| `(append: ?h)(alert: "q")`, or another revision | The message goes into the hook, and the dialog is empty | A normal dialog |
+| `(click: ?h)(alert: "q")` | An empty dialog at once | Opens on the click |
+| `(link: "go")(alert: "q")`, a dialog in a custom macro, one from a dialog's message | Harlowe crashes, at once or after the answer | They work |
+| `(altered: via (prompt: it, "p"), "a", "b")` | An error, or 0 for the second value | Asks for each |
+| `(dialog: [(goto: "b")])` | An empty dialog, then `0` | Goes to `b` |
+| A link or control on the page under a dialog | Still works | Does nothing until the answer |
+| `(alert: "q")(append: ?h)[u]\|h>[v]` | `uv`, though `v` without the dialog | `v` |
+
+While a dialog waits, the page shows no errors, where 3.3.9 shows one for a custom macro that's waiting. Two things are refused: a dialog in a `via` lambda that runs again each time the page changes, such as `(enchant:)`'s, and the seventeenth dialog inside another. A passage whose timed hooks have rendered a million times, hours of one that renders every frame, can't open one either.
+
 ## Fixed
 
-The full write-ups are in git: `git show 22b445c:MACRO-DIVERGENCES.md`. All dates are 2026.
+The full write-ups are in git: `git show 22b445c:MACRO-DIVERGENCES.md`. All dates are 2026 unless they give a year.
 
 | # | What was wrong | Fixed |
 |---|---|---|
@@ -271,6 +282,7 @@ The full write-ups are in git: `git show 22b445c:MACRO-DIVERGENCES.md`. All date
 | 37 | A hook revising itself kept its later content | 11-24 |
 | 40 | A revision's own content couldn't revise its target | 11-24 |
 | 47 | `(text-style: "none")` cleared a `(button:)` before it | 12-22 |
+| 52 | A save that couldn't load was an error, not a dialog offering to delete it | 2027-01-01 |
 | 54 | `(for:)` refused `where` | 12-11 |
 | 59 | A position named by a string was an error | 12-11 |
 | 60 | `(unpack:)` refused an untyped rest | 12-11 |

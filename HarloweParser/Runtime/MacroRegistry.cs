@@ -105,6 +105,8 @@ namespace Harlowe.Runtime
     /// </summary>
     public HarloweValue Invoke(string name, List<HarloweValue> args, MacroContext context)
     {
+      // Nothing runs while a dialog is open, wherever the call is.
+      if (context?.Dialog != null) return MacroContext.Waiting;
       var callError = CheckCall(name, args, out var macro);
       if (callError != null) return callError;
 

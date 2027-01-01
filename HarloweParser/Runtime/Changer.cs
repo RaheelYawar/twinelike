@@ -230,6 +230,16 @@ namespace Harlowe.Runtime
       return new Changer(kept) { Source = Source, Calls = Calls };
     }
 
+    /// <summary>This changer without what changes how its hook looks, for a command that shows nothing where it is.</summary>
+    internal Changer WithoutStyles()
+    {
+      var kept = new List<IChangerPatch>(_patches.Count);
+      for (int i = 0; i < _patches.Count; i++)
+        if (!(_patches[i] is StylePatch || _patches[i] is ClearStylesPatch || _patches[i] is TransitionPatch || _patches[i] is CollapsePatch || _patches[i] is HookNamePatch))
+          kept.Add(_patches[i]);
+      return new Changer(kept);
+    }
+
     /// <summary>True when <c>(output:)</c> is part of this changer, so an attached hook becomes a custom macro's output instead of rendering.</summary>
     internal bool HasOutputPatch
     {

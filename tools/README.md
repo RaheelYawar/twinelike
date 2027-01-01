@@ -24,7 +24,7 @@ This builds the probe, runs every case set in `cases/suites.json` and prints how
 
 | Flag | Adds |
 |---|---|
-| `--fuzz` | 4 seeds × 150 s of mutated stories through the whole host surface, and the case that once hung. Nothing may throw or hang |
+| `--fuzz` | 4 seeds × 150 s of mutated stories through the whole host surface, and the case that once hung. Nothing may throw or hang, and a dialog after each step must change nothing |
 | `--stack` | Every kind of deep recursion on small stacks, 512 KB and below. Each must end in an in-prose error, not a crash |
 | `--walks` | Seeded random walks of the pinned stories, recorded on real Harlowe |
 | `--specs` | Reference Harlowe's own specs, under both profiles, beside real 3.3.9's results |
