@@ -12,7 +12,7 @@ namespace Harlowe.Tests.Runtime
   /// </summary>
   public class NestedRenderLimitTests
   {
-    private static HarloweStory Story(params (string name, string body)[] passages)
+    internal static HarloweStory Story(params (string name, string body)[] passages)
     {
       var story = new HarloweStory { FormatVersion = "3.3.9" };
       foreach (var (name, body) in passages)
@@ -21,7 +21,7 @@ namespace Harlowe.Tests.Runtime
       return story;
     }
 
-    private static string Errors(RenderResult result)
+    internal static string Errors(RenderResult result)
     {
       var sb = new StringBuilder();
       foreach (var entry in result.Entries)
@@ -38,7 +38,7 @@ namespace Harlowe.Tests.Runtime
     private const int DeadlineMs = 60000;
 
     /// <summary>Renders on a background thread within <see cref="DeadlineMs"/>.</summary>
-    private static RenderResult RenderWithinDeadline(HarloweStory story)
+    internal static RenderResult RenderWithinDeadline(HarloweStory story)
     {
       RenderResult result = null;
       var thread = new Thread(() => result = new StorySession(story).Render(), 16 * 1024 * 1024) { IsBackground = true };
@@ -93,23 +93,6 @@ namespace Harlowe.Tests.Runtime
       // own copy, and the recursion may reach the depth limit before the budget.
       Assert.Matches("too much nested content|recursion limit reached", Errors(result));
       Assert.InRange(result.Text.Length, 0, 4_000_000);
-    }
-
-    // Each of these macros searches the whole page, so a self-displaying
-    // passage used to run thousands of searches over a growing page.
-    [Theory]
-    [InlineData("a(display: \"Start\")(replace: \"a\")[b](display: \"Start\")")]
-    [InlineData("|h>[a](display: \"Start\")(replace: ?h)[b](display: \"Start\")")]
-    [InlineData("a(display: \"Start\")(enchant: \"a\", (text-style: \"bold\"))(display: \"Start\")")]
-    [InlineData("|h>[a](display: \"Start\")(enchant: ?h, (text-style: \"bold\"))(display: \"Start\")")]
-    [InlineData("a(display: \"Start\")(click: \"a\")[b](display: \"Start\")")]
-    [InlineData("(link: \"a\")[b](display: \"Start\")(display: \"Start\")")]
-    [InlineData("''bold'' //italic// _(display: \"Start\")_unde(replace: \"a\")[ b  c ]rline__ ld'' //italic// __u~~strik(display: \"Start\")_unde~~ ^^super^^")]
-    public void SelfDisplayWithATargetingMacro_StopsQuicklyWithAnError(string body)
-    {
-      var result = RenderWithinDeadline(Story(("Start", body)));
-
-      Assert.Contains("too much nested content", Errors(result));
     }
 
     // Wrapping each match used to insert into the same child list, which was
