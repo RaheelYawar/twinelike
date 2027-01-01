@@ -167,6 +167,17 @@ namespace Harlowe.Runtime.Macros
       registry.Register(new TextSizeMacro("size"));
       registry.Register(new OpacityMacro());
       registry.Register(new CssMacro());
+      registry.Register(new BorderMacro("border"));
+      registry.Register(new BorderMacro("b4r"));
+      foreach (string name in new[] { "border-colour", "border-color", "b4r-colour", "b4r-color" }) registry.Register(new BorderColourMacro(name));
+      registry.Register(new PixelsMacro("border-size", 4, PixelsMacro.BorderWidths));
+      registry.Register(new PixelsMacro("b4r-size", 4, PixelsMacro.BorderWidths));
+      registry.Register(new PixelsMacro("corner-radius", 4, PixelsMacro.Corners));
+      registry.Register(new PixelsMacro("text-indent", 1, PixelsMacro.Indent));
+      registry.Register(new TextRotateMacro("text-rotate", RotationAxis.Z));
+      registry.Register(new TextRotateMacro("text-rotate-x", RotationAxis.X));
+      registry.Register(new TextRotateMacro("text-rotate-y", RotationAxis.Y));
+      registry.Register(new TextRotateMacro("text-rotate-z", RotationAxis.Z));
       registry.Register(new AlignMacro());
       registry.Register(new BoxMacro());
       registry.Register(new FloatBoxMacro());

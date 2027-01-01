@@ -197,6 +197,42 @@ namespace Harlowe.Runtime
     public readonly List<HostStyle> HostStyles = new List<HostStyle>();
 
     /// <summary>
+    /// The lines of <c>(border:)</c>, or <c>null</c> without one. Any side can be
+    /// <see cref="BorderLine.None"/>, which draws nothing and takes no room, and
+    /// so can all four. A layer with a line on some side,
+    /// <see cref="TextIndent"/> or <see cref="Rotations"/> sets its text as one
+    /// block within the line, as CSS's <c>inline-block</c> does, unless something
+    /// else here makes it a block of its own.
+    /// </summary>
+    public Sides<BorderLine> BorderLines;
+
+    /// <summary>How thick <see cref="BorderLines"/> are, from <c>(border-size:)</c>, in CSS pixels: Harlowe's text is 24 of them tall before any sizing. <c>null</c> is Harlowe's own 2. Nothing by itself.</summary>
+    public Sides<double> BorderWidths;
+
+    /// <summary>The colours of <see cref="BorderLines"/>, from <c>(border-colour:)</c>, each as in <see cref="Color"/>. <c>null</c> is the colour of the text. Nothing by itself.</summary>
+    public Sides<string> BorderColors;
+
+    /// <summary>How round the corners of the border and background are, from <c>(corner-radius:)</c>, or <c>null</c>.</summary>
+    public CornerRadii CornerRadius;
+
+    /// <summary>The space a <c>(corner-radius:)</c> puts inside each side, in CSS pixels, or <c>null</c>. It replaces the 1em of a <see cref="Box"/> or <see cref="FloatBox"/>.</summary>
+    public Sides<double> Padding;
+
+    /// <summary>How far the first line of the text starts from its left, from <c>(text-indent:)</c>, in CSS pixels, or <c>null</c>.</summary>
+    public double? TextIndent;
+
+    /// <summary>
+    /// How <c>(text-rotate:)</c> and its variants turn the block, around its
+    /// middle and without moving the text around it. They're in the order
+    /// written and apply from the last to the first, like the functions of a CSS
+    /// <c>transform</c>, and a <see cref="TextEffect.Mirror"/> or
+    /// <see cref="TextEffect.UpsideDown"/> after them all. Harlowe draws a turn
+    /// around X or Y in perspective, seen from half the window's width away. A
+    /// flat host can add up those around Z. Empty, never null.
+    /// </summary>
+    public readonly List<TextRotation> Rotations = new List<TextRotation>();
+
+    /// <summary>
     /// The CSS of <c>(css:)</c>, as the author wrote it, each call's ended with
     /// a semicolon and joined to the one before. Null without one. In Harlowe it
     /// wins over every other field of its layer, wherever it was written. It may
@@ -224,6 +260,8 @@ namespace Harlowe.Runtime
       Transition == null && TransitionTime == null && TransitionDelay == null && TransitionSkip == null &&
       TransitionDepart == null && TransitionArrive == null && TransitionId == 0 &&
       Box == null && FloatBox == null && Button == null &&
+      BorderLines == null && BorderWidths == null && BorderColors == null && CornerRadius == null && Padding == null &&
+      TextIndent == null && Rotations.Count == 0 &&
       Css == null && (Effects == null || Effects.Count == 0) && HostStyles.Count == 0;
 
     public override bool Equals(object obj)
@@ -254,11 +292,20 @@ namespace Harlowe.Runtime
           || !Equals(Box, other.Box)
           || !Equals(FloatBox, other.FloatBox)
           || !Equals(Button, other.Button)
+          || !Equals(BorderLines, other.BorderLines)
+          || !Equals(BorderWidths, other.BorderWidths)
+          || !Equals(BorderColors, other.BorderColors)
+          || !Equals(CornerRadius, other.CornerRadius)
+          || !Equals(Padding, other.Padding)
+          || TextIndent != other.TextIndent
           || Css != other.Css
           || WholePage != other.WholePage
           || PassageLink != other.PassageLink
+          || Rotations.Count != other.Rotations.Count
           || HostStyles.Count != other.HostStyles.Count)
         return false;
+      for (int i = 0; i < Rotations.Count; i++)
+        if (!Rotations[i].Equals(other.Rotations[i])) return false;
       for (int i = 0; i < HostStyles.Count; i++)
         if (!HostStyles[i].Equals(other.HostStyles[i])) return false;
       return EffectsEqual(Effects, other.Effects);
@@ -292,6 +339,13 @@ namespace Harlowe.Runtime
       h = (h * 397) ^ (Box?.GetHashCode() ?? 0);
       h = (h * 397) ^ (FloatBox?.GetHashCode() ?? 0);
       h = (h * 397) ^ (Button?.GetHashCode() ?? 0);
+      h = (h * 397) ^ (BorderLines?.GetHashCode() ?? 0);
+      h = (h * 397) ^ (BorderWidths?.GetHashCode() ?? 0);
+      h = (h * 397) ^ (BorderColors?.GetHashCode() ?? 0);
+      h = (h * 397) ^ (CornerRadius?.GetHashCode() ?? 0);
+      h = (h * 397) ^ (Padding?.GetHashCode() ?? 0);
+      h = (h * 397) ^ TextIndent.GetHashCode();
+      for (int i = 0; i < Rotations.Count; i++) h = (h * 397) ^ Rotations[i].GetHashCode();
       h = (h * 397) ^ (Css?.GetHashCode() ?? 0);
       h = (h * 397) ^ WholePage.GetHashCode();
       h = (h * 397) ^ PassageLink.GetHashCode();
@@ -320,7 +374,8 @@ namespace Harlowe.Runtime
     /// empty list the field initializer produced; items are appended one at a
     /// time so the copy and the original have independent lists.
     /// <see cref="AlignBlock"/>, <see cref="Column"/>, <see cref="Box"/>,
-    /// <see cref="FloatBox"/> and <see cref="Button"/> are immutable, so the two share them. Used by the
+    /// <see cref="FloatBox"/>, <see cref="Button"/>, the sides and the corners
+    /// are immutable, so the two share them. Used by the
     /// render tree when it stamps a styling layer onto a node.
     /// </summary>
     public StyleSpec Clone()
@@ -352,11 +407,18 @@ namespace Harlowe.Runtime
         Box = Box,
         FloatBox = FloatBox,
         Button = Button,
+        BorderLines = BorderLines,
+        BorderWidths = BorderWidths,
+        BorderColors = BorderColors,
+        CornerRadius = CornerRadius,
+        Padding = Padding,
+        TextIndent = TextIndent,
         Css = Css,
         WholePage = WholePage,
         PassageLink = PassageLink,
       };
       for (int i = 0; i < Effects.Count; i++) copy.Effects.Add(Effects[i]);
+      for (int i = 0; i < Rotations.Count; i++) copy.Rotations.Add(Rotations[i]);
       for (int i = 0; i < HostStyles.Count; i++) copy.HostStyles.Add(HostStyles[i].Copy());
       return copy;
     }

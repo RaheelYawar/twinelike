@@ -206,7 +206,7 @@ Lambdas compare by identity in both, but most of reference's data-structure macr
 A composition's styles go on one element, the later winning property by property, in both (`StyleMerge`). In these four, 3.3.9's CSS adds up to an accident, or to something `StyleSpec` has no field for.
 
 - **A shadow after a style that hides its text.** `(text-style: "blur")+(text-style: "shadow")` shows nothing in 3.3.9, because `blur`, `blurrier`, `smear` and `outline` change the text's colour, and the shadow is drawn in it. Here the shadow shows.
-- **A flip beside a block.** `mirror` and `upside-down` set `display: inline-block`, which undoes the block of an `(align:)` or `(box:)` before them, and of a `(button:)` on either side. Here the block stays.
+- **A flip, turn or indent beside a block.** `mirror`, `upside-down`, `(text-rotate:)` and `(text-indent:)` set `display: inline-block`, which undoes the block of an `(align:)` or `(box:)` before them, and of a `(button:)` on either side. Here the block stays.
 - **A box's height after a float box.** `(float-box: "X", "X=")+(box: "X", 2)` makes the panel two lines tall there. `FloatBoxSpec` measures against the window, so here the panel keeps its own height.
 - **A size before a superscript or subscript.** `(text-size: 2)+(text-style: "superscript")` keeps the size's line height there, so its line is 72 pixels tall instead of 44. Here nothing says how tall the line was.
 

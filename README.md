@@ -92,8 +92,9 @@ public interface IRenderOutput
   // Bracketing semantic styles. StyleSpec carries flags (Bold, Italic,
   // Underline, Strikethrough, Superscript), value fields (Color, BackgroundColor,
   // BackgroundImage, FontFamily, FontSize, Opacity, Alignment), layout
-  // (Box, FloatBox, Button, ColumnCount and Column), the raw Css of (css:), and a list
-  // of named Effects (Mark, Outline, Shadow, Blur, Shudder, Blink, ...).
+  // (Box, FloatBox, Button, ColumnCount and Column), borders, corners and padding,
+  // TextIndent, Rotations, the raw Css of (css:), and a list of named Effects
+  // (Mark, Outline, Shadow, Blur, Shudder, Blink, ...).
   // PushStyle is always paired with a matching PopStyle; nesting is
   // well-formed.
   void PushStyle(StyleSpec style);
@@ -281,7 +282,7 @@ A story keeps the semantics of the Harlowe major it declares. `format-version` s
 | `(background:)` / `(bg:)` — colour value, hex string, or image url | ✓ |
 | `(font:)`, `(text-size:)` / `(size:)`, `(opacity:)`, `(box:)`, `(float-box:)`, `(button:)` | ✓ |
 | `(align:)` | ✓ |
-| `(border:)`, `(border-colour:)`, `(border-size:)`, `(corner-radius:)`, `(text-indent:)`, `(text-rotate:)` | ✗ |
+| `(border:)`, `(border-colour:)`, `(border-size:)`, `(corner-radius:)`, `(text-indent:)`, `(text-rotate:)` and its `-x`, `-y` and `-z` | ✓ |
 | `(css:)`, as a string for hosts that can use CSS | ✓ |
 | `(hover-style:)`, `(line-style:)`, `(char-style:)`, `(link-style:)`, `(animate:)` | ✗ |
 | `(replace:)`, `(append:)`, `(prepend:)` | ✓ |

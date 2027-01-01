@@ -42,6 +42,10 @@ namespace Harlowe
       {
         case "color": case "colour": case "textcolor": case "textcolour": return "text-colour";
         case "bg": case "background": return "background";
+        case "b4r": return "border";
+        case "b4rsize": return "border-size";
+        case "bordercolor": case "b4rcolour": case "b4rcolor": return "border-colour";
+        case "textrotate": return "text-rotate-z";
         case "size": case "textsize": return "text-size";
         case "loop": case "for": return "for";
         case "out": case "output": return "output";

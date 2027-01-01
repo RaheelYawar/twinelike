@@ -19,6 +19,8 @@ namespace Harlowe.Runtime
   /// </summary>
   internal sealed class StyleMerge
   {
+    private static readonly Sides<double> NoPadding = new Sides<double>(0, 0, 0, 0);
+
     private readonly StyleSpec _into = new StyleSpec();
 
     // A (box:), a (float-box:), a (button:) and a centred or justified (align:)
@@ -70,6 +72,15 @@ namespace Harlowe.Runtime
       }
       for (int i = 0; i < layer.Effects.Count; i++) AddEffect(layer.Effects[i]);
       _into.FontSize = layer.FontSize ?? _into.FontSize;
+
+      _into.BorderLines = layer.BorderLines ?? _into.BorderLines;
+      _into.BorderWidths = layer.BorderWidths ?? _into.BorderWidths;
+      _into.BorderColors = layer.BorderColors ?? _into.BorderColors;
+      _into.CornerRadius = layer.CornerRadius ?? _into.CornerRadius;
+      // Reference only pads what has no padding, as a box before it does.
+      if (!_isBox && _floatBox == null) _into.Padding = _into.Padding ?? layer.Padding;
+      _into.TextIndent = layer.TextIndent ?? _into.TextIndent;
+      _into.Rotations.AddRange(layer.Rotations);
 
       AddShape(layer);
       for (int i = 0; i < layer.HostStyles.Count; i++) AddHostStyle(layer.HostStyles[i]);
@@ -133,6 +144,9 @@ namespace Harlowe.Runtime
 
     private void AddShape(StyleSpec layer)
     {
+      // Reference gives a box its padding when the element's is "0px".
+      if ((layer.Box != null || layer.FloatBox != null) && layer.Padding == null && _into.Padding != null && _into.Padding.Equals(NoPadding)) _into.Padding = null;
+
       _into.Alignment = layer.Alignment ?? _into.Alignment;
       if (layer.AlignBlock != null)
       {

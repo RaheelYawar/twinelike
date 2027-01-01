@@ -93,7 +93,7 @@ namespace Harlowe.Runtime.Macros
       if (ColourValue.FromHex(value) != null || LooksLikeCssFunction(value))
         return HarloweValue.OfChanger(Changer.FromStyle(new StyleSpec { BackgroundColor = value }));
 
-      return HarloweValue.OfChanger(Changer.FromStyle(new StyleSpec { BackgroundImage = value }));
+      return HarloweValue.OfChanger(Changer.FromStyle(new StyleSpec { BackgroundImage = Unquoted(value) }));
     }
 
     /// <summary>
@@ -164,13 +164,14 @@ namespace Harlowe.Runtime.Macros
       // content means the value is not a clean CSS url() shape and the
       // unwrap is unsafe (downstream would double-wrap and emit broken CSS).
       if (s.Length < 5 || s[s.Length - 1] != ')') return false;
-      var inner = s.Substring(4, s.Length - 5).Trim();
-      if (inner.Length >= 2
-          && ((inner[0] == '"' && inner[inner.Length - 1] == '"')
-           || (inner[0] == '\'' && inner[inner.Length - 1] == '\'')))
-        inner = inner.Substring(1, inner.Length - 2);
-      url = inner;
+      url = Unquoted(s.Substring(4, s.Length - 5).Trim());
       return true;
     }
+
+    /// <summary>The path without one pair of quotes around it, which 3.3.9's CSS reads as quotes too.</summary>
+    private static string Unquoted(string path)
+      => path.Length >= 2 && (path[0] == '"' || path[0] == '\'') && path[path.Length - 1] == path[0]
+        ? path.Substring(1, path.Length - 2)
+        : path;
   }
 }

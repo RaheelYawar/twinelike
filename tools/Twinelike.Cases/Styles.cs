@@ -145,7 +145,9 @@ namespace Twinelike.Cases
       if (s.Strikethrough) parts.Add("strike");
       var effects = new List<TextEffect>(s.Effects);
       effects.Sort();
-      foreach (var effect in effects) parts.Add(effect == TextEffect.UpsideDown ? "upside-down" : effect == TextEffect.FadeInOut ? "fade-in-out" : effect.ToString().ToLowerInvariant());
+      foreach (var effect in effects)
+        if (s.Rotations.Count == 0 || (effect != TextEffect.Mirror && effect != TextEffect.UpsideDown)) parts.Add(effect == TextEffect.UpsideDown ? "upside-down" : effect == TextEffect.FadeInOut ? "fade-in-out" : effect.ToString().ToLowerInvariant());
+      if (s.Rotations.Count > 0) parts.Add("turned " + Matrix(s));
       if (s.Color != null) parts.Add("colour " + Css(s.Color));
       if (s.BackgroundColor != null) parts.Add("background " + Css(s.BackgroundColor));
       if (s.BackgroundImage != null) parts.Add("image " + s.BackgroundImage);
@@ -155,11 +157,63 @@ namespace Twinelike.Cases
       else if (shifted) size *= 0.83;
       if (s.FontSize != null || shifted) parts.Add("size " + Number(size, 2));
       if (s.Opacity != null) parts.Add("opacity " + Number(s.Opacity.Value, 2));
+      if (s.BorderLines != null) parts.Add("border " + Each(s.BorderLines, line => line.ToString().ToLowerInvariant()));
+      if (s.BorderWidths != null) parts.Add("border-size " + Each(s.BorderWidths, width => Number(width, 6)));
+      else if (s.BorderLines != null) parts.Add("border-size 2/2/2/2");
+      if (s.BorderColors != null) parts.Add("border-colour " + Each(s.BorderColors, Css));
+      if (s.CornerRadius != null)
+        parts.Add("corners " + Number(s.CornerRadius.TopLeft, 6) + "/" + Number(s.CornerRadius.TopRight, 6) + "/" + Number(s.CornerRadius.BottomRight, 6) + "/" + Number(s.CornerRadius.BottomLeft, 6));
+      if (s.Padding != null) parts.Add("padding " + Each(s.Padding, space => Number(space, 6)));
+      if (s.TextIndent != null) parts.Add("indent " + Number(s.TextIndent.Value, 6));
       if (s.Transition != null) parts.Add("transition " + s.Transition + " " + Number(s.TransitionTime ?? 800, 0));
       // A link's passage transition is link-t8n's to check. Nothing else has one.
       if (s.TransitionDepart != null && !s.PassageLink) parts.Add("depart " + s.TransitionDepart);
       if (s.TransitionArrive != null && !s.PassageLink) parts.Add("arrive " + s.TransitionArrive);
       return string.Join("; ", parts);
+    }
+
+    private static string Each<T>(Sides<T> sides, Func<T, string> show)
+      => show(sides.Top) + "/" + show(sides.Right) + "/" + show(sides.Bottom) + "/" + show(sides.Left);
+
+    /// <summary>The columns of the matrix a layer's rotations and flip come to, seen from a distance of 1.</summary>
+    private static string Matrix(StyleSpec s)
+    {
+      var total = Identity();
+      if (s.Effects.Contains(TextEffect.Mirror)) total[0, 0] = -1;
+      if (s.Effects.Contains(TextEffect.UpsideDown)) total[1, 1] = -1;
+      foreach (var rotation in s.Rotations)
+      {
+        double angle = rotation.Degrees * Math.PI / 180, cos = Math.Cos(angle), sin = Math.Sin(angle);
+        // The two directions the turn moves, one towards the other.
+        int from = rotation.Axis == RotationAxis.X ? 1 : rotation.Axis == RotationAxis.Y ? 2 : 0;
+        int to = rotation.Axis == RotationAxis.X ? 2 : rotation.Axis == RotationAxis.Y ? 0 : 1;
+        var turn = Identity();
+        turn[from, from] = turn[to, to] = cos;
+        turn[to, from] = sin;
+        turn[from, to] = -sin;
+        if (rotation.Axis != RotationAxis.Z)
+        {
+          var perspective = Identity();
+          perspective[3, 2] = -1;
+          total = Times(total, perspective);
+        }
+        total = Times(total, turn);
+      }
+      var columns = new List<string>();
+      for (int column = 0; column < 4; column++)
+        for (int row = 0; row < 4; row++) columns.Add(Number(total[row, column], 2) is var n && n == "-0" ? "0" : n);
+      return string.Join(" ", columns);
+    }
+
+    private static double[,] Identity() => new double[,] { { 1, 0, 0, 0 }, { 0, 1, 0, 0 }, { 0, 0, 1, 0 }, { 0, 0, 0, 1 } };
+
+    private static double[,] Times(double[,] a, double[,] b)
+    {
+      var product = new double[4, 4];
+      for (int row = 0; row < 4; row++)
+        for (int column = 0; column < 4; column++)
+          for (int i = 0; i < 4; i++) product[row, column] += a[row, i] * b[i, column];
+      return product;
     }
 
     internal static string Number(double value, int places = 1) => Math.Round(value, places).ToString(CultureInfo.InvariantCulture);

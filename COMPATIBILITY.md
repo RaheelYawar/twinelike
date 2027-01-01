@@ -37,7 +37,7 @@ A new major is a new column here and a new profile with a value for every switch
 | 7 | `(complement:)` colour model | LCH | OKLCH | — | 4.0 Alterations → Macros |
 | 8 | `(lch:)` maximum C | 132 | 150 | — | 4.0 Alterations → Macros |
 | 9 | Colour `oklch` data name | absent | present, alongside `lch` | — | 4.0 Alterations → Coding |
-| 10 | Measurement datatype in `(text-size:)`, `(border-size:)`, `(corner-radius:)`, `(text-indent:)`, `(box:)`, `(scroll:)`, … | number-based "scale" arguments | CSS-style measurements | **V3** for `(text-size:)` and `(box:)`'s height; rest unimplemented | 4.0 Additions → Coding; `MACRO-DIVERGENCES.md` #7 |
+| 10 | Measurement datatype in `(text-size:)`, `(border-size:)`, `(corner-radius:)`, `(text-indent:)`, `(box:)`, `(scroll:)`, … | number-based "scale" arguments | CSS-style measurements | **V3** for `(text-size:)`, `(border-size:)`, `(corner-radius:)`, `(text-indent:)` and `(box:)`'s height; rest unimplemented | 4.0 Additions → Coding; `MACRO-DIVERGENCES.md` #7 |
 | 11 | Unclosed `[=` or `{=` in a `startup` or `header` passage, or in the passage before its footers | holds the passages after it too, kept "for compatibility reasons" | ends with its own passage | **both** (`HarloweProfile.UnclosedMarkupRunsOn`) | 4.0 Bugfixes → Macros |
 | 12 | `(move:)` of a temp variable declared in an enclosing hook | the source stays readable | the source reads as deleted until that hook ends | **V3** | `delete` in `ts/internaltypes/varscope.ts` |
 | 13 | `(move:)` out of a type-restricted variable | only copies, the source keeps its value | deletes | **V3** | `delete()` in `ts/internaltypes/varref.ts` passes `value ?? undefined` to `canSet` |

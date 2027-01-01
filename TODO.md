@@ -32,11 +32,10 @@ Much of a host isn't engine code: which style wins, CSS colours, animation keyfr
 
 ## Macros still missing
 
-These are the 99 names 3.3.9 has and Twinelike lacks, aliases included. Each is an in-prose error today.
+These are the 85 names 3.3.9 has and Twinelike lacks, aliases included. Each is an in-prose error today.
 
 | Family | Macros | What it takes |
 |---|---|---|
-| Borders and layout | `(border:)`, `(border-size:)`, `(border-colour:)` and their `b4r` names, `(corner-radius:)`, `(text-indent:)`, `(text-rotate:)` and its `-x`, `-y` and `-z` | A `StylePatch` each. Borders take one to four values, as CSS does. Files-005 uses two of the rotations |
 | Part of a hook | `(hover-style:)`, `(line-style:)`, `(char-style:)`, `(link-style:)`, `(animate:)` | A hover state on the layer, and a way to walk lines, characters and links |
 | Colour | `(lch:)`, `(mix:)`, `(complement:)`, `(gradient:)`, `(stripes:)`, `(palette:)` | The LCH maths in `ts/datatypes/colour.ts`. Gradients need a value of their own and a background that isn't a URL, which would also let `(bg:)` take a CSS gradient string |
 | Maths | `(sqrt:)`, `(pow:)`, `(exp:)`, `(log:)`, `(log2:)`, `(log10:)`, `(sin:)`, `(cos:)`, `(tan:)` | A line each in `MathMacro`, except the two-value `(pow:)`. Reference's `mathFilter` makes some non-finite results errors |

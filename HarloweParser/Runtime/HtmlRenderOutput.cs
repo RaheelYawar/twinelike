@@ -329,6 +329,8 @@ namespace Harlowe.Runtime
         || style.Alignment != null || style.AlignBlock != null || HasTransition(style)
         || style.ColumnCount != 0 || style.Column != null
         || style.Box != null || style.FloatBox != null || style.Button != null || style.Css != null
+        || style.BorderLines != null || style.BorderWidths != null || style.BorderColors != null || style.CornerRadius != null
+        || style.Padding != null || style.TextIndent != null || style.Rotations.Count > 0
         || (style.Effects != null && style.Effects.Count > 0);
 
       if (!hasNonFlag)
@@ -363,7 +365,7 @@ namespace Harlowe.Runtime
         AppendCss(sb, ref first, "background-color", style.BackgroundColor, preEscaped: false);
       if (style.BackgroundImage != null)
       {
-        AppendCss(sb, ref first, "background-image", "url(" + EscapeAttribute(style.BackgroundImage) + ")", preEscaped: true);
+        AppendCss(sb, ref first, "background-image", EscapeAttribute(Url(style.BackgroundImage)), preEscaped: true);
         AppendCss(sb, ref first, "background-size", "cover", preEscaped: true);
       }
       if (style.FontFamily != null) AppendCss(sb, ref first, "font-family", style.FontFamily, preEscaped: false);
@@ -416,6 +418,7 @@ namespace Harlowe.Runtime
         for (int i = 0; i < style.Effects.Count; i++)
           AppendEffect(sb, ref first, style.Effects[i], style);
       }
+      AppendBlockStyles(sb, ref first, style);
       // Last, where it wins over the rest, as in Harlowe.
       if (style.Css != null)
       {
@@ -456,6 +459,65 @@ namespace Harlowe.Runtime
         AppendCss(sb, ref first, "height", HarloweValue.FormatNumber(1.5 * box.HeightLines.Value + 2) + "em", preEscaped: true);
       AppendCss(sb, ref first, "padding", "1em", preEscaped: true);
     }
+
+    /// <summary>The border, corners, padding, indent and rotations, which set the text as a block.</summary>
+    private static void AppendBlockStyles(StringBuilder sb, ref bool first, StyleSpec style)
+    {
+      bool bordered = style.BorderLines != null && !style.BorderLines.Equals(new Sides<BorderLine>(BorderLine.None, BorderLine.None, BorderLine.None, BorderLine.None));
+      bool flipped = style.Effects.Contains(TextEffect.Mirror) || style.Effects.Contains(TextEffect.UpsideDown);
+      if ((bordered || style.TextIndent != null || style.Rotations.Count > 0) && !flipped && !IsBlock(style))
+        AppendCss(sb, ref first, "display", "inline-block", preEscaped: true);
+      if (style.BorderLines != null)
+      {
+        var lines = style.BorderLines;
+        AppendCss(sb, ref first, "border-style", Shorthand(lines.Top.ToString(), lines.Right.ToString(), lines.Bottom.ToString(), lines.Left.ToString()).ToLowerInvariant(), preEscaped: true);
+        if (style.BorderWidths == null) AppendCss(sb, ref first, "border-width", "2px", preEscaped: true);
+      }
+      if (style.BorderWidths != null) AppendCss(sb, ref first, "border-width", Pixels(style.BorderWidths), preEscaped: true);
+      if (style.BorderColors != null)
+      {
+        var colours = style.BorderColors;
+        AppendCss(sb, ref first, "border-color", Shorthand(colours.Top, colours.Right, colours.Bottom, colours.Left), preEscaped: false);
+      }
+      if (style.CornerRadius != null)
+      {
+        var radii = style.CornerRadius;
+        AppendCss(sb, ref first, "border-radius", Pixels(new Sides<double>(radii.TopLeft, radii.TopRight, radii.BottomRight, radii.BottomLeft)), preEscaped: true);
+      }
+      if (style.Padding != null) AppendCss(sb, ref first, "padding", Pixels(style.Padding), preEscaped: true);
+      if (style.TextIndent != null) AppendCss(sb, ref first, "text-indent", HarloweValue.FormatNumber(style.TextIndent.Value) + "px", preEscaped: true);
+      if (style.Rotations.Count > 0)
+      {
+        // One property with a flip's, which goes on last and so comes first.
+        var turns = new StringBuilder();
+        if (style.Effects.Contains(TextEffect.Mirror)) turns.Append("scaleX(-1) ");
+        else if (flipped) turns.Append("scaleY(-1) ");
+        for (int i = 0; i < style.Rotations.Count; i++)
+        {
+          var turn = style.Rotations[i];
+          if (i > 0) turns.Append(' ');
+          turns.Append(turn.Axis == RotationAxis.Z ? "rotate(" : turn.Axis == RotationAxis.X ? "perspective(50vw) rotateX(" : "perspective(50vw) rotateY(")
+            .Append(HarloweValue.FormatNumber(turn.Degrees)).Append("deg)");
+        }
+        AppendCss(sb, ref first, "transform", turns.ToString(), preEscaped: true);
+      }
+    }
+
+    private static string Pixels(Sides<double> sides)
+      => Shorthand(HarloweValue.FormatNumber(sides.Top) + "px", HarloweValue.FormatNumber(sides.Right) + "px",
+        HarloweValue.FormatNumber(sides.Bottom) + "px", HarloweValue.FormatNumber(sides.Left) + "px");
+
+    /// <summary>The one to four values CSS needs for the sides, as the author gave them. A string with two colours in it only works that way.</summary>
+    private static string Shorthand(string top, string right, string bottom, string left)
+    {
+      if (left != right) return top + " " + right + " " + bottom + " " + left;
+      if (bottom != top) return top + " " + right + " " + bottom;
+      return right != top ? top + " " + right : top;
+    }
+
+    /// <summary>True for a layer that's on lines of its own without any help.</summary>
+    private static bool IsBlock(StyleSpec style)
+      => style.Box != null || style.FloatBox != null || style.Button != null || style.Alignment != null || style.AlignBlock != null;
 
     /// <summary>
     /// A <c>(float-box:)</c>'s CSS, the declarations the Harlowe 3.3.9 build
@@ -510,9 +572,60 @@ namespace Harlowe.Runtime
 
     private static void AppendCss(StringBuilder sb, ref bool first, string prop, string value, bool preEscaped)
     {
+      if (!preEscaped)
+      {
+        value = Closed(value);
+        if (value == null) return;
+        value = EscapeAttribute(value);
+      }
       if (!first) sb.Append(' ');
-      sb.Append(prop).Append(": ").Append(preEscaped ? value : EscapeAttribute(value)).Append(';');
+      sb.Append(prop).Append(": ").Append(value).Append(';');
       first = false;
+    }
+
+    /// <summary>A CSS <c>url()</c> of any path, with quotes around it so that none of its characters end it early.</summary>
+    private static string Url(string path)
+      => "url(\"" + path.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", "").Replace("\n", "").Replace("\f", "") + "\")";
+
+    /// <summary>
+    /// An author's value with whatever it leaves open closed, as a browser reads
+    /// one that's set by itself: <c>red /*</c> is red. Written beside other
+    /// declarations, an open comment, quote or bracket would take those in.
+    /// Null for a value with a <c>url(</c>, which no property this is for takes,
+    /// so a browser ignores all of it.
+    /// </summary>
+    private static string Closed(string value)
+    {
+      var open = new List<char>();
+      char quote = '\0';
+      for (int i = 0; i < value.Length; i++)
+      {
+        char c = value[i];
+        if (quote != '\0')
+        {
+          if (c == quote) quote = '\0';
+        }
+        else if (c == '/' && i + 1 < value.Length && value[i + 1] == '*')
+        {
+          i = value.IndexOf("*/", i + 2, System.StringComparison.Ordinal) + 1;
+          if (i == 0)
+          {
+            value += "*/";
+            break;
+          }
+        }
+        else if (c == '"' || c == '\'') quote = c;
+        else if (c == '(')
+        {
+          if (i >= 3 && string.Compare(value, i - 3, "url", 0, 3, System.StringComparison.OrdinalIgnoreCase) == 0) return null;
+          open.Add(')');
+        }
+        else if (c == '[') open.Add(']');
+        else if (open.Count > 0 && c == open[open.Count - 1]) open.RemoveAt(open.Count - 1);
+      }
+      if (quote != '\0') value += quote;
+      for (int i = open.Count - 1; i >= 0; i--) value += open[i];
+      return value;
     }
 
     private static string CssAlignment(TextAlignment a)
@@ -546,8 +659,8 @@ namespace Harlowe.Runtime
     private static void AppendEffect(StringBuilder sb, ref bool first, TextEffect effect, StyleSpec style)
     {
       bool sized = style.FontSize != null;
-      bool block = style.Box != null || style.FloatBox != null || style.Button != null || style.Alignment != null || style.AlignBlock != null;
-      string colour = style.Color != null ? EscapeAttribute(style.Color) : "currentColor";
+      bool block = IsBlock(style);
+      string colour = style.Color != null && Closed(style.Color) is string closed ? EscapeAttribute(closed) : "currentColor";
       switch (effect)
       {
         case TextEffect.Mark:
@@ -592,11 +705,11 @@ namespace Harlowe.Runtime
           break;
         case TextEffect.Mirror:
           if (!block) AppendCss(sb, ref first, "display", "inline-block", preEscaped: true);
-          AppendCss(sb, ref first, "transform", "scaleX(-1)", preEscaped: true);
+          if (style.Rotations.Count == 0) AppendCss(sb, ref first, "transform", "scaleX(-1)", preEscaped: true);
           break;
         case TextEffect.UpsideDown:
           if (!block) AppendCss(sb, ref first, "display", "inline-block", preEscaped: true);
-          AppendCss(sb, ref first, "transform", "scaleY(-1)", preEscaped: true);
+          if (style.Rotations.Count == 0) AppendCss(sb, ref first, "transform", "scaleY(-1)", preEscaped: true);
           break;
         case TextEffect.Blink:
           AppendCss(sb, ref first, "animation", "harlowe-blink 1s steps(2) infinite", preEscaped: true);

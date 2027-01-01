@@ -336,6 +336,7 @@ function elementsAroundX() {
   };
   const percent = (part, whole) => +(100 * part / whole).toFixed(1);
   const describe = el => {
+    const sides = (property, part) => ['top', 'right', 'bottom', 'left'].map(s => el.style.getPropertyValue(`${property}-${s}${part}`).replace(/px$/, '')).join('/');
     const own = el.style, shown = getComputedStyle(el), px = p => parseFloat(shown.getPropertyValue(p)) || 0;
     if (el.tagName === 'TW-TRANSITION-CONTAINER') return `transition ${el.dataset.t8n} ${parseFloat(own.animationDuration)}`;
     // Moving text is read at the start of a cycle, where the keyframes' left and top are 0. An opacity that differs
@@ -368,12 +369,21 @@ function elementsAroundX() {
       SHADOWS[own.textShadow.replace(/rgba?\([^)]*\) |transparent /g, '')],
       { 'scaleX(-1)': 'mirror', 'scaleY(-1)': 'upside-down' }[own.transform],
       own.animationTimingFunction === 'steps(1)' ? 'blink' : own.animationName,
+      // The columns of the matrix, with the perspective row in windows' half widths.
+      /rotate/.test(own.transform) && `turned ${[...new DOMMatrix(shown.transform).toFloat64Array()].map((n, i) => +(i % 4 === 3 && i < 12 ? n * innerWidth / 2 : n).toFixed(2) || 0).join(' ')}`,
       colour && `colour ${colour}`,
       background && !marked && `background ${background}`,
       own.backgroundImage && `image ${own.backgroundImage.slice(5, -2)}`,
       own.fontFamily && `font ${own.fontFamily}`,
       own.fontSize && `size ${+(size / 24).toFixed(2)}`,
       own.opacity && halfway === shown.opacity && `opacity ${own.opacity}`,
+      own.borderTopStyle && `border ${sides('border', '-style')}`,
+      own.borderTopWidth && `border-size ${sides('border', '-width')}`,
+      own.borderTopColor && `border-colour ${sides('border', '-color')}`,
+      own.borderTopLeftRadius && `corners ${['top-left', 'top-right', 'bottom-right', 'bottom-left'].map(c => parseFloat(own.getPropertyValue(`border-${c}-radius`))).join('/')}`,
+      // A second box writes its 1em out.
+      own.paddingTop.endsWith('px') && parseFloat(own.paddingTop) !== size && `padding ${sides('padding', '')}`,
+      own.textIndent && `indent ${parseFloat(own.textIndent)}`,
     ].filter(Boolean).join('; ');
   };
   const passage = [...document.querySelectorAll('tw-passage')].pop();

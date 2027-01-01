@@ -22,9 +22,10 @@ namespace Harlowe.Runtime
     /// The call to <paramref name="macroName"/> with <paramref name="arguments"/>,
     /// under its canonical name. A few changers store their arguments changed,
     /// in <c>ts/macrolib/stylechangers.ts</c>: <c>(text-style:)</c>, the
-    /// transition names and <c>(hook:)</c> keep each name through
-    /// <c>insensitiveName</c>, as in
-    /// <c>new Changer(`text-style`, styleNames.map(insensitiveName))</c>, and
+    /// transition names, <c>(hook:)</c> and <c>(border:)</c> keep each name
+    /// through <c>insensitiveName</c>, as in
+    /// <c>new Changer(`text-style`, styleNames.map(insensitiveName))</c>,
+    /// <c>(border-colour:)</c> keeps its colours' CSS, and
     /// <c>(live:)</c> keeps a delay only when it isn't 0
     /// (<c>delay ? [delay] : []</c>).
     /// </summary>
@@ -42,8 +43,12 @@ namespace Harlowe.Runtime
           case "transition-depart":
           case "transition-arrive":
           case "hook":
+          case "border":
             if (argument.Kind == HarloweValueKind.String)
               argument = HarloweValue.OfString(InsensitiveName(argument.AsString));
+            break;
+          case "border-colour":
+            if (argument.Kind == HarloweValueKind.Colour) argument = HarloweValue.OfString(argument.AsColour.ToCssString());
             break;
           case "live":
             if (argument.Kind == HarloweValueKind.Number && argument.AsNumber == 0) continue;

@@ -223,6 +223,11 @@ namespace Harlowe.Tests.Runtime
       var type = field.FieldType;
       if (field.Name == nameof(StyleSpec.Effects)) spec.Effects.Add(TextEffect.Blur);
       else if (field.Name == nameof(StyleSpec.HostStyles)) spec.HostStyles.Add(new HostStyle("wave", new[] { HarloweValue.OfNumber(3) }));
+      else if (field.Name == nameof(StyleSpec.Rotations)) spec.Rotations.Add(new TextRotation(RotationAxis.X, 30));
+      else if (type == typeof(Sides<BorderLine>)) field.SetValue(spec, new Sides<BorderLine>(BorderLine.Solid, BorderLine.None, BorderLine.Dotted, BorderLine.Double));
+      else if (type == typeof(Sides<double>)) field.SetValue(spec, new Sides<double>(1, 2, 3, 4));
+      else if (type == typeof(Sides<string>)) field.SetValue(spec, new Sides<string>("red", "blue", "red", "x"));
+      else if (type == typeof(CornerRadii)) field.SetValue(spec, new CornerRadii(1, 2, 3, 4));
       else if (type == typeof(bool)) field.SetValue(spec, true);
       else if (type == typeof(string)) field.SetValue(spec, "x");
       else if (type == typeof(double?)) field.SetValue(spec, 0.5);

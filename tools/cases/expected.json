@@ -64,11 +64,11 @@
     "compared": 6
   },
   "specs:3.3.9": {
-    "matched": 5858,
+    "matched": 5902,
     "compared": 7001
   },
   "specs:4.0.0": {
-    "matched": 5870,
+    "matched": 5914,
     "compared": 7001
   },
   "walks:early-in-the-morning": {
@@ -80,8 +80,8 @@
     "compared": 568
   },
   "styles": {
-    "matched": 6566,
-    "compared": 6753
+    "matched": 7061,
+    "compared": 7281
   },
   "link-t8n": {
     "matched": 1187,
@@ -100,7 +100,7 @@
     "compared": 283
   },
   "controls": {
-    "matched": 320,
+    "matched": 326,
     "compared": 345
   },
   "dialogs": {

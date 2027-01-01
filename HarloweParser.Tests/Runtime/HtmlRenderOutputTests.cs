@@ -409,27 +409,42 @@ namespace Harlowe.Tests.Runtime
       sink.PushStyle(new StyleSpec { BackgroundImage = "sky.png" });
       sink.Text("x");
       sink.PopStyle();
-      Assert.Equal("<span style=\"background-image: url(sky.png); background-size: cover;\">x</span>", buf.Text);
+      Assert.Equal("<span style=\"background-image: url(&quot;sky.png&quot;); background-size: cover;\">x</span>", buf.Text);
     }
 
     [Fact]
     public void BackgroundImage_UserSuppliedValue_IsEscaped()
     {
       var (buf, sink) = NewSink();
-      sink.PushStyle(new StyleSpec { BackgroundImage = "\"); evil(" });
+      sink.PushStyle(new StyleSpec { BackgroundImage = "\"); evil(\\\n" });
       sink.Text("x");
       sink.PopStyle();
-      Assert.Contains("&quot;", buf.Text);
+      Assert.Equal("<span style=\"background-image: url(&quot;\\&quot;); evil(\\\\&quot;); background-size: cover;\">x</span>", buf.Text);
     }
 
-    /// <summary>The CSS of <c>(css:)</c> comes last, where it wins over the layer's other styles, and can't end the attribute.</summary>
+    /// <summary>A layer's CSS in one attribute. <c>(css:)</c> comes last, where it wins, and no author's value takes in the declarations after it.</summary>
     [Theory]
     [InlineData("(css: 'color: red')[x]", "<span style=\"color: red;\">x</span>")]
     [InlineData("(css: 'opacity:1')+(opacity: 0.5)[x]", "<span style=\"opacity: 0.5; opacity:1;\">x</span>")]
     [InlineData("(css: 'color: red')+(text-style: 'bold')[x]", "<span style=\"font-weight: bold; color: red;\">x</span>")]
     [InlineData("(css: 'font-family:\"A\"')[x]", "<span style=\"font-family:&quot;A&quot;;\">x</span>")]
     [InlineData("|a>[x](enchant: ?a, (css: 'color: red'))", "<span style=\"color: red;\">x</span>")]
-    public void Css_GoesAfterEveryOtherDeclaration(string body, string html)
+    [InlineData("(border: 'solid')[x]", "<span style=\"display: inline-block; border-style: solid; border-width: 2px;\">x</span>")]
+    [InlineData("(border-size: 3)+(border: 'solid', 'none')+(border-colour: 'red')[x]", "<span style=\"display: inline-block; border-style: solid none; border-width: 3px; border-color: red;\">x</span>")]
+    [InlineData("(corner-radius: 1, 2)[x]", "<span style=\"border-radius: 1px 2px; padding: 1px 2px;\">x</span>")]
+    [InlineData("(corner-radius: 1, 2, 3, 4)[x]", "<span style=\"border-radius: 1px 2px 3px 4px; padding: 1px 2px 3px 4px;\">x</span>")]
+    [InlineData("(border-colour: 'red', 'blue green')[x]", "<span style=\"border-color: red blue green;\">x</span>")]
+    [InlineData("(border-colour: 'red /*', '*/ blue')[x]", "<span style=\"border-color: red /* */ blue;\">x</span>")]
+    [InlineData("(font: 'url(a/*b) [')+(text-style: 'bold')[x]", "<span style=\"font-weight: bold;\">x</span>")]
+    [InlineData("(font: '[URL( a')+(text-style: 'bold')[x]", "<span style=\"font-weight: bold;\">x</span>")]
+    [InlineData("(font: '\"url(a\"')+(text-style: 'bold')[x]", "<span style=\"font-family: &quot;url(a&quot;; font-weight: bold;\">x</span>")]
+    [InlineData("(text-colour: 'url(a\"b)')+(text-style: 'smear')[x]", "<span style=\"text-shadow: 0 0 0.02em #000, 0 0 0.08em currentColor; color: transparent;\">x</span>")]
+    [InlineData("(border-colour: 'red /*')+(corner-radius: 5)[x]", "<span style=\"border-color: red /**/; border-radius: 5px; padding: 5px;\">x</span>")]
+    [InlineData("(background: 'a) /*')+(text-style: 'bold')[x]", "<span style=\"background-image: url(&quot;a) /*&quot;); background-size: cover; font-weight: bold;\">x</span>")]
+    [InlineData("(text-colour: 'rgb(1,2,[')+(font: 'O\"B')[x]", "<span style=\"color: rgb(1,2,[]); font-family: O&quot;B&quot;;\">x</span>")]
+    [InlineData("(text-rotate: 30)+(text-rotate-x: 5)+(text-indent: 4)[x]", "<span style=\"display: inline-block; text-indent: 4px; transform: rotate(30deg) perspective(50vw) rotateX(5deg);\">x</span>")]
+    [InlineData("(text-rotate: 30)+(text-style: 'mirror')[x]", "<span style=\"display: inline-block; transform: scaleX(-1) rotate(30deg);\">x</span>")]
+    public void StyleAttribute_ReadsAsTheLayersStyles(string body, string html)
     {
       var story = new HarloweStory { FormatVersion = "3.3.9" };
       story.AddPassage(new HarlowePassage { Name = "test", RawBody = body });
@@ -653,7 +668,7 @@ namespace Harlowe.Tests.Runtime
     public void ABlurredColour_IsItsShadows(TextEffect effect, string shadow)
     {
       Assert.Contains("text-shadow: " + shadow + "red;", Rendered(With(new StyleSpec { Color = "red" }, effect)));
-      Assert.Contains("text-shadow: " + shadow + "a&quot;b;", Rendered(With(new StyleSpec { Color = "a\"b" }, effect)));
+      Assert.Contains("text-shadow: " + shadow + "a&quot;b&quot;;", Rendered(With(new StyleSpec { Color = "a\"b" }, effect)));
       Assert.Contains("text-shadow: " + shadow + "currentColor;", Rendered(With(new StyleSpec(), effect)));
     }
 
@@ -853,7 +868,7 @@ namespace Harlowe.Tests.Runtime
     public void FloatBox_AnAuthorBackgroundIsAttributeEscaped()
     {
       string html = Rendered(new StyleSpec { BackgroundColor = "a\"b" }, FloatBox());
-      Assert.Contains("background-color: a&quot;b;\">x", html);
+      Assert.Contains("background-color: a&quot;b&quot;;\">x", html);
     }
 
     // ----- (button:) -----

@@ -400,6 +400,7 @@ namespace Harlowe.Tests.Runtime.Macros
     [Theory]
     [InlineData("(text-color: \"red; background: blue\")[hi]")]
     [InlineData("(background: \"red; color: white\")[hi]")]
+    [InlineData("(font: \"\\\"a\\fb\")[hi]")]
     [InlineData("(font: \"Arial; color: red\")[hi]")]
     [InlineData("(text-color: \"red\\n;hax\")[hi]")]
     [InlineData("(text-color: \"red}body{hax:1\")[hi]")]
@@ -541,6 +542,10 @@ namespace Harlowe.Tests.Runtime.Macros
       var style = FirstPushedStyle(buf);
       Assert.Equal("art/sky.png", style.BackgroundImage);
     }
+
+    [Fact]
+    public void Background_QuotedPath_LosesItsQuotes()
+      => Assert.Equal("art/my sky.png", FirstPushedStyle(RenderRaw("(background: '\"art/my sky.png\"')[hi]")).BackgroundImage);
 
     [Fact]
     public void Background_UppercaseUrlWrapper_AlsoStripped()

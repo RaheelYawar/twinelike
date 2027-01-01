@@ -96,7 +96,7 @@ namespace Harlowe.Runtime.Macros
       for (int i = 0; i < normalized.Length; i++)
       {
         char c = normalized[i];
-        if (c == ';' || c == '{' || c == '}' || c == '\\' || c == '\n' || c == '\r')
+        if (c == ';' || c == '{' || c == '}' || c == '\\' || c == '\n' || c == '\r' || c == '\f')
         {
           return HarloweValue.OfError(
             $"({macroName}:) value contains a character that isn't allowed in a style value: '{Describe(c)}'");
@@ -137,6 +137,7 @@ namespace Harlowe.Runtime.Macros
       {
         case '\n': return "\\n";
         case '\r': return "\\r";
+        case '\f': return "\\f";
         default: return c.ToString();
       }
     }
