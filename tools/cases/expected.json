@@ -8,8 +8,8 @@
     "compared": 2406
   },
   "custom": {
-    "matched": 736,
-    "compared": 856
+    "matched": 748,
+    "compared": 868
   },
   "datamap-names": {
     "matched": 39,
@@ -88,11 +88,11 @@
     "compared": 1200
   },
   "labels": {
-    "matched": 255,
-    "compared": 255
+    "matched": 259,
+    "compared": 259
   },
   "moves": {
-    "matched": 228,
-    "compared": 228
+    "matched": 251,
+    "compared": 251
   }
 }

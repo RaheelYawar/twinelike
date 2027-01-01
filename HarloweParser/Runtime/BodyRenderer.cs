@@ -640,10 +640,8 @@ namespace Harlowe.Runtime
             adjacent.Attach = changer =>
             {
               // (undo:) takes a changer only for the text it shows when there
-              // is no turn to undo: an undo takes its passage transitions and
-              // ignores the rest, (if: false) included, as 3.3.9 measured. (output:) still captures or blocks first, as
-              // reference's changer.run() runs before the command does.
-              if (BuiltinCommands.CanonicalName(command.BuiltinName) == "undo" && Macros.UndoMacro.CanUndo(_context) && !changer.HasOutputPatch)
+              // is no turn to undo. An undo is a command that changes passage.
+              if (BuiltinCommands.CanonicalName(command.BuiltinName) == "undo" && Macros.UndoMacro.CanUndo(_context))
                 RunMove(command, changer);
               // The link takes the changer's styles; what it reveals takes all of it.
               else if (BuiltinCommands.CanonicalName(command.BuiltinName) == "link-show" && !changer.HasOutputPatch)
@@ -872,9 +870,16 @@ namespace Harlowe.Runtime
       if (error != null && error.IsError) _output.Error(error.ErrorMessage);
     }
 
-    /// <summary>A command that changes passage, now or on a click, which takes only the passage transitions of the changer attached to it.</summary>
+    /// <summary>
+    /// A command that changes passage, now or on a click. It takes the passage
+    /// transitions of the changer attached to it, and ignores the rest,
+    /// <c>(if: false)</c> included. An <c>(output:)</c> still makes the custom
+    /// macro's result, or stops the passage, but the command runs all the same,
+    /// as measured on 3.3.9.
+    /// </summary>
     private void RunMove(CommandValue command, Changer attached)
     {
+      if (attached.HasOutputPatch) CaptureOutput(attached, new HookNode { Children = new List<IBodyNode>() });
       var prior = _context.AttachedMove;
       _context.AttachedMove = attached.PassageMove();
       RunBuiltin(command.BuiltinName, command.Arguments);
@@ -1001,7 +1006,12 @@ namespace Harlowe.Runtime
       bool verbatim = false;
       if (text == target && _context.PassageExists != null && _context.PassageExists(text))
       {
-        verbatim = MakesElements(text);
+        verbatim = MakesElements(text, out bool overBudget);
+        if (overBudget)
+        {
+          _output.Error("Printing stopped: " + MacroContext.OverBudgetMessage);
+          return;
+        }
       }
       else
       {
@@ -1135,14 +1145,16 @@ namespace Harlowe.Runtime
 
     /// <summary>
     /// True when rendering <paramref name="text"/>, a link's target, would make
-    /// anything but text. Parsing it counts against the render budget. With none
-    /// left the answer is no, and rendering the label then says why it stopped.
+    /// anything but text. Parsing it counts against the render budget.
     /// </summary>
-    private bool MakesElements(string text)
+    private bool MakesElements(string text, out bool overBudget)
     {
+      overBudget = false;
       text = CharacterReferences.Unescape(text);
       if (text.IndexOf('\n') >= 0) return true;
-      if (!MayContainMarkup(text) || !_context.TrySpendOnSplice(text.Length + MacroContext.NestedRenderOverhead)) return false;
+      if (!MayContainMarkup(text)) return false;
+      overBudget = !_context.TrySpendOnSplice(text.Length + MacroContext.NestedRenderOverhead);
+      if (overBudget) return false;
       var body = ParseMarkup(text, isLabel: false);
       for (int i = 0; i < body.Children.Count; i++)
         if (!(body.Children[i] is TextNode || body.Children[i] is CommentNode)) return true;

@@ -514,14 +514,14 @@ namespace Harlowe.Runtime
     /// </summary>
     internal bool CollapseEachRender;
 
-    /// <summary>Convenience setter for <see cref="PendingGoto"/>; equivalent to <c>ctx.PendingGoto = name</c> but reads better in macro implementations.</summary>
+    /// <summary>Sets <see cref="PendingGoto"/>, with the passage transitions attached to the command: the session goes there once the render halts.</summary>
     public void RequestGoto(string passageName)
     {
       PendingGoto = passageName;
       PendingMove = AttachedMove;
     }
 
-    /// <summary>Sets <see cref="PendingUndo"/>: the session undoes the turn once the render halts.</summary>
+    /// <summary>Sets <see cref="PendingUndo"/>, with the passage transitions attached to the command: the session undoes the turn once the render halts.</summary>
     public void RequestUndo()
     {
       PendingUndo = true;

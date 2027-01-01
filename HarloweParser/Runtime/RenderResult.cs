@@ -37,18 +37,19 @@ namespace Harlowe.Runtime
     /// <c>(transition-time:)</c> attached to it, or Harlowe's instant.
     ///
     /// <para>Null when <see cref="InPlace"/> is true, and when the host or a link
-    /// moved the story: with <see cref="StorySession.Goto"/>,
-    /// <see cref="StorySession.Undo"/>, <see cref="StorySession.Redo"/>, a loaded
-    /// game, or a click on a <c>(link-undo:)</c>. A link's own layers say how the
+    /// moved the story: on a <see cref="StorySession.Goto"/>, on a
+    /// <see cref="StorySession.Render"/>, whether it's the first or follows an
+    /// undo, a redo or the host's own load, and on a click on a
+    /// <c>(link-undo:)</c>. A link's own layers say how the
     /// page leaves then: see <see cref="StyleSpec.PassageLink"/>.</para>
     /// </summary>
     public PassageTransition Depart;
 
     /// <summary>
     /// How this page arrives, when a command changed passage, or null, as for
-    /// <see cref="Depart"/>. It can be set when <see cref="Depart"/> is null: a
-    /// link to a passage that goes straight on to another leaves as the link says,
-    /// and the last passage arrives as the last command says.
+    /// <see cref="Depart"/>. It can be set when <see cref="Depart"/> is null: when
+    /// the host or a link leads to a passage that goes straight on to another, the
+    /// last passage arrives as the last command says.
     /// </summary>
     public PassageTransition Arrive;
 

@@ -111,7 +111,7 @@ namespace Harlowe.Runtime.Rendering
 
     /// <summary>
     /// True when whitespace written here collapses: see
-    /// <see cref="RenderNodes.IsInsideCollapse"/>. It reads the open containers,
+    /// <see cref="RenderNodes.IsInsideCollapse(RenderRoot, RenderNode)"/>. It reads the open containers,
     /// so its cost doesn't grow with the page, and searches the tree at most
     /// once, for a base that isn't the page itself.
     /// </summary>
@@ -124,7 +124,7 @@ namespace Harlowe.Runtime.Rendering
             return hook.Whitespace == WhitespaceMode.Collapse;
         if (_baseInCollapse == null)
           _baseInCollapse = !ReferenceEquals(_stack[0], _root)
-            && RenderNodes.IsInsideCollapse(new List<RenderNode> { _root }, (RenderNode)_stack[0], out _);
+            && RenderNodes.IsInsideCollapse(_root, (RenderNode)_stack[0]);
         return _baseInCollapse.Value;
       }
     }

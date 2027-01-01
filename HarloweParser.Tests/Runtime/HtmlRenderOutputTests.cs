@@ -453,6 +453,8 @@ namespace Harlowe.Tests.Runtime
         Rendered(new StyleSpec { Alignment = TextAlignment.Center, AlignBlock = new AlignBlockSpec(50, 17) }));
       Assert.Equal("<span style=\"text-align: justify; max-width: 50%; display: block;\">x</span>",
         Rendered(new StyleSpec { Alignment = TextAlignment.Justify, AlignBlock = new AlignBlockSpec(50, 0) }));
+      Assert.Equal("<span style=\"max-width: 50%; margin-left: 25%; display: block;\">x</span>",
+        Rendered(new StyleSpec { AlignBlock = new AlignBlockSpec(50, 25) }));
     }
 
     [Fact]

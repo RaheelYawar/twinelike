@@ -1,0 +1,6 @@
+[
+  "|outer>[{|inner)[(hide: ?outer)(link: \"`a   b`\")[x]]}](show: ?inner)(show: ?outer)",
+  "|outer>[{|inner)[(hide: ?outer)[[`a   b`->test]]]}](show: ?inner)(show: ?outer)",
+  "|outer>[{|inner)[(link: \"`a   b`\")[x]]}](show: ?inner)",
+  "|outer>[{|inner)[(hide: ?outer)`a   b`]}](show: ?inner)(show: ?outer)"
+]

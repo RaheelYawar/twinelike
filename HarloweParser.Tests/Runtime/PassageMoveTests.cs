@@ -123,9 +123,49 @@ namespace Harlowe.Tests.Runtime
     [Fact]
     public void ALambdasCommand_DoesNotReplaceThem()
     {
-      var session = At("|a>[y](link: \"x\")[(t8n-arrive: \"zoom\")(goto: \"b\")](enchant: ?a, via (t8n-arrive: \"blur\"))");
+      var session = At("(set: $m to (macro: [(t8n-arrive: \"blur\")(goto: \"c\")]))"
+        + "|a>[y](link: \"x\")[(t8n-arrive: \"zoom\")(goto: \"b\")](enchant: ?a, via ($m:))");
       AssertMove(ClickFirst(session, session.Render()), "b", Instant, new PassageTransition("zoom", 800));
     }
+
+    [Theory]
+    [InlineData("(live: 1s)[(t8n-depart: \"fade\")(goto: \"c\")]", "c", "fade", "dissolve")]
+    [InlineData("(live: 1s)[(t8n-arrive: \"zoom\")(undo:)]", "a", "instant", "zoom")]
+    [InlineData("(after: 1s)[(load-game: \"s\")]", "a", "instant", "dissolve")]
+    public void EachMoveOnATimer_HasItsTransitions(string source, string passage, string depart, string arrive)
+    {
+      var session = At("A", source);
+      session.Render();
+      Assert.True(session.SaveGame("s"));
+      session.Goto("b");
+      session.Tick(1);
+      AssertMove(session.Tick(2000), passage, new PassageTransition(depart, depart == "instant" ? 0 : 800), new PassageTransition(arrive, 800));
+    }
+
+    [Fact]
+    public void APassageThatUndoesItself_ArrivesAsTheUndoSays()
+    {
+      var session = At("(link: \"x\")[(t8n-depart: \"fade\")(goto: \"b\")]", "(t8n-arrive: \"zoom\")(undo:)");
+      AssertMove(ClickFirst(session, session.Render()), "a", new PassageTransition("fade", 800), new PassageTransition("zoom", 800));
+    }
+
+    [Fact]
+    public void AnInstantTransition_TakesNoTime()
+    {
+      var session = At("(link: \"x\")[(t8n-depart: \"instant\")+(t8n-time: 2s)(goto: \"b\")]");
+      AssertMove(ClickFirst(session, session.Render()), "b", Instant, new PassageTransition("dissolve", 2000));
+    }
+
+    [Fact]
+    public void AnEndlessLoop_StillLeftThePageBefore()
+    {
+      var session = At("(link: \"x\")[(t8n-depart: \"fade\")(goto: \"b\")]", "(goto: \"b\")");
+      AssertMove(ClickFirst(session, session.Render()), "b", new PassageTransition("fade", 800), Dissolve);
+    }
+
+    [Fact]
+    public void ANullName_Throws()
+      => Assert.Throws<System.ArgumentNullException>(() => new PassageTransition(null, 800));
 
     [Fact]
     public void ALoadedGame_ArrivesAsHarlowesDoes()

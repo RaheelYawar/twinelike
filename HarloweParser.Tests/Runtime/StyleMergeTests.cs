@@ -175,6 +175,8 @@ namespace Harlowe.Tests.Runtime
     [InlineData("(align: \"=><==\")+(align: \"=><=\")[x]", "align center 25+50")]
     [InlineData("(align: \"<==>\")+(align: \"==>\")[x]", "align right 0+50")]
     [InlineData("(align: \"<==\")+(align: \"==>\")[x]", "align right")]
+    [InlineData("(align: \"=><=\")+(align: \"<==>\")[x]", "align justify 25+50")]
+    [InlineData("(align: \"=><=\")+(button:)[x]", "button 25+50; align center")]
     // Harlowe gives this panel two lines' height. FloatBoxSpec has no lines, so it keeps its own.
     [InlineData("(float-box: \"X\", \"X=\")+(box: \"X\", 2)[x]", "panel 0,0 100x50")]
     public void ShapesInOneComposition_AreOneShape(string source, string layer)

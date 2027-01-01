@@ -53,7 +53,7 @@ namespace Harlowe
             if (!IsFixed(collapsed.Children)) return false;
             break;
           case HookNode hook:
-            if (!IsFixed(hook.Children)) return false;
+            if (!hook.IsHidden && !IsFixed(hook.Children)) return false;
             break;
           case ListNode list when list.Items != null:
             foreach (var item in list.Items)

@@ -434,7 +434,7 @@ flowchart LR
 
 The parser attaches a hook directly after a macro or variable and records the whitespace between as `HookGap`; the rest is decided at render (`BodyRenderer.FollowChanger`, reference's `runExpression`). Only a changer removes that gap. An error replaces the expression and a boolean shows or hides the hook, and both keep the gap; other values print, then the gap and the hook. A changer with no hook walks its siblings past whitespace, `<br>` and comments: a `+` and another expression compose (a `+` after a non-changer is prose), a hook or named hook takes it, and a command takes it at the command's own position. An expression that can't attach reports in the changer's place, and its own hook still renders. A named hook hidden by a false condition stays in the tree, empty, so a revision can still fill it.
 
-In an expression a built-in command is a `CommandValue` (`[[…]]` is `(link-goto:)`), so `(set: $c to (go-to: "x"))` waits until `$c` reaches prose. `BuiltinCommands` records each one's 3.3.9 role: takes a changer, ignores one (`(go-to:)` runs even under `(if: false)`), refuses one, or is an assignment, which runs when evaluated and can't be stored.
+In an expression a built-in command is a `CommandValue` (`[[…]]` is `(link-goto:)`), so `(set: $c to (go-to: "x"))` waits until `$c` reaches prose. `BuiltinCommands` records each one's 3.3.9 role: takes a changer, gives it to the hooks it reveals (`(show:)`), takes only its passage transitions (`(go-to:)` runs even under `(if: false)`), refuses one, or is an assignment, which runs when evaluated and can't be stored.
 
 ## Render tree
 

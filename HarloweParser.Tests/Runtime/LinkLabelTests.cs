@@ -344,6 +344,8 @@ namespace Harlowe.Tests.Runtime
     [InlineData("[[go->(note) &copy;]]")]
     [InlineData("(link-goto: \"go\", \"|h)[x]b\")")]
     [InlineData("(link-goto: \"go\", \"|h)[x]missing\")")]
+    [InlineData("(link-goto: \"go\", \"|h)[$x]missing\")")]
+    [InlineData("(link-goto: \"go\", \"|h)[(print: 1)]b\")")]
     [InlineData("(link-goto: \"go\", \"[&copy]\")")]
     public void GetBrokenLinks_AgreesWithPlaying(string body)
     {

@@ -16,14 +16,14 @@ namespace Harlowe.Runtime
 
     public PassageTransition(string name, double time)
     {
-      Name = name;
+      Name = name ?? throw new System.ArgumentNullException(nameof(name));
       Time = time;
     }
 
     public override bool Equals(object obj)
       => obj is PassageTransition other && Name == other.Name && Time.Equals(other.Time);
 
-    public override int GetHashCode() => ((Name?.GetHashCode() ?? 0) * 397) ^ Time.GetHashCode();
+    public override int GetHashCode() => (Name.GetHashCode() * 397) ^ Time.GetHashCode();
   }
 
   /// <summary>

@@ -357,28 +357,18 @@ namespace Harlowe.Tests.Runtime.Macros
       Assert.Equal("C2", session.Goto("d").Text);
     }
 
-    [Fact]
-    public void Undo_WithOutputChangerOutsideCustomMacro_BlocksRatherThanUndoing()
+    // An (output:) captures or blocks as usual, but a command that changes passage still runs, as measured on 3.3.9.
+    [Theory]
+    [InlineData("B(output:)(undo:)")]
+    [InlineData("B(set: $c to ($m:))")]
+    [InlineData("B($m:)")]
+    public void Undo_WithAnOutputChanger_StillUndoes(string source)
     {
-      var session = Session(("test", "T"), ("b", "B(output:)(undo:)(print:\"after\")"));
+      var session = Session(("test", "(set: $m to (macro: [(output:)(undo:)]))T"), ("b", source));
       session.Render();
       var result = session.Goto("b");
-      Assert.Equal("b", result.PassageName);
-      Assert.Equal("B", result.Text);
+      Assert.Equal("test", result.PassageName);
       Assert.Empty(Errors(result));
-    }
-
-    [Fact]
-    public void Undo_WithOutputChangerInsideCustomMacro_DoesNotUndoAtCallTime()
-    {
-      var session = Session(
-        ("test", "(set:$m to (macro:[(output:)(undo:)]))T"),
-        ("b", "B(set:$c to ($m:))after"));
-      session.Render();
-      var result = session.Goto("b");
-      Assert.Equal("b", result.PassageName);
-      Assert.Empty(Errors(result));
-      Assert.Equal("Bafter", result.Text);
     }
 
     [Fact]

@@ -14,7 +14,7 @@ namespace Harlowe.Runtime.Macros
   /// passage carries on. Reference gives it to the command's descriptor as its
   /// <c>source</c>, so an attached changer applies to it: <c>(if: false)</c>
   /// and <c>(hidden:)</c> hide it, as measured on 3.3.9. When there is a turn
-  /// to undo, an attached changer does nothing, <c>(if: false)</c> included.</para>
+  /// to undo, it takes only the passage transitions of an attached changer.</para>
   /// </summary>
   public class UndoMacro : IMacro, ICommandCheck
   {

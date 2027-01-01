@@ -651,7 +651,7 @@ namespace Harlowe.Runtime.Rendering
     {
       for (int i = 0; i < roots.Count; i++)
       {
-        if (roots[i] is RenderRoot root && FindInCollapse(root, target, false, out bool inside))
+        if (roots[i] is RenderRoot root && FindInCollapse(root.Children, target, false, false, out bool inside))
         {
           owner = root;
           return inside;
@@ -661,9 +661,12 @@ namespace Harlowe.Runtime.Rendering
       return false;
     }
 
-    private static bool FindInCollapse(IRenderContainer container, RenderNode target, bool inCollapse, out bool inside)
+    /// <summary>As <see cref="IsInsideCollapse(List{RenderNode}, RenderNode, out RenderRoot)"/>, and finds a node inside a hook that has been hidden since.</summary>
+    internal static bool IsInsideCollapse(RenderRoot root, RenderNode target)
+      => FindInCollapse(root.Children, target, false, true, out bool inside) && inside;
+
+    private static bool FindInCollapse(List<RenderNode> children, RenderNode target, bool inCollapse, bool inHidden, out bool inside)
     {
-      var children = container.Children;
       for (int i = 0; i < children.Count; i++)
       {
         if (ReferenceEquals(children[i], target))
@@ -674,9 +677,11 @@ namespace Harlowe.Runtime.Rendering
         if (children[i] is IRenderContainer nested)
         {
           bool collapses = inCollapse;
-          if (children[i] is RenderHookNode hook && hook.Whitespace != WhitespaceMode.Inherit)
+          var hook = children[i] as RenderHookNode;
+          if (hook != null && hook.Whitespace != WhitespaceMode.Inherit)
             collapses = hook.Whitespace == WhitespaceMode.Collapse;
-          if (FindInCollapse(nested, target, collapses, out inside)) return true;
+          if (FindInCollapse(nested.Children, target, collapses, inHidden, out inside)) return true;
+          if (inHidden && hook?.Hidden?.Detached != null && FindInCollapse(hook.Hidden.Detached, target, collapses, true, out inside)) return true;
         }
       }
       inside = false;

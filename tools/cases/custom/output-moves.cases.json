@@ -1,0 +1,14 @@
+[
+  "(output:)(click-goto: \"y\", \"b\")y here",
+  "(set: $m to (macro: [(output:)(click-goto: \"y\", \"b\")]))($m:)y here",
+  "(set: $m to (macro: [(output:)(click-goto: \"y\", \"b\")]))(set: $c to ($m:))y here",
+  "(output:)(print: \"b\")here",
+  "(set: $m to (macro: [(output:)(print: \"b\")]))($m:)here",
+  "(set: $m to (macro: [(output:)(click-goto: \"here\", \"b\")]))($m:)here",
+  "(set: $m to (macro: [(output:)(click-goto: \"here\", \"b\")]))(set: $c to ($m:))(print: $c)here",
+  "(set: $m to (macro: [(output:)(click-undo: \"here\")]))($m:)here",
+  "(set: $m to (macro: [(output:)(link-undo: \"z\")]))($m:)here",
+  "(set: $m to (macro: [(output:)(mouseover-goto: \"here\", \"b\")(output-data: 3)]))($m:)here",
+  "(set: $m to (macro: [(output:)+(if: false)(click-goto: \"here\", \"b\")]))($m:)here",
+  "(set: $m to (macro: [(output:)(go-to: \"nowhere\")]))($m:)here"
+]

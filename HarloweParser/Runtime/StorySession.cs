@@ -1253,7 +1253,7 @@ namespace Harlowe.Runtime
               Kind = BufferedRenderOutput.Kind.Error,
               Content = "too many (goto:) redirects"
             });
-            return new RenderResult { PassageName = _currentPassage, Text = string.Empty, Entries = errEntries };
+            return new RenderResult { PassageName = _currentPassage, Text = string.Empty, Entries = errEntries, Depart = move?.Depart, Arrive = move?.Arrive };
           }
           RecordRedirect(ctx.PendingGoto);
           EnterPassage(ctx.PendingGoto);

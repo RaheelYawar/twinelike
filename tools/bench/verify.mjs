@@ -48,17 +48,22 @@ function probe(...probeArgs) {
 
 /** Runs the probe without waiting for others, and gives how it ended and what it wrote to standard error. */
 const start = (probeArgs, timeout) => new Promise(done => {
-  const child = spawn(host, [...hostArgs, ...probeArgs], { stdio: ['ignore', 'ignore', 'pipe'], timeout });
-  let errors = '';
+  const child = spawn(host, [...hostArgs, ...probeArgs], { stdio: ['ignore', 'ignore', 'pipe'] });
+  let errors = '', hung = false;
+  const timer = timeout && setTimeout(() => { hung = true; child.kill('SIGKILL'); }, timeout);
+  const finish = end => { clearTimeout(timer); done({ end, errors }); };
   child.stderr.setEncoding('utf8').on('data', d => { errors += d; });
-  child.on('error', e => done({ end: e.message, errors }));
-  child.on('close', (code, signal) => done({ end: signal ? 'hung' : `exit ${code}`, errors }));
+  child.on('error', e => finish(e.message));
+  child.on('close', (code, signal) => finish(hung ? `still running after ${timeout / 1000} s` : signal ?? `exit ${code}`));
 });
 
-/** Runs `task` on every item, eight at a time. */
+/** Runs `task` on every item, eight at a time. An error stops new ones from starting, and is thrown once the rest have finished. */
 async function atOnce(items, task) {
-  const waiting = [...items];
-  await Promise.all(Array.from({ length: 8 }, async () => { while (waiting.length) await task(waiting.shift()); }));
+  const waiting = [...items], failures = [];
+  await Promise.all(Array.from({ length: 8 }, async () => {
+    while (waiting.length && !failures.length) await task(waiting.shift()).catch(e => { failures.push(e); });
+  }));
+  if (failures.length) throw failures[0];
 }
 
 if (!player && !args.includes('--no-build')) {
@@ -88,6 +93,7 @@ let failed = false;
 section('case suites vs real Harlowe 3.3.9');
 const suites = readJson(join(CASES, 'suites.json')).filter(s => !only || only.includes(s.suite));
 const filesOf = (suite, set) => ({ cases: join(CASES, suite.suite, `${set}.cases.json`), ours: join(oursDir, suite.suite, `${set}.json`) });
+for (const suite of suites) mkdirSync(join(oursDir, suite.suite), { recursive: true });
 await atOnce(suites.flatMap(suite => suite.sets.map(set => ({ suite, set }))), async ({ suite, set }) => {
   const { cases, ours } = filesOf(suite, set);
   rmSync(ours, { force: true });
@@ -149,8 +155,9 @@ if (flag('--stack')) {
   const stackDir = join(oursDir, 'stack');
   mkdirSync(stackDir, { recursive: true });
   const list = join(stackDir, 'shapes.txt');
+  rmSync(list, { force: true });
   probe('stack', list);
-  const shapes = readFileSync(list, 'utf8').split('\n').filter(Boolean);
+  const shapes = readFileSync(list, 'utf8').replace(/^\uFEFF/, '').split(/\r?\n/).filter(Boolean);
   // The limits are set for 512 KB, and the smaller sizes show how much is spare.
   // A trimmed build has unoptimised framework code, and an IL2CPP player bigger
   // frames, where the deepest shape needs between 256 and 288 KB.

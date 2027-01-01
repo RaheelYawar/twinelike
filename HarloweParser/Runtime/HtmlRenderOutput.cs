@@ -258,7 +258,7 @@ namespace Harlowe.Runtime
            style.Color != null || style.BackgroundColor != null
         || style.BackgroundImage != null || style.FontFamily != null
         || style.FontSize != null || style.Opacity != null
-        || style.Alignment != null || HasTransition(style)
+        || style.Alignment != null || style.AlignBlock != null || HasTransition(style)
         || style.Box != null || style.FloatBox != null || style.Button != null
         || (style.Effects != null && style.Effects.Count > 0);
 
@@ -308,7 +308,7 @@ namespace Harlowe.Runtime
           AppendCss(sb, ref first, "margin-left", HarloweValue.FormatNumber(style.AlignBlock.MarginLeftPercent) + "%", preEscaped: true);
       }
       // text-align does nothing on an inline element. A box, float box or button is a block already.
-      if (style.Alignment != null && style.Box == null && style.FloatBox == null && style.Button == null)
+      if ((style.Alignment != null || style.AlignBlock != null) && style.Box == null && style.FloatBox == null && style.Button == null)
         AppendCss(sb, ref first, "display", "block", preEscaped: true);
       if (style.Box != null) AppendBox(sb, ref first, style.Box);
       if (style.FloatBox != null) AppendFloatBox(sb, ref first, style.FloatBox, style.BackgroundColor, around);
@@ -460,7 +460,7 @@ namespace Harlowe.Runtime
     private static void AppendEffect(StringBuilder sb, ref bool first, TextEffect effect, StyleSpec style)
     {
       bool sized = style.FontSize != null;
-      bool block = style.Box != null || style.FloatBox != null || style.Button != null || style.Alignment != null;
+      bool block = style.Box != null || style.FloatBox != null || style.Button != null || style.Alignment != null || style.AlignBlock != null;
       string colour = style.Color != null ? EscapeAttribute(style.Color) : "currentColor";
       switch (effect)
       {
