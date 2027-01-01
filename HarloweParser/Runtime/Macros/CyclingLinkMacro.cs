@@ -189,7 +189,7 @@ namespace Harlowe.Runtime.Macros
         string text = _strings[_index];
         if (text.Length == 0) return;
         if (isLink && output is RenderTreeBuilder builder)
-          BodyRenderer.PlantLink(builder, _click.RegionId, text, false, _context, _isVerbatim);
+          BodyRenderer.PlantLink(builder, _click.RegionId, text, _context, _isVerbatim);
         else
           BodyRenderer.PrintLabel(text, output, _context, _isVerbatim);
       }
@@ -203,8 +203,8 @@ namespace Harlowe.Runtime.Macros
         _index = index;
         bool isLink = !EndsHere();
         _context.RenderAside(_click.TempScopes, () => Changer.RenderInPlace(
-          new List<Changer.RevisionTarget> { new Changer.RevisionTarget(_anchor, RevisionMode.Replace) },
-          _styles, null, output => Write(output, isLink), _context.LiveRoot, _context));
+          new List<Changer.RevisionTarget> { new Changer.RevisionTarget(_anchor, RevisionMode.Replace, _styles) },
+          null, output => Write(output, isLink), _context.LiveRoot, _context));
         BodyRenderer.CollapseLabel(_anchor, _context);
       }
     }

@@ -30,14 +30,12 @@ namespace Harlowe.Runtime.Macros
     private readonly string _name;
     private readonly RevisionMode _revealMode;
     private readonly bool _once;
-    private readonly bool _replacesLabel;
 
-    public LinkMacro(string name, RevisionMode revealMode, bool once, bool replacesLabel)
+    public LinkMacro(string name, RevisionMode revealMode, bool once)
     {
       _name = name;
       _revealMode = revealMode;
       _once = once;
-      _replacesLabel = replacesLabel;
     }
 
     public string Name => _name;
@@ -66,7 +64,6 @@ namespace Harlowe.Runtime.Macros
         Kind = InteractionKind.Click,
         Once = _once,
         LinkText = text,
-        LinkReplacesLabel = _replacesLabel,
         RevealMode = _revealMode,
         ArmChanger = armChanger
       }));
@@ -172,7 +169,7 @@ namespace Harlowe.Runtime.Macros
       }
 
       string regionId = context.AllocateRegionId();
-      BodyRenderer.PlantLink(builder, regionId, text, false, context).IsUndoLabel = true;
+      BodyRenderer.PlantLink(builder, regionId, text, context).IsUndoLabel = true;
       context.Interactions.Add(new Interaction
       {
         Order = context.NextWrapOrder(),
@@ -221,13 +218,14 @@ namespace Harlowe.Runtime.Macros
         {
           var label = (Rendering.RenderHookNode)labels[j];
           Rendering.TargetWraps.TakeOffLink(parents, label);
+          Rendering.TargetWraps.TakeOffOwn(parents, label);
           label.LabelRegionId = null;
           label.IsUndoLabel = false;
-          places.Add(new Changer.RevisionTarget(label, RevisionMode.Replace));
+          places.Add(new Changer.RevisionTarget(label, RevisionMode.Replace, link.Styles));
         }
         string alternative = link.UndoAlternative ?? string.Empty;
         using (link.TempScopes != null ? context.Store?.EnterScopeChain(link.TempScopes) : null)
-          Changer.RenderInPlace(places, link.Styles, null, output => BodyRenderer.PrintMarkup(alternative, output, context), root, context);
+          Changer.RenderInPlace(places, null, output => BodyRenderer.PrintMarkup(alternative, output, context), root, context);
       }
     }
   }

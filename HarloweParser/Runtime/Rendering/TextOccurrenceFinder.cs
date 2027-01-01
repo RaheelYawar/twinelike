@@ -12,7 +12,8 @@ namespace Harlowe.Runtime.Rendering
   /// <para>
   /// Matching runs over the tree's <em>flattened</em> text in document order,
   /// so an occurrence may bestride container boundaries — inline formatting,
-  /// styled spans, links, hooks. This is reference Harlowe's
+  /// styled spans, links, hooks — and line breaks, which are <c>&lt;br&gt;</c>
+  /// elements there with no text of their own. This is reference Harlowe's
   /// <c>findTextInNodes</c> (<c>ts/utils/renderutils.ts</c>): it accumulates
   /// consecutive text nodes "to allow transformations of exact textual matches
   /// within passage text, <em>regardless</em> of the actual DOM hierarchy which
@@ -60,7 +61,7 @@ namespace Harlowe.Runtime.Rendering
       bool reachedLimit = false;
       Collect(tree, slots, null, ref reachedLimit);
       var flat = new StringBuilder();
-      for (int i = 0; i < slots.Count; i++) flat.Append(slots[i].Node.Content);
+      for (int i = 0; i < slots.Count; i++) flat.Append(slots[i].Node.Content?.Replace("\n", string.Empty));
       string text = flat.ToString();
       int count = 0;
       for (int hit = text.IndexOf(needle, System.StringComparison.Ordinal); hit >= 0;
@@ -87,13 +88,15 @@ namespace Harlowe.Runtime.Rendering
       Collect(tree, slots, limit, ref reachedLimit);
 
       var contents = new string[slots.Count];
-      var flat = new StringBuilder();
-      for (int i = 0; i < slots.Count; i++)
+      string text = Flatten(slots, contents, out bool hasBreaks);
+      if (hasBreaks)
       {
-        contents[i] = slots[i].Node.Content ?? string.Empty;
-        flat.Append(contents[i]);
+        // Nothing is split for a search that finds nothing.
+        if (text.IndexOf(needle, System.StringComparison.Ordinal) < 0) return wraps;
+        slots = SplitAtBreaks(slots);
+        contents = new string[slots.Count];
+        Flatten(slots, contents, out _);
       }
-      string text = flat.ToString();
 
       // What stands in each touched text node's place. Parents are rebuilt once
       // at the end, because inserting per match would be quadratic on a long
@@ -167,6 +170,61 @@ namespace Harlowe.Runtime.Rendering
       if (wraps.Count == 0) return wraps;
       KeepTail(replacements, slots[slot].Node, contents[slot], used);
 
+      PutInPlace(parents, replacements);
+      return wraps;
+    }
+
+    /// <summary>The text of <paramref name="slots"/> without its line breaks, and each one's own in <paramref name="contents"/>.</summary>
+    private static string Flatten(List<Slot> slots, string[] contents, out bool hasBreaks)
+    {
+      hasBreaks = false;
+      var flat = new StringBuilder();
+      for (int i = 0; i < slots.Count; i++)
+      {
+        string written = slots[i].Node.Content ?? string.Empty;
+        contents[i] = written.Replace("\n", string.Empty);
+        hasBreaks |= contents[i].Length != written.Length;
+        flat.Append(contents[i]);
+      }
+      return flat.ToString();
+    }
+
+    /// <summary>Gives each line break among <paramref name="slots"/> a node of its own, and returns the slots of the rest.</summary>
+    private static List<Slot> SplitAtBreaks(List<Slot> slots)
+    {
+      var split = new List<Slot>(slots.Count);
+      var pieces = new Dictionary<RenderNode, List<RenderNode>>();
+      var parents = new HashSet<IRenderContainer>();
+      for (int i = 0; i < slots.Count; i++)
+      {
+        string content = slots[i].Node.Content ?? string.Empty;
+        if (content.IndexOf('\n') < 0)
+        {
+          split.Add(slots[i]);
+          continue;
+        }
+        if (content == "\n") continue;
+        var list = new List<RenderNode>();
+        for (int start = 0; start < content.Length;)
+        {
+          int end = content.IndexOf('\n', start);
+          if (end == start) end++;
+          else if (end < 0) end = content.Length;
+          var node = new RenderTextNode { Content = content.Substring(start, end - start) };
+          list.Add(node);
+          if (node.Content != "\n") split.Add(new Slot { Parent = slots[i].Parent, Node = node });
+          start = end;
+        }
+        pieces[slots[i].Node] = list;
+        parents.Add(slots[i].Parent);
+      }
+      PutInPlace(parents, pieces);
+      return split;
+    }
+
+    /// <summary>Puts the nodes in <paramref name="replacements"/> where each text node was.</summary>
+    private static void PutInPlace(HashSet<IRenderContainer> parents, Dictionary<RenderNode, List<RenderNode>> replacements)
+    {
       foreach (var parent in parents)
       {
         var children = parent.Children;
@@ -179,7 +237,6 @@ namespace Harlowe.Runtime.Rendering
         children.Clear();
         children.AddRange(rebuilt);
       }
-      return wraps;
     }
 
     /// <summary>Leaves the unmatched end of a node the scan has finished with in that node's place.</summary>

@@ -84,7 +84,12 @@ namespace Twinelike.Probe
           catch (Exception e) { caught = e; }
         }, 4 * 1024 * 1024) { IsBackground = true };
         t.Start();
-        if (!t.Join(10000)) { hangs.Add(mutated); continue; }
+        if (!t.Join(10000))
+        {
+          hangs.Add(mutated);
+          File.WriteAllText($"{report}.hang-{hangs.Count}.txt", mutated, new UTF8Encoding(false));
+          continue;
+        }
         if (caught == null) continue;
         string key = Key(caught);
         if (groups.TryGetValue(key, out var g))

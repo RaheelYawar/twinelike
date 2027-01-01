@@ -171,19 +171,19 @@ namespace Harlowe.Tests.Runtime.Rendering
     [Theory]
     [InlineData("(text-style: \"bold\")+(text-style: \"italic\")+(t8n: \"fade\")+(text-colour: red)[loud]")]
     [InlineData("(set: $c to (text-style: \"bold\")+(text-style: \"italic\")+(t8n: \"fade\")+(text-colour: red))$c[loud]")]
-    public void Builder_ComposedChanger_IsOneStyleNodeHoldingBothLayers(string source)
+    public void Builder_ComposedChanger_IsOneLayerWithItsTransitionInTheHook(string source)
     {
-      // One level of the tree, which the passes after a render recurse through:
-      // the changer's styles in one layer, and its transition in another.
+      // What's added to the hook later takes the styles but not the transition.
       RenderViaTree(source, out var root);
       var style = Assert.IsType<RenderStyleNode>(Assert.Single(root.Children));
-      Assert.Equal(2, style.Styles.Count);
-      Assert.True(style.Styles[0].Bold);
-      Assert.True(style.Styles[0].Italic);
-      Assert.NotNull(style.Styles[0].Color);
-      Assert.Null(style.Styles[0].Transition);
-      Assert.Equal("fade", style.Styles[1].Transition);
-      Assert.IsType<RenderHookNode>(Assert.Single(style.Children));
+      var layer = Assert.Single(style.Styles);
+      Assert.True(layer.Bold);
+      Assert.True(layer.Italic);
+      Assert.NotNull(layer.Color);
+      Assert.Null(layer.Transition);
+      var hook = Assert.IsType<RenderHookNode>(Assert.Single(style.Children));
+      var moving = Assert.IsType<RenderStyleNode>(Assert.Single(hook.Children));
+      Assert.Equal("fade", Assert.Single(moving.Styles).Transition);
     }
 
     [Fact]

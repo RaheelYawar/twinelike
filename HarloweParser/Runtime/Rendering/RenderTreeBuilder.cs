@@ -460,24 +460,12 @@ namespace Harlowe.Runtime.Rendering
     /// Opens a <c>(link:)</c>-family label at the current position: an
     /// anonymous hook tagged <see cref="RenderHookNode.LabelRegionId"/>, which
     /// the label renders into until <see cref="EndLinkLabel"/>, and which <see cref="InteractionPass"/> arms each pass —
-    /// the analogue of reference's created <c>&lt;tw-link&gt;</c>. When
-    /// <paramref name="revealReplacesLabel"/> (<c>(link:)</c>/<c>(link-replace:)</c>),
-    /// the label nests inside a reveal anchor so the dispatch's Replace fill
-    /// removes the link along with showing the content; otherwise the caller
-    /// plants any sibling anchor itself (<c>(link-undo:)</c> plants none — it
-    /// never reveals). Returns the label.
+    /// the analogue of reference's created <c>&lt;tw-link&gt;</c>. Returns the label.
     /// </summary>
-    internal RenderHookNode BeginLinkLabel(string regionId, bool revealReplacesLabel)
+    internal RenderHookNode BeginLinkLabel(string regionId)
     {
       var label = new RenderHookNode { LabelRegionId = regionId };
-      var into = Current;
-      if (revealReplacesLabel)
-      {
-        var anchor = new RenderHookNode { RevealRegionId = regionId };
-        Current.Children.Add(anchor);
-        into = anchor;
-      }
-      into.Children.Add(label);
+      Current.Children.Add(label);
       RenderNodes.StartBuilding(label, this);
       _stack.Add(label);
       return label;

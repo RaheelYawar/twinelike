@@ -132,7 +132,7 @@ namespace Harlowe.Runtime
       if (_labelHook == null) return;
       Context.RenderAside(_tempScopes, () => Changer.RenderInPlace(
         new List<Changer.RevisionTarget> { new Changer.RevisionTarget(_labelHook, RevisionMode.Replace) },
-        null, null, output => BodyRenderer.PrintLabel(_label, output, Context, _isVerbatim), Context.LiveRoot, Context));
+        null, output => BodyRenderer.PrintLabel(_label, output, Context, _isVerbatim), Context.LiveRoot, Context));
       BodyRenderer.CollapseLabel(_labelHook, Context);
     }
 

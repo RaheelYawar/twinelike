@@ -273,18 +273,11 @@ namespace Harlowe.Runtime
     public string LinkText;
 
     /// <summary>
-    /// True for <c>(link:)</c>/<c>(link-replace:)</c>: the reveal anchor wraps
-    /// the label, so the dispatch's fill removes the link along with showing
-    /// the content. False for the reveal/repeat/rerun variants, whose label
-    /// stays and whose content lands in a sibling anchor.
-    /// </summary>
-    public bool LinkReplacesLabel;
-
-    /// <summary>
-    /// How the dispatch splices each activation's render into the reveal
-    /// anchor. Null derives from <see cref="Once"/> (the click family's
+    /// How the dispatch splices each activation's render into the hook the
+    /// changer is on. Null derives from <see cref="Once"/> (the click family's
     /// append-once / rerun-replace); the link family sets it explicitly —
-    /// reveal/repeat append, replace/rerun replace.
+    /// reveal/repeat append, replace/rerun replace. A label is in the hook too,
+    /// and stays unless a link that works once replaces it.
     /// </summary>
     public RevisionMode? RevealMode;
   }

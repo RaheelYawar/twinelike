@@ -56,6 +56,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- **A revision's or a click's styles go on the hook it fills**, as in 3.3.9. After `|a>[x](append: ?a)+(bg: blue)[y]` all of `?a` is blue, and stays blue when it's filled again, and `(bg: blue)+(link-reveal: "x")[y]` colours the link's text too once it's clicked. Styles that `(show:)` and `(rerun:)` bring join the hook's own in one layer. Text matched by a string gets none. **For hosts:** a transition arrives on the new content alone, or outside the styles when it replaces everything, so the colour comes in with the text.
+- **A hook with a changer stays where it's written**, with its name, whatever its changer does. `|a>[1](append: ?a)|b>[2](hide: ?b)` shows `12`, where the name moved with the text and hid the 2. A link is inside its hook, so `(replace:)` and `(rerun:)` of it take the link out. One that waits for a click counts as hidden, so `(show:)` shows it.
+- **`InteractionSpec.LinkReplacesLabel` is gone.** A link that works once and replaces takes its label with it.
 - **Centred and justified text is half as wide as what's around it**, as in 3.3.9, where it took the full width. **For hosts:** `StyleSpec.AlignBlock` has the block's width and left margin as percentages, and replaces `AlignCenterOffsetPercent`. It's null for an aligned hook that fills its container, and on a box, float box or button, whose own width and margin count it. `HtmlRenderOutput` writes it, and makes every aligned hook a block, without which `text-align` did nothing.
 - **A link's label is markup, as in 3.3.9**, where it showed as written. `[[''Go'' to $place->Hall]]` is bold and names the place, `[[<img src="door.png">->Hall]]` is an image link, and `(link: "Ask $name")[…]` asks Bob. Macros in a label run. With an error there a passage link still works, and a link to a hook does nothing. **For hosts:** such a label arrives between `BeginLink` and `EndLink` if you take `ILinkLabelOutput`. Otherwise you get its text in `Link`, or the target's name for a label that's only an image. `LinkNode.Text` and `Branch.Text` are still the label as written.
 - **A link's target is markup too**, and the text it shows is the passage's name, as in 3.3.9: `[[Go->(either: "Hall", "Attic")]]` works, where only a lone variable did. A changer or command in a target is an error, and so is a link with no label, `[[->Hall]]`. A passage whose name is the link's whole text, such as `**Hall**`, is still found as written. `GetBrokenLinks()` reads `[[Go->''Hall'']]` as a link to Hall, and skips a target that depends on the story's state. `LinkNode.TryParseVariableTarget` is gone.
@@ -73,6 +76,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- **`(for:)` works with links and clicks.** `(for: each _i, 1, 2)+(link: "x")[_i]` shows one link, which reveals every pass, as in 3.3.9. It was an error. One hook holds all the passes of a loop, so `(append:)` to it adds once.
+- **A string target runs on across line breaks**, as in 3.3.9: `(replace: "xy")` finds an `x` at the end of a line and a `y` at the start of the next.
 - **A false condition in `(enchant:)` or `(change:)` no longer drops its styles.** `(enchant: ?a, (if: false)+(text-colour: red))` is red, as in 3.3.9.
 - **A repeated `(replace:)` keeps working.** Each run nested the page a level deeper, so a clock such as `(live: 1s)[(replace: "0:59")[…]]` stopped with an error after about four minutes.
 - **Names follow Harlowe's own letters.** `$5a` and `_005_OF_999` are variables, and so are names with emoji. A letter of another alphabet ends a name, so a Russian ending can follow `$name`, and `(Примечание: …)` is prose instead of an unknown macro.

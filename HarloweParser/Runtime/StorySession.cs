@@ -1661,44 +1661,74 @@ namespace Harlowe.Runtime
       }
       else
       {
-        // Plain macro or (link:)-family changer: the deferred hook shows at
-        // the macro's own position, the anchor tagged with this region id. The
+        // Plain macro or (link:)-family changer: the deferred hook shows in the
+        // hook the changer is on, the anchor tagged with this region id. The
         // interaction's RevealMode decides how: Append accumulates (plain
         // click, (link-reveal:), (link-repeat:)), and Replace overwrites the
-        // previous run, along with the label nested inside the anchor for
-        // (link-replace:) ((click-rerun:), (link-rerun:)). An anchor that has
-        // left the page still gets its content, out of sight, as reference
-        // renders into the detached hook, so its macros still run.
+        // previous run ((click-rerun:), (link-rerun:)) or the label
+        // ((link-replace:)). An anchor that has left the page still gets its
+        // content, out of sight, as reference renders into the detached hook,
+        // so its macros still run.
         var anchors = new List<Rendering.RenderNode>();
         Rendering.RenderNodes.CollectWhere(root,
           n => n is Rendering.RenderHookNode h && h.RevealRegionId == regionId, anchors);
         for (int i = 0; i < anchors.Count; i++)
-          if (anchors[i] is Rendering.IRenderContainer anchor)
+          if (anchors[i] is Rendering.RenderHookNode anchor)
+          {
+            // It's hidden still, to a (hide:) or (show:), unless this replaces it.
+            if (fired.RevealMode == RevisionMode.Replace && !fired.KeepsLabel) anchor.Hidden = null;
             places.Add(new Changer.RevisionTarget(anchor, fired.RevealMode));
+          }
         if (places.Count == 0)
           places.Add(new Changer.RevisionTarget(new Rendering.RenderHookNode(), fired.RevealMode));
       }
+      Rendering.IRenderContainer labelled = null;
+      var label = fired.LabelTarget ? TakeOutLabel(fired, root, out labelled) : null;
       // The hook runs with the temp variables it could see when it was armed.
       using (fired.TempScopes != null ? context.Store.EnterScopeChain(fired.TempScopes) : null)
-        Changer.RenderInPlace(places, fired.Styles, fired.InnerEnchantments, fired.RenderDeferredHook, root, context);
-      if (fired.Mode != null) Changer.TakeOffWraps(places, root);
-
-      // A consumed link-changer's label reverts to plain prose: clear the tag
-      // so ?link stops matching it and no pass re-arms a spent link (reference
-      // unwraps the <tw-link> on click). Surviving repeat/rerun labels keep
-      // theirs.
-      if (fired.Mode == null && fired.LabelTarget && fired.Once)
       {
-        var labels = new List<Rendering.RenderNode>();
-        Rendering.RenderNodes.CollectWhere(root,
-          n => n is Rendering.RenderHookNode h && h.LabelRegionId == regionId, labels);
-        for (int i = 0; i < labels.Count; i++)
-          ((Rendering.RenderHookNode)labels[i]).LabelRegionId = null;
+        Changer.StyleTargets(places, fired.Styles, fired.Mode == null, root, context);
+        Changer.RenderInPlace(places, fired.InnerEnchantments, fired.RenderDeferredHook, root, context);
       }
+      if (fired.Mode != null) Changer.FinishTargets(places, fired.Styles, root, context);
+
+      if (label != null) labelled.Children.Insert(0, label);
 
       // A browser passes a click anywhere in a label on to its checkbox, after
       // what was clicked has run.
       if (checkbox != null && !context.NavigationHalt && IsInReach(checkbox, root)) checkbox.Activate();
+    }
+
+    /// <summary>
+    /// What a click does to its own label before its hook runs, as reference's
+    /// <c>clickEvent</c> in <c>ts/macrolib/links.ts</c> does. The label of a
+    /// link that works once is plain text from now on: it loses the tag, so
+    /// <c>?link</c> doesn't match it and no pass arms it again. A
+    /// <c>(link-rerun:)</c>'s label, which this returns, is off the page while
+    /// the hook is replaced, and goes back first in <paramref name="from"/>.
+    /// </summary>
+    private static Rendering.RenderNode TakeOutLabel(Interaction fired, Rendering.RenderRoot root, out Rendering.IRenderContainer from)
+    {
+      from = null;
+      if (!fired.Once && !fired.KeepsLabel) return null;
+      var labels = new List<Rendering.RenderNode>();
+      Rendering.RenderNodes.CollectWhere(root,
+        n => n is Rendering.RenderHookNode h && h.LabelRegionId == fired.RegionId, labels);
+      if (labels.Count == 0) return null;
+      var label = (Rendering.RenderHookNode)labels[0];
+      var parents = new Rendering.NodeParents(root);
+      if (!fired.KeepsLabel)
+      {
+        Rendering.TargetWraps.TakeOffOwn(parents, label);
+        label.LabelRegionId = null;
+        return null;
+      }
+      var anchors = new List<Rendering.RenderNode>();
+      Rendering.RenderNodes.CollectWhere(root,
+        n => n is Rendering.RenderHookNode h && h.RevealRegionId == fired.RegionId, anchors);
+      if (anchors.Count == 0) return null;
+      from = (Rendering.IRenderContainer)anchors[0];
+      return Rendering.TargetWraps.TakeOut(parents, label);
     }
 
     /// <summary>

@@ -213,7 +213,6 @@ namespace Harlowe.Tests.Runtime
         Once = true,
         StringTarget = "gold",
         LinkText = null,
-        LinkReplacesLabel = false,
         RevealMode = RevisionMode.Append,
       };
       InteractionPatch Patch(InteractionSpec spec) => new InteractionPatch { Interaction = spec };
@@ -232,8 +231,6 @@ namespace Harlowe.Tests.Runtime
       Assert.NotEqual(a, Patch(target));
       var link = Spec(); link.LinkText = "Go";
       Assert.NotEqual(a, Patch(link));
-      var replaces = Spec(); replaces.LinkReplacesLabel = true;
-      Assert.NotEqual(a, Patch(replaces));
       var reveal = Spec(); reveal.RevealMode = RevisionMode.Replace;
       Assert.NotEqual(a, Patch(reveal));
 

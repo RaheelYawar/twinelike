@@ -93,7 +93,7 @@ namespace Harlowe.Runtime.Macros
       }
 
       string regionId = context.AllocateRegionId();
-      BodyRenderer.PlantLink(builder, regionId, text, false, context);
+      BodyRenderer.PlantLink(builder, regionId, text, context);
       builder.PlantAnchor(regionId);
       var hooks = args.GetRange(1, args.Count - 1);
       context.Interactions.Add(new Interaction
@@ -102,18 +102,7 @@ namespace Harlowe.Runtime.Macros
         LabelTarget = true,
         Kind = InteractionKind.Click,
         RegionId = regionId,
-        RenderDeferredHook = output =>
-        {
-          // The label is prose again before any hook is revealed, so a revealed
-          // (replace: ?link) doesn't find it.
-          if (context.LiveRoot != null)
-          {
-            var labels = new List<RenderNode>();
-            RenderNodes.CollectWhere(context.LiveRoot, n => n is RenderHookNode h && h.LabelRegionId == regionId, labels);
-            for (int i = 0; i < labels.Count; i++) ((RenderHookNode)labels[i]).LabelRegionId = null;
-          }
-          ShowMacro.Reveal(hooks, context, output, attached);
-        },
+        RenderDeferredHook = output => ShowMacro.Reveal(hooks, context, output, attached),
       });
       return null;
     }
@@ -152,7 +141,7 @@ namespace Harlowe.Runtime.Macros
 
     internal static void Rerun(List<HarloweValue> args, MacroContext context, IRenderOutput output, Changer attached)
     {
-      var how = new HookRendering(attached, false, context);
+      var how = new HookRendering(attached, context);
       // A false condition attached stops it, as measured.
       if (!how.Enabled) return;
       var roots = HookArgs.Roots(context, output);

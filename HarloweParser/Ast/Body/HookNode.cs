@@ -67,6 +67,9 @@ namespace Harlowe.Ast.Body
     /// <summary>With <see cref="ViewOf"/>: the view collapses, so a rerun while the passage renders does too.</summary>
     internal bool ViewCollapses;
 
+    /// <summary>A view of the contents alone, for a changer that gives the hook's element itself (<see cref="Runtime.OwnHook"/>).</summary>
+    internal bool IsContents;
+
     public void Accept(IBodyVisitor visitor) => visitor.Visit(this);
   }
 }

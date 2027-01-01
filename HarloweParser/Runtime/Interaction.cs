@@ -43,6 +43,9 @@ namespace Harlowe.Runtime
     /// </summary>
     public bool LabelTarget;
 
+    /// <summary>True for a <c>(link-rerun:)</c>, whose label stays when the rest of its hook is replaced.</summary>
+    internal bool KeepsLabel;
+
     /// <summary>Which event kind the engine reports for this region.</summary>
     public InteractionKind Kind;
 
@@ -64,9 +67,8 @@ namespace Harlowe.Runtime
     /// <summary>
     /// How each activation's render splices into the reveal anchor(s): Append
     /// accumulates/fills (plain click, <c>(link-reveal:)</c>,
-    /// <c>(link-repeat:)</c>), Replace overwrites the previous content —
-    /// and, for <c>(link-replace:)</c>, the label nested inside the anchor
-    /// (<c>(click-rerun:)</c>, <c>(link-rerun:)</c>).
+    /// <c>(link-repeat:)</c>), Replace overwrites the previous content, and
+    /// the label in it unless a <c>(link-rerun:)</c> keeps it.
     /// </summary>
     public RevisionMode RevealMode = RevisionMode.Append;
 

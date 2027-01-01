@@ -128,6 +128,7 @@ namespace Harlowe.Tests.Runtime.Macros
     [InlineData(@"|a>[x(append: ?a)[(append: ?a)[y]w]z]", @"20", @"xzwy")] // f25#10
     [InlineData(@"|a>[x(replace: ?a)[(append: ?a)[y]w]z]", @"20", @"wy")] // f25#11
     [InlineData(@"|b>[q](set: $m to (macro: [(replace: ""q"")[y](output-data: [])]))|a>[x](replace: ?a)[($m:)]", @"20", @"q")] // f26#0
+    [InlineData(@"|a>[x](for: each _i, 1, 2)+(click: ?a)[_i]", @"20,20@0", @"x12")] // f26#4
     [InlineData(@"(set: $m to (macro: [(replace: ""q"")[y](output-data: [])]))|b>[q]($m:)", @"20", @"q")] // f26#1
     [InlineData(@"(set: $m to (macro: [(replace: ?b)[y](output-data: [])]))|b>[q]($m:)", @"20", @"y")] // f26#2
     [InlineData(@"(set: $m to (macro: [(replace: ""q"")[y](output-data: [])]))|a>[x]|b>[q](link: 'go')[($m:)]", @"20,20@0", @"xy")] // f26#3
@@ -147,12 +148,11 @@ namespace Harlowe.Tests.Runtime.Macros
       => Assert.Equal(expected, Play(source, steps));
 
     /// <summary>
-    /// The differences that stay, with what real 3.3.9 shows: a (for:) with a
-    /// click, a later copy's content during a click, a revision whose targets
-    /// overlap, and a hook that hides itself or is copied while hidden.
+    /// The differences that stay, with what real 3.3.9 shows: a later copy's
+    /// content during a click, a revision whose targets overlap, and a hook
+    /// that hides itself or is copied while hidden.
     /// </summary>
     [Theory]
-    [InlineData(@"|a>[x](for: each _i, 1, 2)+(click: ?a)[_i]", @"20,20@0", @"x⟦error⟧", @"x12")] // f26#4
     [InlineData(@"|a>[x]|a>[y](link: 'go')[(replace: ?a)[|c>[w](append: ?c)[q]]]", @"20,20@0", @"wqqwq", @"wqqqwq")] // f26#5
     [InlineData(@"(set: $n to 0)|a>[x](replace: ""x"", ?a)[(set: $n to it + 1)]$n", @"20", @"2", @"1")] // f26#8
     [InlineData(@"|a>[x(hide: ?a)(replace: ""x"")[y]](show: ?a)", @"20", @"y", @"xy")] // f31#0

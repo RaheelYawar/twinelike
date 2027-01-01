@@ -56,7 +56,7 @@ namespace Harlowe.Runtime.Macros
     /// </summary>
     internal static void Reveal(List<HarloweValue> args, MacroContext context, IRenderOutput output, Changer attached)
     {
-      var how = new HookRendering(attached, true, context);
+      var how = new HookRendering(attached, context);
       var roots = HookArgs.Roots(context, output);
       if (roots.Count == 0) return;
 
@@ -175,29 +175,25 @@ namespace Harlowe.Runtime.Macros
           ((IHideable)hook).Writer.MoveAside(hook);
           ((IHideable)hook).Writer = null;
         }
-        // What a revision put here goes. A (click:) anchor stays armed for a reveal.
-        if (how.KeepsAnchors) hook.Children.RemoveAll(node => !(node is RenderHookNode inner && inner.RevealRegionId != null));
-        else hook.Children.Clear();
+        // What a revision put here goes.
+        hook.Children.Clear();
 
+        Changer.StyleFilled(hook, how.Styles, owner, context);
         // The hook is this builder's base, built until FinishBase.
         var builder = new RenderTreeBuilder(hook, owner);
-        bool opened = builder.PushStyles(how.Styles);
-        // Reference renders a reveal or rerun straight into the hook, so its
-        // styles and the hook its content renders in are layers, with no element
-        // of their own. Then a revision or rerun of this hook from inside still
-        // finds the rest of this pass cut off, as in 3.3.9: |a)[(replace: ?a)[A]
+        // Reference renders a reveal or rerun straight into the hook, so the
+        // hook its content renders in is a layer, with no element of its own.
+        // Then a revision or rerun of this hook from inside still finds the
+        // rest of this pass cut off, as in 3.3.9: |a)[(replace: ?a)[A]
         // (append: ?a)[Z]x](show: ?a) is A, not AZ.
-        if (opened) builder.ExtendLayers();
         builder.NextHookIsLayer = true;
         if ((how.Verbatim || how.Collapse) && content.RenderView != null) content.RenderView(builder, insideCollapse, how.Verbatim, how.Collapse);
         else content.Render(builder, insideCollapse);
         // Unspent when the content opened no hook, as a link's label doesn't.
         builder.NextHookIsLayer = false;
-        if (opened) builder.PopStyle();
         builder.FinishBase();
-        // A render that wrote nothing leaves its wrapper hook, inside any style
-        // the changer added, which would make the hook look filled to an
-        // enchantment or a (click:).
+        // A render that wrote nothing leaves its wrapper hook, which would make
+        // the hook look filled to an enchantment or a (click:).
         if (OnlyEmptyWrappers(hook.Children)) hook.Children.Clear();
       }
       finally
@@ -224,12 +220,8 @@ namespace Harlowe.Runtime.Macros
     /// <summary>For a <c>(collapse:)</c>, though only while the passage renders, when reference's <c>collapse()</c> at the passage's end still reaches it.</summary>
     public readonly bool Collapse;
 
-    /// <summary>Whether a <c>(click:)</c> anchor stays armed on the hook, as it does in a reveal. A rerun replaces everything, as reference's <c>append: 'replace'</c> does.</summary>
-    public readonly bool KeepsAnchors;
-
-    public HookRendering(Changer attached, bool keepsAnchors, MacroContext context)
+    public HookRendering(Changer attached, MacroContext context)
     {
-      KeepsAnchors = keepsAnchors;
       Enabled = attached == null || attached.IsEnabled;
       if (attached == null) return;
       Styles = attached.GetStyleLayers();

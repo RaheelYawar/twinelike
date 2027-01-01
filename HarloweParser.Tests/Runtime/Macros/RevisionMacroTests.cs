@@ -137,10 +137,9 @@ namespace Harlowe.Tests.Runtime.Macros
       => Assert.Equal("Bye", RenderText("Hello (world)(replace: \"Hello (world)\")[Bye]"));
 
     [Fact]
-    public void Replace_StringSpanningNewline_StillFound()
-      // Newlines render as their own Text("\n") call; merging means a needle
-      // containing the line break is matchable.
-      => Assert.Equal("two", RenderText("one\ntwo(replace: \"one\ntwo\")[two]"));
+    public void Replace_StringWithANewline_MatchesNothing()
+      // A line break is a <br> in reference, which has no text, as measured.
+      => Assert.Equal("one\ntwo", RenderText("one\ntwo(replace: \"one\ntwo\")[two]"));
 
     // --- String targets bestriding container boundaries (divergence #20) ---
 

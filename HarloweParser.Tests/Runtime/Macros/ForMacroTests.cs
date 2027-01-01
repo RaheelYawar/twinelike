@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Harlowe.Ast.Expression;
 using Harlowe.Parsing;
 using Harlowe.Runtime;
@@ -202,43 +203,15 @@ namespace Harlowe.Tests.Runtime.Macros
 
     // --- Composition with style changers ---
 
-    [Fact]
-    public void For_ComposedWithStyleChanger_AppliesStylesPerIteration()
+    [Theory]
+    [InlineData("(text-style: \"bold\")+(for: each _x, 1, 2)[_x]")]
+    [InlineData("(for: each _x, 1, 2)+(text-style: \"bold\")[_x]")]
+    public void For_WithAStyle_StylesTheHookThatHoldsEveryPass(string source)
     {
-      // Canonical chain form: no wrapping parens. Body parser folds
-      // `(m1)+(m2)[hook]` into a ChangerChainNode.
-      var h = Render("(text-style: \"bold\")+(for: each _x, 1, 2)[_x]");
-      // 2 iterations × (PushStyle + Text + PopStyle) = 2 of each event.
-      int pushes = 0, pops = 0, texts = 0;
-      foreach (var e in h.Buf.Entries)
-      {
-        if (e.Kind == BufferedRenderOutput.Kind.PushStyle) pushes++;
-        else if (e.Kind == BufferedRenderOutput.Kind.PopStyle) pops++;
-        else if (e.Kind == BufferedRenderOutput.Kind.Text) texts++;
-      }
-      Assert.Equal(2, pushes);
-      Assert.Equal(2, pops);
-      Assert.Equal(2, texts);
-    }
-
-    [Fact]
-    public void For_ReverseOrderComposition_StillStylesPerIteration()
-    {
-      // Iteration-then-style: should still wrap each per-item render with
-      // the style. Patch order doesn't change observable behavior because
-      // Apply always runs RunStyles inside the iteration body when iteration
-      // is set.
-      var h = Render("(for: each _x, 1, 2)+(text-style: \"italic\")[_x]");
-      int pushes = 0, pops = 0, texts = 0;
-      foreach (var e in h.Buf.Entries)
-      {
-        if (e.Kind == BufferedRenderOutput.Kind.PushStyle) pushes++;
-        else if (e.Kind == BufferedRenderOutput.Kind.PopStyle) pops++;
-        else if (e.Kind == BufferedRenderOutput.Kind.Text) texts++;
-      }
-      Assert.Equal(2, pushes);
-      Assert.Equal(2, pops);
-      Assert.Equal(2, texts);
+      var h = Render(source);
+      var kinds = new List<BufferedRenderOutput.Kind>();
+      foreach (var e in h.Buf.Entries) kinds.Add(e.Kind);
+      Assert.Equal(new[] { BufferedRenderOutput.Kind.PushStyle, BufferedRenderOutput.Kind.Text, BufferedRenderOutput.Kind.Text, BufferedRenderOutput.Kind.PopStyle }, kinds);
     }
 
     [Fact]

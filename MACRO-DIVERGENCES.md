@@ -2,7 +2,7 @@
 
 What an author or player can see differ between Twinelike and real Harlowe 3.3.9, in macros and syntax that work in both. Missing macros and bugs worth fixing are in `TODO.md`. Differences between Harlowe's own majors are in `COMPATIBILITY.md`, so ask which major a behaviour belongs to before adding it here.
 
-**45 active, all low severity: 23 deliberate, one partly (#55).** Numbers are permanent, because code, tests and other docs cite them. A fixed entry moves to the [table at the end](#fixed), and #27 was never used.
+**45 active, all low severity: 24 deliberate, one partly (#55).** Numbers are permanent, because code, tests and other docs cite them. A fixed entry moves to the [table at the end](#fixed), and #27 was never used.
 
 ## What a host will notice
 
@@ -15,7 +15,7 @@ Most entries need an unusual passage to show. These affect the game around the s
 | Scripts | A story's JavaScript never runs (#53) |
 | Text | A stray `<name\|` shows as text (#45), and `"\0"` is a NUL character, which can cut a string short in native code (#55) |
 | Printed values | A datamap is `name:value` text in name order, not a table (#26) |
-| Clicks | One click fires one region, so `(for:)` with `(click:)` is an error (#43). A `(cycling-link:)` changes at each click whatever is attached to it (#69) |
+| Clicks | A `(cycling-link:)` changes at each click whatever is attached to it (#69) |
 | Input controls | Their text isn't page text, so `(replace:)` can't change it (#70) |
 | Dialogs | Nothing on the page under one works until it's answered (#71) |
 | Styles | A transition on `?page` plays once (#67), `(enchant:)` can't `(collapse:)` (#48), and four combinations of styles come out differently (#68) |
@@ -106,10 +106,6 @@ Spread datasets, `(sorted:)`, `(passages:)`, `startup` passages and the `(dm-nam
 ### 42. Overlapping revision targets run the content twice in either order
 
 `(set: $n to 0)|a>[x](replace: ?a, "x")[(set: $n to it + 1)]$n` is `2` in both, but with the targets swapped, `(replace: "x", ?a)`, it's `1` in 3.3.9 and `2` here. There it depends on whether the inner copy goes in before the outer target is emptied. Here every copy runs.
-
-### 43. `(for:)` with a click or hover changer is an error
-
-`|a>[x](for: each _i, 1, 2)+(click: ?a)[_i]` arms one click that reveals every pass in 3.3.9, `x12`. Here a click fires one region, so this needs one event to fire several.
 
 ### 44. A list inside `{…}` or formatting keeps the rest of its item
 
@@ -279,10 +275,14 @@ For `(char-style:)`, `(line-style:)`, `(link-style:)` and `(enchant-in:)`:
 - **Repeats.** When a `(live:)` hook, a `(link-repeat:)` or a repeated `(append:)` gives a hook one it has, the new one takes the old one's place. 3.3.9 keeps both, so sizes multiply and the page slows down.
 - **Dialogs.** On a dialog, they style the message. 3.3.9 styles the buttons too.
 - **Hidden text.** A styled hook that's hidden and shown again has its text. 3.3.9 loses it.
-- **`(for:)`.** `pos` starts again in each pass, where 3.3.9 has one hook for all of them.
-- **A reveal link's label.** `(char-style: …)+(link-reveal: "x")[y]` styles only the `y`. 3.3.9 styles the label too, once it's clicked.
 - **`(enchant: ?a's chars, (char-style: …))`** styles each character. In 3.3.9 a character holds none, so it does nothing.
 - **Crashes.** `(char-style: (for: …))` and `it is "a"` in the lambda stop the passage in 3.3.9.
+
+### 75. Hooks whose changers come after other macros (deliberate)
+
+- **`(enchant: ?a, (bg: red))(text-size: 2)|a>[x]`** has both styles. In 3.3.9 any `(enchant:)`, `(change:)` or `(click:)` that names a hook first puts its wrap between the hook and its own changer, which then fails with an error.
+- **`(enchant: ?link, …)` on a `(link-rerun:)`** stays after a click. 3.3.9 puts the link back without it until something else renders.
+- **`(replace:)` twice with a `(t8n:)`** plays the second one's transition. 3.3.9 nests the first around it if it's still playing.
 
 ## Fixed
 
@@ -318,6 +318,7 @@ The full write-ups are in git: `git show 22b445c:MACRO-DIVERGENCES.md`. All date
 | 59 | A position named by a string was an error | 12-11 |
 | 60 | `(unpack:)` refused an untyped rest | 12-11 |
 | 61 | Bare `each` lambdas, `each … where` and `making` without an item were errors | 12-11 |
+| 43 | `(for:)` with a click, hover or link changer was an error | 2027-01-01 |
 
 ## Checked, and the same
 

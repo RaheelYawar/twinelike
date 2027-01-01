@@ -35,6 +35,32 @@ namespace Harlowe.Runtime
     private bool _marginAuto;
     private int? _heightLines;
 
+    /// <summary>
+    /// <paramref name="css"/> put on an element that has <paramref name="has"/>,
+    /// which a repeating <c>(live:)</c> hook can do thousands of times. So CSS
+    /// it already ends with isn't added again, and turns about the same axis
+    /// add up.
+    /// </summary>
+    internal static StyleSpec OnElement(StyleSpec has, StyleSpec css)
+    {
+      var merge = new StyleMerge();
+      merge.Add(has);
+      int turns = merge._into.Rotations.Count;
+      if (css.Css != null && has.Css != null && has.Css.EndsWith(css.Css, StringComparison.Ordinal))
+      {
+        css = css.Clone();
+        css.Css = null;
+      }
+      merge.Add(css);
+      var all = merge._into.Rotations;
+      if (turns > 0 && all.Count > turns && all[turns].Axis == all[turns - 1].Axis)
+      {
+        all[turns - 1] = new TextRotation(all[turns].Axis, (all[turns - 1].Degrees + all[turns].Degrees) % 360);
+        all.RemoveAt(turns);
+      }
+      return merge.Result();
+    }
+
     /// <summary>Puts <paramref name="layer"/> over the ones added before it. Null adds nothing.</summary>
     public void Add(StyleSpec layer)
     {

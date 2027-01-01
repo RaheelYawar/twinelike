@@ -70,13 +70,8 @@ namespace Harlowe.Runtime.Rendering
 
       if (parents == null) parents = new NodeParents(root);
       RenderNode below = target;
-      // A hook's own changer stays on the hook, inside everything else. A
-      // link's label is a hook here, but in reference it's a link, and matched
-      // text is only text in a hook.
-      if (target is RenderHookNode hook && hook.LabelRegionId == null && !hook.IsMatch
-          && parents.TryGetParent(target, out var owner)
-          && owner is RenderStyleNode own && own.IsAttachedChanger && own.Children.Count == 1)
-        below = own;
+      // A hook's own changer stays on the hook, inside everything else.
+      if (parents.TryGetParent(target, out var owner) && IsOwnLayer(owner, target)) below = (RenderNode)owner;
       if (!parents.TryGetParent(below, out var parent)) return false;
       while (IsWrapOf(parent, target, out long parentOrder) && parentOrder > order
              && parent.Children.Count == 1 && parents.TryGetParent((RenderNode)parent, out var up))
@@ -97,6 +92,74 @@ namespace Harlowe.Runtime.Rendering
     }
 
     /// <summary>
+    /// True when <paramref name="node"/> holds the styles on the element of
+    /// <paramref name="target"/>. A link's label is a hook here, but in
+    /// reference it's a link, whose own changer is on what's around it, and
+    /// matched text is only text in a hook.
+    /// </summary>
+    private static bool IsOwnLayer(IRenderContainer node, RenderNode target)
+      => node is RenderStyleNode layer && layer.Children.Count == 1
+        && (layer.IsOnTarget || (layer.IsAttachedChanger && target is RenderHookNode hook && hook.LabelRegionId == null && !hook.IsMatch));
+
+    /// <summary>
+    /// Merges <paramref name="css"/> into the styles on the element of
+    /// <paramref name="target"/>, a hook or a link, as a changer composed after
+    /// the one it has. <paramref name="replaces"/> says its contents are
+    /// replaced, and the transition they had goes with them;
+    /// <paramref name="transition"/> is for the whole element, outside its
+    /// styles. Any of these can be null. Does nothing when the target isn't on
+    /// the page.
+    /// </summary>
+    internal static void StyleOwn(RenderRoot root, NodeParents parents, RenderNode target, StyleSpec css, StyleSpec transition, bool replaces)
+    {
+      if (!parents.TryGetParent(target, out var parent)) return;
+      var own = IsOwnLayer(parent, target) ? (RenderStyleNode)parent : null;
+      if (own == null)
+      {
+        if (css == null && transition == null) return;
+        bool isLink = target is RenderLinkNode || (target is RenderHookNode hook && hook.LabelRegionId != null);
+        own = new RenderStyleNode { IsOnTarget = true, IsAttachedChanger = !isLink };
+        int at = parents.IndexOf(target);
+        parent.Children[at] = own;
+        own.Children.Add(target);
+        parents.Moved(own, parent, at);
+        parents.Moved(target, own, 0);
+      }
+
+      if (replaces) own.Styles.RemoveAll(style => style?.Transition != null);
+      if (css != null)
+      {
+        int at = own.Styles.FindIndex(style => style != null && style.Transition == null);
+        if (at < 0) own.Styles.Insert(0, css.Clone());
+        else own.Styles[at] = StyleMerge.OnElement(own.Styles[at], css);
+      }
+      if (transition == null) return;
+      var outer = transition.Clone();
+      if (root.TransitionIds != null) outer.TransitionId = root.TransitionIds.Next();
+      own.Styles.Insert(0, outer);
+    }
+
+    /// <summary>Takes <paramref name="label"/> off the page without its wraps, and returns it with the styles on its own element.</summary>
+    internal static RenderNode TakeOut(NodeParents parents, RenderNode label)
+    {
+      if (!parents.TryGetParent(label, out var parent)) return label;
+      RenderNode taken = IsOwnLayer(parent, label) ? (RenderNode)parent : label;
+      if (parents.TryGetParent(taken, out var holder)) holder.Children.Remove(taken);
+      return taken;
+    }
+
+    /// <summary>Takes off the styles <see cref="StyleOwn"/> put on a link's <paramref name="label"/>, which reference unwraps once it's no link.</summary>
+    internal static void TakeOffOwn(NodeParents parents, RenderNode label)
+    {
+      if (!parents.TryGetParent(label, out var own) || !(own is RenderStyleNode layer) || !layer.IsOnTarget || layer.IsAttachedChanger) return;
+      if (!parents.TryGetParent(layer, out var parent)) return;
+      int at = parents.IndexOf(layer);
+      layer.Children.Clear();
+      parent.Children[at] = label;
+      parents.Moved(label, parent, at);
+    }
+
+    /// <summary>
     /// Takes off what was around <paramref name="label"/>, a
     /// <c>(link-undo:)</c>'s, only because it was a link: every wrap of it, and
     /// the passage transition of the command's own changer. Reference renders
@@ -107,7 +170,7 @@ namespace Harlowe.Runtime.Rendering
     {
       RenderNode outer = label;
       IRenderContainer parent;
-      while (parents.TryGetParent(outer, out parent) && IsWrapOf(parent, label, out _)) outer = (RenderNode)parent;
+      while (parents.TryGetParent(outer, out parent) && (IsWrapOf(parent, label, out _) || (ReferenceEquals(outer, label) && IsOwnLayer(parent, label)))) outer = (RenderNode)parent;
       if (parent == null) return;
       if (!ReferenceEquals(outer, label))
       {

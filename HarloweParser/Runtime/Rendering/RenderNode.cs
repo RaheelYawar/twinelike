@@ -224,6 +224,9 @@ namespace Harlowe.Runtime.Rendering
     /// <summary>True for the layers of a changer attached to what's inside, a hook, a link or a command. Reference puts a hook's on the hook's own element, so the hook's other wraps go around them.</summary>
     internal bool IsAttachedChanger;
 
+    /// <summary>True for the layer a revision's or a click's changer put on what it filled (<see cref="TargetWraps.StyleOwn"/>), which is on the element itself, a link's included.</summary>
+    internal bool IsOnTarget;
+
     public List<RenderNode> Children { get; } = new List<RenderNode>();
   }
 
@@ -294,10 +297,11 @@ namespace Harlowe.Runtime.Rendering
     /// planted (the created link's text — reference's rendered
     /// <c>&lt;tw-link&gt;</c>): the region id whose interaction arms this
     /// node's children each pass. Permanent structure like
-    /// <see cref="RevealRegionId"/> — survives strips, resolved by tag; also what makes the label match <c>?link</c>. The
-    /// dispatch clears it when a single-use link is consumed, so a spent
-    /// <c>(link-reveal:)</c> label reverts to plain prose (reference unwraps
-    /// the element).
+    /// <see cref="RevealRegionId"/>: it survives strips, is resolved by tag,
+    /// and is what makes the label match <c>?link</c>. The
+    /// dispatch clears it when a single-use link is consumed, and takes the
+    /// label's own styles off, so its text is plain prose (reference unwraps the
+    /// element).
     /// </summary>
     public string LabelRegionId;
 

@@ -48,16 +48,15 @@ These are the 65 names 3.3.9 has and Twinelike lacks, aliases included. Each is 
 
 ## Known bugs
 
-None is known to break a real story. Of the divergences, #43, #48 and #67 are the ones a player could notice that are worth fixing too.
+None is known to break a real story. Of the divergences, #48 and #67 are the ones a player could notice that are worth fixing too.
 
 | Written | 3.3.9 | Here |
 |---|---|---|
 | `(for: each _a, 1, 2)+(for: each _b, 3, 4, 5)[_a _b;]` | `1 3;2 4;`: loops run side by side, as often as the shortest | The later loop replaces the earlier, so `_a` is an error |
-| `(for: each _i, 1, 2)\|a>[_i](append: ?a)[y]` | `12y`: one hook holds every pass | `1y2y` |
+| `(link: "p")+(link: "q")[x]` | `p`, then `q`, then `x` | `q`, then `x`: the later link replaces the earlier |
 | `(for: each _i, 1, 2)[(move: _i into $k)_i]` | `_i` is an error once moved | `12` |
 | `(for: each _i, 1, 2)($m: 5)`, where `$m` takes a parameter | Runs once | Runs twice, as both do for a macro with no parameters |
-| `\|a>[x](enchant: ?a, (bg: blue)+(t8n: "fade"))` | The blue fades in with the text: `(enchant:)`, `(change:)` and `(replace:)` put the transition outside their styles | The blue shows at once |
-| `\|a>[x](append: ?a)+(bg: blue)[y]` | All of `?a` is blue | Only what's appended |
+| `(change: ?a, (bg: red))\|a>[x]` | Red: while the passage renders, `(change:)` reaches later text and hooks too | Plain: it reaches what's before it, as `(replace:)` does |
 | `x(click: "x")[hi](enchant: ?link, (text-colour: red))` | Red: `?link` matches `(click:)`'s text | Plain. 12 cases of `link-t8n/labels` |
 | `\|a>[x](enchant: ?a, (click: ?a))`, or with `(link: "q")` | Accepted, with no effect | Error |
 | `(print: 3 matches ...num)`, `(set: $s to ...num)` | `true`; stores it | Error: a spread datatype only works inside an array |

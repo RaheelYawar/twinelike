@@ -352,7 +352,6 @@ namespace Harlowe.Runtime
       if (a.Once != b.Once) return false;
       if (a.StringTarget != b.StringTarget) return false;
       if (a.LinkText != b.LinkText) return false;
-      if (a.LinkReplacesLabel != b.LinkReplacesLabel) return false;
       if (a.RevealMode != b.RevealMode) return false;
       if (a.HookTarget == null || b.HookTarget == null)
         return a.HookTarget == b.HookTarget;

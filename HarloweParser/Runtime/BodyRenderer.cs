@@ -1159,9 +1159,9 @@ namespace Harlowe.Runtime
     /// returns the label. See <see cref="Rendering.RenderTreeBuilder.BeginLinkLabel"/>.
     /// <paramref name="isVerbatim"/> shows it as written instead.
     /// </summary>
-    internal static Rendering.RenderHookNode PlantLink(Rendering.RenderTreeBuilder builder, string regionId, string text, bool revealReplacesLabel, MacroContext context, bool isVerbatim = false)
+    internal static Rendering.RenderHookNode PlantLink(Rendering.RenderTreeBuilder builder, string regionId, string text, MacroContext context, bool isVerbatim = false)
     {
-      var label = builder.BeginLinkLabel(regionId, revealReplacesLabel);
+      var label = builder.BeginLinkLabel(regionId);
       PrintLabel(text, builder, context, isVerbatim);
       builder.EndLinkLabel();
       return label;
@@ -1333,6 +1333,7 @@ namespace Harlowe.Runtime
 
       var builder = _output as Rendering.RenderTreeBuilder;
       builder?.BeginHook(node.Name, node.Anchor);
+      if (builder != null && node.IsContents) ((Rendering.RenderHookNode)builder.CurrentContainer).IsLayer = true;
       // A named hook can be rerun: it keeps itself as written, with the temp
       // variables it's written among, before its own scope is pushed.
       if (builder != null && node.Name != null)
@@ -1827,11 +1828,31 @@ namespace Harlowe.Runtime
       // left the {…} span the macro was written in.
       bool insideCollapse = CollapsesWhenRendered(changer);
       var shownHook = ViewFor(changer, hook, later: RendersLater(changer));
-      bool shown = changer.Apply(_output, target => RenderHookInto(shownHook, target, insideCollapse), _context);
+      var own = OwnHookFor(changer, ref shownHook);
+      bool shown = changer.ApplyToHook(_output, target => RenderHookInto(shownHook, target, insideCollapse), _context, own);
       // Hidden, it keeps its own contents: reference stores the source without
       // (verbatim:), so a later (show:) renders it as usual.
       if (!shown) PlantHiddenHook(hook, collapses: changer.Collapses);
       UpdateConditionalPairing(macroName, shown);
+    }
+
+    /// <summary>
+    /// For a changer that doesn't simply render the hook where it's written,
+    /// the hook's own element, and its contents in place of the whole
+    /// <paramref name="hook"/>. Null for any other.
+    /// </summary>
+    private OwnHook OwnHookFor(Changer changer, ref IBodyNode hook)
+    {
+      if (!(hook is HookNode whole) || !(_output is Rendering.RenderTreeBuilder) || !changer.NeedsOwnHook) return null;
+      // It comes after a leading expression, as the hook does in RenderHookInto.
+      if (_plantBeforeHook != null) PlantEnd(_plantBeforeHook);
+      _plantBeforeHook = null;
+      hook = new HookNode { Source = whole.Source, Children = whole.Children, UnclosedMarker = whole.UnclosedMarker, IsContents = true };
+      if (whole.Name == null) return new OwnHook(null, whole.Anchor, null, null);
+      var written = whole.ViewOf ?? whole;
+      // Waiting for a click is being hidden, in reference as here, unless there's a link to show.
+      bool waits = changer.HasInteraction && !changer.HasLinkInteraction;
+      return new OwnHook(whole.Name, whole.Anchor, OriginalFor(written, whole.ViewCollapses), waits ? HiddenContentFor(written, null, changer.Collapses) : null);
     }
 
     /// <summary>
@@ -1922,7 +1943,8 @@ namespace Harlowe.Runtime
       var body = new HookNode { Children = ViewChildren(changer, hook.Children, hook.Source, later: true) };
       builder.BeginHook(hook.Name, hook.Anchor, HiddenContentFor(hook, null, changer.Collapses));
       if (hook.Name != null) ((Rendering.RenderHookNode)builder.CurrentContainer).Original = OriginalFor(hook, changer.Collapses);
-      changer.Apply(_output, target => RenderHookInto(body, target, insideCollapse), _context);
+      var own = new OwnHook((Rendering.RenderHookNode)builder.CurrentContainer);
+      changer.ApplyToHook(_output, target => RenderHookInto(body, target, insideCollapse), _context, own);
       builder.EndHook();
     }
 
@@ -1988,7 +2010,7 @@ namespace Harlowe.Runtime
           try
           {
             using (context.Store.EnterScopeChain(scopes))
-              changer.ApplyLive(node, into, output => renderer.RenderHookInto(body, output, insideCollapse), context);
+              changer.ApplyLive(node, root, into, output => renderer.RenderHookInto(body, output, insideCollapse), context);
           }
           finally
           {
