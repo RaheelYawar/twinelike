@@ -95,12 +95,14 @@ namespace Harlowe.Runtime
       // These two animate the opacity itself, over whatever the element's own is.
       if (animation == TextEffect.Blink || animation == TextEffect.FadeInOut) _into.Opacity = null;
 
-      if (_floatBox == null && !_isBox && !_isButton) return _into;
-
       double width = Math.Min(_width, _maxWidth);
       double? margin = _marginAuto ? (100 - width) / 2 : _marginLeft;
-      // An off-centre alignment's margin is in the shape's own from here on.
-      _into.AlignCenterOffsetPercent = null;
+
+      if (_floatBox == null && !_isBox && !_isButton)
+      {
+        if (width < 100 || margin > 0) _into.AlignBlock = new AlignBlockSpec(width, margin ?? 0);
+        return _into;
+      }
 
       if (_floatBox != null)
       {
@@ -120,16 +122,17 @@ namespace Harlowe.Runtime
 
     private void AddShape(StyleSpec layer)
     {
-      if (layer.Alignment != null)
+      _into.Alignment = layer.Alignment ?? _into.Alignment;
+      if (layer.AlignBlock != null)
       {
-        _into.Alignment = layer.Alignment;
-        _into.AlignCenterOffsetPercent = layer.AlignCenterOffsetPercent;
         // Centred and justified text gets max-width: 50%, and centred text a
-        // margin, which is automatic unless the arrow is off-centre.
-        if (layer.Alignment == TextAlignment.Center || layer.Alignment == TextAlignment.Justify) _maxWidth = 50;
-        if (layer.Alignment == TextAlignment.Center) SetMargin(layer.AlignCenterOffsetPercent);
+        // margin, which is automatic when the arrow puts the block in the
+        // middle. Reference tells that by the margin too ("alignPercent === 25").
+        // Justified text leaves the margin it finds.
+        double margin = layer.AlignBlock.MarginLeftPercent;
+        _maxWidth = layer.AlignBlock.WidthPercent;
+        if (layer.Alignment != TextAlignment.Justify || margin != 0) SetMargin(margin == (100 - _maxWidth) / 2 ? (double?)null : margin);
       }
-      else if (layer.AlignCenterOffsetPercent != null) _into.AlignCenterOffsetPercent = layer.AlignCenterOffsetPercent;
 
       if (layer.Button != null)
       {

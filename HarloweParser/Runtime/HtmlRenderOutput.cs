@@ -301,14 +301,15 @@ namespace Harlowe.Runtime
       if (style.FontSize != null) AppendCss(sb, ref first, "font-size", style.FontSize, preEscaped: false);
       if (style.Opacity != null) AppendCss(sb, ref first, "opacity", style.Opacity.Value.ToString("R", CultureInfo.InvariantCulture), preEscaped: true);
       if (style.Alignment != null) AppendCss(sb, ref first, "text-align", CssAlignment(style.Alignment.Value), preEscaped: true);
-      if (IsOffCentre(style))
+      if (style.AlignBlock != null)
       {
-        // Off-centre alignment: a half-width centred block shifted left by the
-        // calibrated margin (mirrors reference Harlowe's off-centre arrows).
-        AppendCss(sb, ref first, "max-width", "50%", preEscaped: true);
-        AppendCss(sb, ref first, "margin-left", style.AlignCenterOffsetPercent.Value.ToString(CultureInfo.InvariantCulture) + "%", preEscaped: true);
-        AppendCss(sb, ref first, "display", "block", preEscaped: true);
+        AppendCss(sb, ref first, "max-width", HarloweValue.FormatNumber(style.AlignBlock.WidthPercent) + "%", preEscaped: true);
+        if (style.AlignBlock.MarginLeftPercent != 0)
+          AppendCss(sb, ref first, "margin-left", HarloweValue.FormatNumber(style.AlignBlock.MarginLeftPercent) + "%", preEscaped: true);
       }
+      // text-align does nothing on an inline element. A box, float box or button is a block already.
+      if (style.Alignment != null && style.Box == null && style.FloatBox == null && style.Button == null)
+        AppendCss(sb, ref first, "display", "block", preEscaped: true);
       if (style.Box != null) AppendBox(sb, ref first, style.Box);
       if (style.FloatBox != null) AppendFloatBox(sb, ref first, style.FloatBox, style.BackgroundColor, around);
       if (style.Button != null) AppendButton(sb, ref first, style.Button);
@@ -409,9 +410,6 @@ namespace Harlowe.Runtime
       AppendCss(sb, ref first, "width", HarloweValue.FormatNumber(button.WidthPercent) + "%", preEscaped: true);
     }
 
-    private static bool IsOffCentre(StyleSpec style)
-      => style.Alignment == TextAlignment.Center && style.AlignCenterOffsetPercent != null;
-
     private static bool HasTransition(StyleSpec style)
       => style.Transition != null || style.TransitionTime != null || style.TransitionDelay != null
         || style.TransitionSkip != null || style.TransitionDepart != null || style.TransitionArrive != null;
@@ -462,7 +460,7 @@ namespace Harlowe.Runtime
     private static void AppendEffect(StringBuilder sb, ref bool first, TextEffect effect, StyleSpec style)
     {
       bool sized = style.FontSize != null;
-      bool block = style.Box != null || style.FloatBox != null || style.Button != null || IsOffCentre(style);
+      bool block = style.Box != null || style.FloatBox != null || style.Button != null || style.Alignment != null;
       string colour = style.Color != null ? EscapeAttribute(style.Color) : "currentColor";
       switch (effect)
       {

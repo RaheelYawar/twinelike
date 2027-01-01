@@ -231,6 +231,7 @@ namespace Harlowe.Tests.Runtime
       else if (type == typeof(BoxSpec)) field.SetValue(spec, new BoxSpec(50, 25, 3));
       else if (type == typeof(FloatBoxSpec)) field.SetValue(spec, new FloatBoxSpec(10, 20, 30, 40));
       else if (type == typeof(ButtonSpec)) field.SetValue(spec, new ButtonSpec(60, 20));
+      else if (type == typeof(AlignBlockSpec)) field.SetValue(spec, new AlignBlockSpec(50, 17));
       else Assert.Fail($"StyleSpec.{field.Name} has a type ({type.Name}) SetSample doesn't set yet.");
     }
 

@@ -167,9 +167,14 @@ namespace Harlowe.Tests.Runtime
     [InlineData("(float-box: \"X\", \"X=\")+(align: \"=><==\")[x]", "panel 17,0 50x50; align center")]
     [InlineData("(box: \"==X\")+(align: \"=><=\")+(button: \"=XXX=\")[x]", "box 20+50; button; align center")]
     [InlineData("(align: \"=><==\")+(box: \"=XX=\")+(align: \"==>\")[x]", "box 25+50; align right")]
-    // On its own, only an off-centre arrow is a shape.
-    [InlineData("(align: \"==>\")+(align: \"=><==\")[x]", "align center 17")]
-    [InlineData("(align: \"=><==\")+(align: \"==>\")[x]", "align right")]
+    // On its own, an alignment keeps the width and margin that the ones before it set.
+    [InlineData("(align: \"==>\")+(align: \"=><==\")[x]", "align center 17+50")]
+    [InlineData("(align: \"=><==\")+(align: \"==>\")[x]", "align right 17+50")]
+    [InlineData("(align: \"=><=\")+(align: \"<==\")[x]", "align left 25+50")]
+    [InlineData("(align: \"=><==\")+(align: \"<==>\")[x]", "align justify 17+50")]
+    [InlineData("(align: \"=><==\")+(align: \"=><=\")[x]", "align center 25+50")]
+    [InlineData("(align: \"<==>\")+(align: \"==>\")[x]", "align right 0+50")]
+    [InlineData("(align: \"<==\")+(align: \"==>\")[x]", "align right")]
     // Harlowe gives this panel two lines' height. FloatBoxSpec has no lines, so it keeps its own.
     [InlineData("(float-box: \"X\", \"X=\")+(box: \"X\", 2)[x]", "panel 0,0 100x50")]
     public void ShapesInOneComposition_AreOneShape(string source, string layer)
@@ -360,7 +365,7 @@ namespace Harlowe.Tests.Runtime
         bool fills = (s.Box != null || s.FloatBox != null) && s.Button.Equals(new ButtonSpec(100, null));
         parts.Add(fills ? "button" : $"button {Number(s.Button.MarginLeftPercent ?? 0)}+{Number(s.Button.WidthPercent)}");
       }
-      if (s.Alignment != null) parts.Add("align " + s.Alignment.ToString().ToLowerInvariant() + (s.AlignCenterOffsetPercent != null ? " " + s.AlignCenterOffsetPercent : ""));
+      if (s.Alignment != null) parts.Add("align " + s.Alignment.ToString().ToLowerInvariant() + (s.AlignBlock != null ? " " + s.AlignBlock.MarginLeftPercent + "+" + s.AlignBlock.WidthPercent : ""));
       if (s.Bold) parts.Add("bold");
       if (s.Italic) parts.Add("italic");
       if (s.Underline) parts.Add("underline");

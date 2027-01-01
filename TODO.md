@@ -51,7 +51,6 @@ One way that fits: end the render at the dialog, let the host ask, then render t
 
 | Gap | 3.3.9 | Here | Size |
 |---|---|---|---|
-| `(align:)`, centred or justified | Half the page wide | Full width, except beside a box, float box or button. It's 401 of the 588 cases the bench's `styles` suite misses, and needs a width on the layer | S |
 | `(restart:)`, `(reload:)` | Starts the story over | Error. A host can start a new `StorySession`, but a story can't ask for one | S |
 | `(visited:)` | Says whether a passage was visited | Error | S |
 | `(redirect:)` | Changes passage within the turn | Error. An in-passage `(goto:)` already does this here (#64) | S |
@@ -116,7 +115,7 @@ Only the first is known to break a real story. Of the divergences, #43, #48 and 
 | `(print: 1` with no `)` | Prints as text | Error, and inside a hook it takes the hook's `]` too |
 | `` `<!-- ` --> `` | `<!--  -->`: the verbatim wins | A stray grave: the comment wins |
 
-`HtmlRenderOutput`, which only web hosts use, writes `text-align` on an inline span, where it does nothing, and its text styles aren't 3.3.9's. The timing of `blink`, `sway`, `buoy` and `fidget` differs, shadows are fixed black and white instead of the text's colour, and `blur` and `blurrier` can hide their text.
+`HtmlRenderOutput`, which only web hosts use, has text styles that aren't 3.3.9's. The timing of `blink`, `sway`, `buoy` and `fidget` differs, shadows are fixed black and white instead of the text's colour, and `blur` and `blurrier` can hide their text.
 
 ## Limits a hostile story can reach
 

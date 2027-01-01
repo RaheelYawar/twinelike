@@ -1,3 +1,4 @@
+using System;
 using System.Globalization;
 using System.Threading;
 using Harlowe.Runtime;
@@ -442,31 +443,23 @@ namespace Harlowe.Tests.Runtime
       sink.PushStyle(new StyleSpec { Alignment = a });
       sink.Text("x");
       sink.PopStyle();
-      Assert.Contains("text-align: " + cssValue + ";", buf.Text);
+      Assert.Equal("<span style=\"text-align: " + cssValue + "; display: block;\">x</span>", buf.Text);
     }
 
     [Fact]
-    public void OffCentreAlignment_EmitsMarginAndMaxWidth()
+    public void AnAlignBlock_EmitsItsWidthAndMargin()
     {
-      var (buf, sink) = NewSink();
-      sink.PushStyle(new StyleSpec { Alignment = TextAlignment.Center, AlignCenterOffsetPercent = 17 });
-      sink.Text("x");
-      sink.PopStyle();
-      Assert.Contains("text-align: center;", buf.Text);
-      Assert.Contains("margin-left: 17%;", buf.Text);
-      Assert.Contains("max-width: 50%;", buf.Text);
-      Assert.Contains("display: block;", buf.Text);
+      Assert.Equal("<span style=\"text-align: center; max-width: 50%; margin-left: 17%; display: block;\">x</span>",
+        Rendered(new StyleSpec { Alignment = TextAlignment.Center, AlignBlock = new AlignBlockSpec(50, 17) }));
+      Assert.Equal("<span style=\"text-align: justify; max-width: 50%; display: block;\">x</span>",
+        Rendered(new StyleSpec { Alignment = TextAlignment.Justify, AlignBlock = new AlignBlockSpec(50, 0) }));
     }
 
     [Fact]
-    public void BalancedCentreAlignment_HasNoMargin()
+    public void AnAlignedBox_IsABlockOnce()
     {
-      var (buf, sink) = NewSink();
-      sink.PushStyle(new StyleSpec { Alignment = TextAlignment.Center });
-      sink.Text("x");
-      sink.PopStyle();
-      Assert.Contains("text-align: center;", buf.Text);
-      Assert.DoesNotContain("margin-left", buf.Text);
+      string html = Rendered(new StyleSpec { Alignment = TextAlignment.Center, Box = new BoxSpec(50, 25, null) });
+      Assert.Equal(html.IndexOf("display: block", StringComparison.Ordinal), html.LastIndexOf("display: block", StringComparison.Ordinal));
     }
 
     // --- v3.1: effects ---
@@ -620,7 +613,8 @@ namespace Harlowe.Tests.Runtime
         new StyleSpec { Box = new BoxSpec(50, 25, null) },
         FloatBox(),
         new StyleSpec { Button = new ButtonSpec(100, null) },
-        new StyleSpec { Alignment = TextAlignment.Center, AlignCenterOffsetPercent = 17 },
+        new StyleSpec { Alignment = TextAlignment.Center, AlignBlock = new AlignBlockSpec(50, 17) },
+        new StyleSpec { Alignment = TextAlignment.Right },
       };
       foreach (var block in blocks)
       {

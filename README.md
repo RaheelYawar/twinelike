@@ -229,7 +229,7 @@ A story keeps the semantics of the Harlowe major it declares. `format-version` s
 | `(text-color:)` / `(text-colour:)` / `(color:)` / `(colour:)` | ✓ |
 | `(background:)` / `(bg:)` — colour value, hex string, or image url | ✓ |
 | `(font:)`, `(text-size:)` / `(size:)`, `(opacity:)`, `(box:)`, `(float-box:)`, `(button:)` | ✓ |
-| `(align:)` (centred and justified text takes the full width, where Harlowe's takes half) | ⚠ |
+| `(align:)` | ✓ |
 | `(border:)`, `(border-colour:)`, `(border-size:)`, `(corner-radius:)`, `(text-indent:)`, `(text-rotate:)`, `(css:)` | ✗ |
 | `(hover-style:)`, `(line-style:)`, `(char-style:)`, `(link-style:)` | ✗ |
 | `(replace:)`, `(append:)`, `(prepend:)` | ✓ |

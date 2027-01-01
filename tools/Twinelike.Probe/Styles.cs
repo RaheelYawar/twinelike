@@ -131,11 +131,10 @@ namespace Twinelike.Probe
         bool fills = s.Button.WidthPercent == 100 && s.Button.MarginLeftPercent == null;
         parts.Add(shaped && fills ? "button" : "button " + Number(s.Button.MarginLeftPercent ?? 0) + "+" + Number(s.Button.WidthPercent));
       }
-      if (s.Alignment != null || s.AlignCenterOffsetPercent != null)
+      if (s.Alignment != null || s.AlignBlock != null)
       {
         string align = "align " + (s.Alignment?.ToString().ToLowerInvariant() ?? "unset");
-        // An off-centre block is half as wide as what's around it. Any other fills it.
-        if (s.AlignCenterOffsetPercent != null) align += " " + s.AlignCenterOffsetPercent + "+50";
+        if (s.AlignBlock != null) align += " " + Number(s.AlignBlock.MarginLeftPercent) + "+" + Number(s.AlignBlock.WidthPercent);
         else if (!shaped && s.Button == null) align += " 0+100";
         parts.Add(align);
       }

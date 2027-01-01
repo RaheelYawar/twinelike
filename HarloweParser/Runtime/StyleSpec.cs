@@ -89,19 +89,19 @@ namespace Harlowe.Runtime
     /// </summary>
     public double? Opacity;
 
-    /// <summary>Text alignment, or <c>null</c> if unset. Set by <c>(align:)</c>.</summary>
+    /// <summary>Text alignment, or <c>null</c> if unset. Set by <c>(align:)</c>. The hook is a block on lines of its own, as wide as its container unless <see cref="AlignBlock"/> or a box, float box or button says otherwise.</summary>
     public TextAlignment? Alignment;
 
     /// <summary>
-    /// For an <em>off-centre</em> <c>(align:)</c> arrow (e.g. <c>"=&gt;&lt;=="</c>),
-    /// the margin-left percentage (0–50) that shifts the centred block; <c>null</c>
-    /// for true centre (the balanced <c>"=&gt;&lt;="</c>) and for every non-centre
-    /// alignment, and on a layer with a box, float box or button, whose own
-    /// margin holds it. Only meaningful alongside <see cref="TextAlignment.Center"/>.
-    /// Mirrors reference Harlowe, which renders off-centre alignment as a
-    /// calibrated <c>margin-left</c> on a half-width centred block.
+    /// The width and left margin of a hook that <c>(align:)</c> centres or
+    /// justifies, half its container's width in Harlowe, or <c>null</c> for an
+    /// aligned hook that fills its container. Also <c>null</c> on a layer with a
+    /// <see cref="Box"/>, <see cref="FloatBox"/> or <see cref="Button"/>, whose own
+    /// width and margin already count it. A composed layer can have one with any
+    /// <see cref="Alignment"/>: <c>(align: "=&gt;&lt;=")+(align: "==&gt;")</c> is
+    /// right-aligned text in the centred half.
     /// </summary>
-    public int? AlignCenterOffsetPercent;
+    public AlignBlockSpec AlignBlock;
 
     /// <summary>
     /// How the hook appears, from <c>(transition:)</c>: one of Harlowe's
@@ -192,7 +192,7 @@ namespace Harlowe.Runtime
       !Bold && !Italic && !Underline && !Strikethrough && !Superscript &&
       Color == null && BackgroundColor == null && BackgroundImage == null &&
       FontFamily == null && FontSize == null &&
-      Opacity == null && Alignment == null && AlignCenterOffsetPercent == null &&
+      Opacity == null && Alignment == null && AlignBlock == null &&
       Transition == null && TransitionTime == null && TransitionDelay == null && TransitionSkip == null &&
       TransitionDepart == null && TransitionArrive == null && TransitionId == 0 &&
       Box == null && FloatBox == null && Button == null &&
@@ -213,7 +213,7 @@ namespace Harlowe.Runtime
           || FontSize != other.FontSize
           || Opacity != other.Opacity
           || Alignment != other.Alignment
-          || AlignCenterOffsetPercent != other.AlignCenterOffsetPercent
+          || !Equals(AlignBlock, other.AlignBlock)
           || Transition != other.Transition
           || TransitionTime != other.TransitionTime
           || TransitionDelay != other.TransitionDelay
@@ -245,7 +245,7 @@ namespace Harlowe.Runtime
       h = (h * 397) ^ (FontSize?.GetHashCode() ?? 0);
       h = (h * 397) ^ Opacity.GetHashCode();
       h = (h * 397) ^ Alignment.GetHashCode();
-      h = (h * 397) ^ AlignCenterOffsetPercent.GetHashCode();
+      h = (h * 397) ^ (AlignBlock?.GetHashCode() ?? 0);
       h = (h * 397) ^ (Transition?.GetHashCode() ?? 0);
       h = (h * 397) ^ TransitionTime.GetHashCode();
       h = (h * 397) ^ TransitionDelay.GetHashCode();
@@ -281,8 +281,8 @@ namespace Harlowe.Runtime
     /// Field-by-field copy. The copy's <see cref="Effects"/> is the fresh
     /// empty list the field initializer produced; items are appended one at a
     /// time so the copy and the original have independent lists.
-    /// <see cref="Box"/>, <see cref="FloatBox"/> and <see cref="Button"/> are
-    /// immutable, so the two share them. Used by the
+    /// <see cref="AlignBlock"/>, <see cref="Box"/>, <see cref="FloatBox"/> and
+    /// <see cref="Button"/> are immutable, so the two share them. Used by the
     /// render tree when it stamps a styling layer onto a node.
     /// </summary>
     public StyleSpec Clone()
@@ -301,7 +301,7 @@ namespace Harlowe.Runtime
         FontSize = FontSize,
         Opacity = Opacity,
         Alignment = Alignment,
-        AlignCenterOffsetPercent = AlignCenterOffsetPercent,
+        AlignBlock = AlignBlock,
         Transition = Transition,
         TransitionTime = TransitionTime,
         TransitionDelay = TransitionDelay,

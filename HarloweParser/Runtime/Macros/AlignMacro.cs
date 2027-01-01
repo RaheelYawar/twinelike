@@ -16,12 +16,12 @@ namespace Harlowe.Runtime.Macros
   /// <item><c>=&gt;&lt;=</c> → <see cref="TextAlignment.Center"/> (true centre)</item>
   /// <item><c>&lt;==&gt;</c>, <c>&lt;====&gt;</c> → <see cref="TextAlignment.Justify"/></item>
   /// </list>
-  /// Off-centre centre arrows (e.g. <c>=&gt;&lt;==</c>, <c>==&gt;&lt;=</c>) map to
-  /// <see cref="TextAlignment.Center"/> with a calibrated
-  /// <see cref="StyleSpec.AlignCenterOffsetPercent"/> (the reference's
-  /// <c>round(centerIndex / (length - 2) * 50)</c> margin-left percentage; the
-  /// balanced 25% case is true centre and leaves the offset null). Any string the
-  /// regex rejects produces an in-prose error.
+  /// The last two are half their container's width, on
+  /// <see cref="StyleSpec.AlignBlock"/>. A centred block's left margin is the
+  /// reference's <c>round(centerIndex / (length - 2) * 50)</c> percent, 25 for a
+  /// balanced arrow, so <c>=&gt;&lt;==</c> is left of the middle and
+  /// <c>==&gt;&lt;=</c> right of it. Any string the regex rejects produces an
+  /// in-prose error.
   /// </summary>
   public class AlignMacro : IMacro
   {
@@ -44,20 +44,18 @@ namespace Harlowe.Runtime.Macros
           $"(align:) requires an alignment arrow (e.g. \"==>\", \"<==\", \"=><=\"), not \"{arrow}\"");
 
       TextAlignment alignment;
-      int? offset = null;
+      AlignBlockSpec block = null;
 
       int center = arrow.IndexOf("><", StringComparison.Ordinal);
       if (center >= 0)
       {
         alignment = TextAlignment.Center;
-        // Reference: round(centerIndex / (length - 2) * 50). 25% is balanced
-        // (true centre); other values shift the half-width block left.
-        int pct = (int)Math.Round(center / (double)(arrow.Length - 2) * 50, MidpointRounding.AwayFromZero);
-        if (pct != 25) offset = pct;
+        block = new AlignBlockSpec(50, Math.Round(center / (double)(arrow.Length - 2) * 50, MidpointRounding.AwayFromZero));
       }
       else if (arrow[0] == '<' && arrow[arrow.Length - 1] == '>')
       {
         alignment = TextAlignment.Justify;
+        block = new AlignBlockSpec(50, 0);
       }
       else if (arrow.IndexOf('>') >= 0)
       {
@@ -71,7 +69,7 @@ namespace Harlowe.Runtime.Macros
       return HarloweValue.OfChanger(Changer.FromStyle(new StyleSpec
       {
         Alignment = alignment,
-        AlignCenterOffsetPercent = offset,
+        AlignBlock = block,
       }));
     }
   }

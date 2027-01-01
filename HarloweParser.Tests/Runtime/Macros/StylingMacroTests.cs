@@ -325,25 +325,26 @@ namespace Harlowe.Tests.Runtime.Macros
       Assert.Equal(expected, FirstPushedStyle(buf).Alignment);
     }
 
-    [Fact]
-    public void Align_BalancedCentre_HasNoOffset()
+    // Measured on 3.3.9: a centred or justified block is half its container's width.
+    [Theory]
+    [InlineData("=><=", 25)]
+    [InlineData("==><==", 25)]
+    [InlineData("=><==", 17)]   // round(1/3*50)
+    [InlineData("==><=", 33)]   // round(2/3*50)
+    [InlineData("<==>", 0)]
+    public void Align_CentredAndJustified_AreHalfWidthBlocks(string arrow, double margin)
     {
-      var buf = RenderRaw("(align: \"=><=\")[hi]");
-      var style = FirstPushedStyle(buf);
-      Assert.Equal(TextAlignment.Center, style.Alignment);
-      Assert.Null(style.AlignCenterOffsetPercent);
+      var buf = RenderRaw("(align: \"" + arrow + "\")[hi]");
+      Assert.Equal(new AlignBlockSpec(50, margin), FirstPushedStyle(buf).AlignBlock);
     }
 
     [Theory]
-    // The documented example "=><==" leans left of centre.
-    [InlineData("=><==", 17)]   // round(1/3*50)
-    [InlineData("==><=", 33)]   // round(2/3*50)
-    public void Align_OffCentre_CarriesCalibratedMarginPercent(string arrow, int expectedPercent)
+    [InlineData("<==")]
+    [InlineData("==>")]
+    public void Align_LeftAndRight_FillTheirContainer(string arrow)
     {
       var buf = RenderRaw("(align: \"" + arrow + "\")[hi]");
-      var style = FirstPushedStyle(buf);
-      Assert.Equal(TextAlignment.Center, style.Alignment);
-      Assert.Equal(expectedPercent, style.AlignCenterOffsetPercent);
+      Assert.Null(FirstPushedStyle(buf).AlignBlock);
     }
 
     [Fact]

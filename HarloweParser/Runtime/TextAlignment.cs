@@ -6,11 +6,9 @@ namespace Harlowe.Runtime
   /// accepts — CSS <c>text-align</c>, TMP <c>&lt;align&gt;</c>, BBCode
   /// <c>[center]</c>, etc.
   ///
-  /// <para>This enum is just the four base alignments. The off-centre centre
-  /// variants Harlowe supports (e.g. <c>=&gt;&lt;==</c>, <c>==&gt;&lt;=</c>)
-  /// aren't extra enum values — <c>(align:)</c> maps them to <see cref="Center"/>
-  /// plus a <see cref="StyleSpec.AlignCenterOffsetPercent"/> margin (see
-  /// <see cref="Macros.AlignMacro"/>), keeping this enum engine-agnostic.</para>
+  /// <para>Where a centred or justified block sits, as in the off-centre
+  /// <c>=&gt;&lt;==</c> and <c>==&gt;&lt;=</c>, is on
+  /// <see cref="StyleSpec.AlignBlock"/>, not here.</para>
   /// </summary>
   public enum TextAlignment
   {
