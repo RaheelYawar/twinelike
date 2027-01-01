@@ -736,8 +736,8 @@ namespace Harlowe.Runtime
     /// <para><b>Fidelity boundary.</b> The live present turn is saved by passage +
     /// timeline; its variable state is rebuilt by <em>re-rendering</em> that passage
     /// on load (start-of-turn store + replay — the same model as undo). Top-level
-    /// <c>(set:)</c>s reproduce exactly, but a variable changed by a click/hover
-    /// interaction on the current passage (a dispatch, with no navigation) is
+    /// <c>(set:)</c>s reproduce exactly, but a variable changed by a click, a hover
+    /// or a control on the current passage (with no navigation) is
     /// <em>not</em> recaptured — re-render rebuilds the interaction but doesn't
     /// re-fire it. So a save taken after such an in-place choice loses that change.
     /// This is the delta+replay timeline model's trade-off (reference's full-variable
@@ -1444,6 +1444,18 @@ namespace Harlowe.Runtime
     /// re-renders per activation.
     ///
     /// <para>
+    /// On a host without <see cref="IControlOutput"/>, a region also stands for
+    /// each checkbox and dropdown, with the <see cref="InputControl.Id"/>. It
+    /// ticks or unticks the one, and chooses the other's next option.
+    /// </para>
+    ///
+    /// <para>
+    /// A click on a region in a checkbox's label ticks or unticks the checkbox
+    /// too, as in a browser. So a host whose label already passes clicks on to
+    /// its checkbox, as an HTML <c>&lt;label&gt;</c> does, has to stop it there.
+    /// </para>
+    ///
+    /// <para>
     /// An unknown <paramref name="regionId"/> (one the engine reports for a
     /// region that has already fired, or that never existed) is a no-op —
     /// the current view is returned unchanged. A deferred hook that runs
@@ -1474,7 +1486,14 @@ namespace Harlowe.Runtime
     private RenderResult Dispatch(string regionId)
     {
       if (_liveRoot == null || _liveContext == null) return EmptyResult(_currentPassage, true);
-      if (regionId == null || !_liveContext.ClickHandlers.TryGetValue(regionId, out var fired) || fired.Inert)
+      if (regionId == null) return BuildResultFromLiveTree(true);
+      if (_liveContext.Controls.TryGetValue(regionId, out var control) && IsInReach(control))
+      {
+        ResetBudgets();
+        control.Activate();
+        return FinishEvent();
+      }
+      if (!_liveContext.ClickHandlers.TryGetValue(regionId, out var fired) || fired.Inert)
         return BuildResultFromLiveTree(true);
 
       // Command variants ((click-goto:)/(click-undo:) and the hover mirrors):
@@ -1503,6 +1522,7 @@ namespace Harlowe.Runtime
       // remove.)
       if (fired.Once)
         _liveContext.Interactions.Remove(fired);
+      var checkbox = fired.Kind == InteractionKind.Click ? CheckboxAround(regionId) : null;
 
       // Each dispatch gets its own nested-render budget. Sharing the render's
       // would let a long-lived passage run out after enough clicks. The target
@@ -1570,6 +1590,21 @@ namespace Harlowe.Runtime
           ((Rendering.RenderHookNode)labels[i]).LabelRegionId = null;
       }
 
+      // A browser passes a click anywhere in a label on to its checkbox, after
+      // what was clicked has run.
+      if (checkbox != null && !_liveContext.NavigationHalt && IsInReach(checkbox)) checkbox.Activate();
+
+      return FinishEvent();
+    }
+
+    /// <summary>
+    /// The end of anything that happens on the page after its render: the
+    /// passes, then the navigation that story code asked for, else the page as
+    /// it is now.
+    /// </summary>
+    private RenderResult FinishEvent()
+    {
+      _liveContext.ForgetLostControls();
       // Re-run both passes (strip + re-apply — idempotent). The interaction
       // pass strips every interactive wrap (including the consumed region's)
       // and re-wraps the surviving interactions, re-registering their handlers;
@@ -1621,6 +1656,101 @@ namespace Harlowe.Runtime
       }
 
       return BuildResultFromLiveTree(true);
+    }
+
+    /// <summary>Whether the player can use <paramref name="control"/>: it's on the page, and not hidden.</summary>
+    private bool IsInReach(PageControl control) => control.IsUsable && CountOf(_liveRoot, node => ReferenceEquals(node, control.Place)) > 0;
+
+    private static int CountOf(Rendering.IRenderContainer container, System.Func<Rendering.RenderNode, bool> match)
+    {
+      var found = new List<Rendering.RenderNode>();
+      Rendering.RenderNodes.CollectWhere(container, match, found);
+      return found.Count;
+    }
+
+    /// <summary>The checkbox whose label everything clicked with <paramref name="regionId"/> is in, or null.</summary>
+    private PageControl CheckboxAround(string regionId)
+    {
+      if (_liveContext.Controls.Count == 0) return null;
+      Rendering.RenderControlNode around = null;
+      bool found = false, shared = true;
+      Search(_liveRoot, null);
+      return shared && around != null && _liveContext.Controls.TryGetValue(around.Control.Id, out var checkbox) ? checkbox : null;
+
+      void Search(Rendering.IRenderContainer container, Rendering.RenderControlNode checkboxHere)
+      {
+        for (int i = 0; i < container.Children.Count && shared; i++)
+        {
+          var child = container.Children[i];
+          if (child is Rendering.RenderInteractiveNode wrap && wrap.Region?.Id == regionId)
+          {
+            shared = checkboxHere != null && (!found || ReferenceEquals(around, checkboxHere));
+            around = checkboxHere;
+            found = true;
+          }
+          if (child is Rendering.IRenderContainer inner)
+            Search(inner, child is Rendering.RenderControlNode control && control.Control?.Kind == InputControlKind.Checkbox ? control : checkboxHere);
+        }
+      }
+    }
+
+    /// <summary>
+    /// The player changed the text of an <c>(input:)</c> or <c>(input-box:)</c>
+    /// to <paramref name="text"/>, all of it, which its variable is set to. Call
+    /// it at every change. A <c>(force-input:)</c> shows as much of its own text
+    /// as there is of <paramref name="text"/>.
+    ///
+    /// <para>Returns null when the control now shows <paramref name="text"/> and
+    /// nothing else on the page changed, so there's nothing to draw: redrawing
+    /// at each key could take the keyboard away from the control. Otherwise it's
+    /// the page as it is now, as from <see cref="DispatchEvent"/>, with the
+    /// control's <see cref="InputControl.Id"/> unchanged if it's still there. Draw
+    /// it into the widgets that are there already, by that id, without setting off
+    /// their change events. An id that isn't on the page changes nothing and
+    /// returns the page.</para>
+    /// </summary>
+    public RenderResult EnterText(string controlId, string text)
+    {
+      if (text == null) throw new System.ArgumentNullException(nameof(text));
+      return UseControl(nameof(EnterText), controlId, control => control.EnterText(text));
+    }
+
+    /// <summary>The player ticked or unticked a <c>(checkbox:)</c>. Returns what <see cref="EnterText"/> does.</summary>
+    public RenderResult SetChecked(string controlId, bool isChecked)
+      => UseControl(nameof(SetChecked), controlId, control => control.SetChecked(isChecked));
+
+    /// <summary>The player chose the option at <paramref name="index"/> in a <c>(dropdown:)</c>'s <see cref="InputControl.Options"/>. Returns what <see cref="EnterText"/> does. A separator can't be chosen.</summary>
+    public RenderResult ChooseOption(string controlId, int index)
+      => UseControl(nameof(ChooseOption), controlId, control => control.Choose(index));
+
+    private RenderResult UseControl(string method, string controlId, System.Func<PageControl, bool> use)
+    {
+      RefuseWhileRunning(method);
+      _running = true;
+      bool finished = false;
+      try
+      {
+        var result = UseControl(controlId, use);
+        finished = true;
+        return result;
+      }
+      finally
+      {
+        _running = false;
+        if (!finished) RewindTurn();
+      }
+    }
+
+    private RenderResult UseControl(string controlId, System.Func<PageControl, bool> use)
+    {
+      if (_liveRoot == null || _liveContext == null) return EmptyResult(_currentPassage, true);
+      if (controlId == null || !_liveContext.Controls.TryGetValue(controlId, out var control) || !IsInReach(control))
+        return BuildResultFromLiveTree(true);
+      _liveContext.PageChanged = false;
+      ResetBudgets();
+      bool showsIt = use(control);
+      if (_liveContext.PageChanged) return FinishEvent();
+      return showsIt ? null : BuildResultFromLiveTree(true);
     }
 
     /// <summary>Gives a dispatch or live render its own budgets, rather than what's left of the render's.</summary>
@@ -1732,31 +1862,7 @@ namespace Harlowe.Runtime
       }
       if (!rendered) return null;
 
-      // The same passes, and the same navigation order, as a dispatch.
-      InteractionPass.Update(_liveRoot, _liveContext.Interactions, _liveContext.ClickHandlers, _liveContext);
-      EnchantmentPass.Update(_liveRoot, _liveContext.Enchantments, _liveContext);
-      _nextRegionIndex = _liveContext.NextRegionIndex;
-
-      if (_liveContext.PendingLoad != null)
-      {
-        var loaded = _liveContext.PendingLoad;
-        _liveContext.PendingLoad = null;
-        InstallTimeline(loaded);
-        return RenderInternal(0, move: PassageMove.Plain);
-      }
-      if (_liveContext.PendingUndo)
-      {
-        _liveContext.PendingUndo = false;
-        var move = _liveContext.PendingMove;
-        if (UndoTurn()) return RenderInternal(0, move: move);
-      }
-      if (_liveContext.PendingGoto != null)
-      {
-        var target = _liveContext.PendingGoto;
-        _liveContext.PendingGoto = null;
-        return GoTo(target, _liveContext.PendingMove);
-      }
-      return BuildResultFromLiveTree(true);
+      return FinishEvent();
     }
 
     /// <summary>
@@ -1796,14 +1902,15 @@ namespace Harlowe.Runtime
       if (_liveRoot == null) return EmptyResult(_currentPassage, inPlace);
       var buf = new BufferedRenderOutput();
       Rendering.RenderTreeFlusher.Flush(_liveRoot, buf);
+      var withControls = (OutputFeatures & OutputFeatures.LinkLabels) != 0 ? buf.Entries : OutputFeatureAdapter.LowerEntries(buf.Entries);
+      var entries = (OutputFeatures & OutputFeatures.Controls) != 0 ? withControls : OutputFeatureAdapter.LowerControls(withControls);
       return new RenderResult
       {
         PassageName = _currentPassage,
         InPlace = inPlace,
         Text = buf.Text,
-        Entries = (OutputFeatures & OutputFeatures.LinkLabels) != 0
-          ? buf.Entries
-          : OutputFeatureAdapter.LowerEntries(buf.Entries)
+        Entries = entries,
+        WithControls = ReferenceEquals(entries, withControls) ? null : withControls,
       };
     }
 

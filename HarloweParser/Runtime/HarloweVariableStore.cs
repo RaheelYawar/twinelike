@@ -175,6 +175,13 @@ namespace Harlowe.Runtime
       return scope;
     }
 
+    public object ScopeOf(string name)
+    {
+      for (int i = _tempStack.Count - 1; i >= 0; i--)
+        if (_tempStack[i].ContainsKey(name)) return _tempStack[i];
+      return null;
+    }
+
     public object CaptureScopeChain()
     {
       // Every level gets a types map now, so a restriction added after this

@@ -6,12 +6,12 @@ What's left to test, game engines first. The bench compares Twinelike on desktop
 
 | Measure | Result |
 |---|---|
-| Unit tests | 7,376 pass on .NET 8 and on .NET Framework 4.8 |
+| Unit tests | 7,452 pass on .NET 8 and on .NET Framework 4.8 |
 | Generated markup | 103,463 of 103,470 comparable snippets match 3.3.9 |
 | Style layers | 6,566 of 6,753 match, and 185 of the misses are divergence #68 |
 | Passage transitions | 1,187 of 1,200 match on links, and all 228 from commands |
-| Recorded walks | Service Suspended, harlowe-demo and Early in the Morning match on all 1,449 steps. Files-005 matches 22 of 28, parting where it asks for `(input:)` |
-| Reference's own specs | 5,737 of the 7,001 checks that need no browser pass. Real 3.3.9 passes 6,732 |
+| Recorded walks | Service Suspended, harlowe-demo and Early in the Morning match on all 1,449 steps, and so does Files-005 on its 108 |
+| Reference's own specs | 5,772 of the 7,001 checks that need no browser pass. Real 3.3.9 passes 6,732 |
 | `twinelike.dll`, fully trimmed or compiled with Native AOT | The same output as a normal build on every bench case and walk. `verify.mjs --publish trimmed` and `aot` check it |
 | Unity 6000.5 on Windows, IL2CPP with stripping at High | The same output as .NET on every bench case and walk, and every kind of deep recursion ends cleanly on 320 KB and 512 KB stacks. Measured on 2027-01-01 through `verify.mjs --player` |
 
@@ -38,7 +38,7 @@ A Godot project that plays the same suites headless and exits with a status code
 
 ### 4. A story crawler (M)
 
-Random walks of real stories, checking only what must always hold: nothing throws or hangs, and an undo, a redo and a save and load at every step bring back the same page. Real stories have never tested those four together. It also ranks missing macros by the passages they break. A throwaway version, 80 walks of up to 150 steps per story, gave this on 2026-12-28:
+Random walks of real stories, checking only what must always hold: nothing throws or hangs, and an undo, a redo and a save and load at every step bring back the same page. Real stories have never tested those four together. It also ranks missing macros by the passages they break. A throwaway version, 80 walks of up to 150 steps per story, gave this on 2026-12-28, before the input controls existed:
 
 | Story | Passages | Reached | Without errors | What breaks the rest |
 |---|---|---|---|---|

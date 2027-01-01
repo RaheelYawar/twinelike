@@ -241,17 +241,37 @@ namespace Harlowe.Runtime
     /// <summary>The next in the one order enchantments, interactions and <c>(change:)</c>s are applied in, which decides how their wraps nest (<see cref="Rendering.TargetWraps"/>).</summary>
     internal long NextWrapOrder() => ++_wrapOrders;
 
+    /// <summary>The controls on the page, by <see cref="InputControl.Id"/>, and perhaps some that have left it.</summary>
+    internal readonly Dictionary<string, PageControl> Controls = new Dictionary<string, PageControl>();
+
+    /// <summary>Set when something on the page changes while the player uses a control, other than what they did to it.</summary>
+    internal bool PageChanged;
+
     // What follows each story variable and each temp variable, by name.
-    private readonly Dictionary<string, List<IFollowsVariable>> _storyFollowers = new Dictionary<string, List<IFollowsVariable>>();
-    private readonly Dictionary<string, List<IFollowsVariable>> _tempFollowers = new Dictionary<string, List<IFollowsVariable>>();
+    private readonly Dictionary<string, List<Follower>> _storyFollowers = new Dictionary<string, List<Follower>>();
+    private readonly Dictionary<string, List<Follower>> _tempFollowers = new Dictionary<string, List<Follower>>();
+
+    /// <summary>What follows a variable, and for a temp variable its scope: another hook can have its own of the same name.</summary>
+    private struct Follower
+    {
+      public IFollowsVariable Target;
+      public object Scope;
+    }
 
     /// <summary>Tells <paramref name="follower"/> of every write to the variable <paramref name="bind"/> is in while this passage lasts.</summary>
     internal void Follow(VarBindValue bind, IFollowsVariable follower)
     {
       var byName = bind.Root.IsTemporary ? _tempFollowers : _storyFollowers;
-      if (!byName.TryGetValue(bind.Root.Name, out var followers)) byName[bind.Root.Name] = followers = new List<IFollowsVariable>();
-      followers.Add(follower);
+      if (!byName.TryGetValue(bind.Root.Name, out var followers)) byName[bind.Root.Name] = followers = new List<Follower>();
+      object scope = null;
+      if (bind.Root.IsTemporary)
+        // A stored command can show somewhere with another variable of that name.
+        using (bind.Scopes != null ? Store.EnterScopeChain(bind.Scopes, newScope: false) : null) scope = Store.ScopeOf(bind.Root.Name);
+      followers.Add(new Follower { Target = follower, Scope = scope });
+      _followerCount++;
     }
+
+    private int _followerCount;
 
     /// <summary>How many times one render or dispatch tells something of a write: a story can put thousands of links on a page and write to their variable thousands of times.</summary>
     private const int MaxFollowersTold = 1000000;
@@ -259,21 +279,65 @@ namespace Harlowe.Runtime
     /// <summary>How many it has told so far.</summary>
     internal int FollowersTold;
 
+    /// <summary>
+    /// Forgets the controls and links that left the page for good, which a
+    /// <c>(live:)</c> hook that shows one would otherwise pile up. Only for
+    /// between events, when nothing is half built.
+    /// </summary>
+    internal void ForgetLostControls()
+    {
+      if (Controls.Count + _followerCount + Interactions.Count < _controlsToSearch) return;
+      var kept = new HashSet<Rendering.RenderNode>();
+      Rendering.RenderNodes.CollectKept(LiveRoot, kept);
+      _followerCount = 0;
+      KeepOnly(_storyFollowers, kept);
+      KeepOnly(_tempFollowers, kept);
+      var lost = new List<string>();
+      foreach (var control in Controls)
+        if (!kept.Contains(control.Value.Place)) lost.Add(control.Key);
+      for (int i = 0; i < lost.Count; i++) Controls.Remove(lost[i]);
+
+      // A link is on the page in its label, or in the place what it shows goes.
+      var regions = new HashSet<string>();
+      foreach (var node in kept)
+        if (node is Rendering.RenderHookNode hook)
+        {
+          if (hook.LabelRegionId != null) regions.Add(hook.LabelRegionId);
+          if (hook.RevealRegionId != null) regions.Add(hook.RevealRegionId);
+        }
+      Interactions.RemoveAll(link => link.LabelTarget && !regions.Contains(link.RegionId));
+      _controlsToSearch = Math.Max(MinControlsToSearch, 2 * (Controls.Count + _followerCount + Interactions.Count));
+    }
+
+    private void KeepOnly(Dictionary<string, List<Follower>> byName, HashSet<Rendering.RenderNode> kept)
+    {
+      foreach (var followers in byName.Values)
+      {
+        followers.RemoveAll(follower => follower.Target.Place == null || !kept.Contains(follower.Target.Place));
+        _followerCount += followers.Count;
+      }
+    }
+
+    private const int MinControlsToSearch = 64;
+    private int _controlsToSearch = MinControlsToSearch;
+
     /// <summary>A variable was written to, whole or in part. Reference's <c>VarRef.on("set")</c>, which its <c>2bind</c>s listen to.</summary>
     internal void VariableWritten(string name, bool isTemporary)
     {
       if (!(isTemporary ? _tempFollowers : _storyFollowers).TryGetValue(name, out var followers)) return;
+      object scope = isTemporary ? Store.ScopeOf(name) : null;
       // One that's added while these catch up already has the new value.
       int count = followers.Count;
       for (int i = 0; i < count && !NavigationHalt; i++)
       {
+        if (!ReferenceEquals(followers[i].Scope, scope)) continue;
         if (FollowersTold >= MaxFollowersTold)
         {
           ShowTargetWalkRefusal(LiveRoot);
           return;
         }
         FollowersTold++;
-        followers[i].VariableWritten();
+        followers[i].Target.VariableWritten();
       }
     }
 
@@ -316,6 +380,7 @@ namespace Harlowe.Runtime
       LastConditional = null;
       EvaluatingOnly = null;
       RendersInsideCollapse = RendersInPrintedOutput = false;
+      PageChanged = true;
       using (tempScopes != null ? Store.EnterScopeChain(tempScopes) : null) render();
       Store?.SetIt(it);
       Output = output;
@@ -555,6 +620,7 @@ namespace Harlowe.Runtime
       if (_targetWalkRefusal != null) return;
       _targetWalkRefusal = new Rendering.RenderErrorNode { Message = OverBudgetMessage };
       root.Children.Add(_targetWalkRefusal);
+      PageChanged = true;
     }
 
     /// <summary>Gives a dispatch a fresh walk budget and clears the last refusal's error, which the passes show again if it still applies.</summary>
@@ -564,6 +630,7 @@ namespace Harlowe.Runtime
       if (_targetWalkRefusal == null) return;
       Rendering.RenderNodes.RemoveDescendant(root, _targetWalkRefusal);
       _targetWalkRefusal = null;
+      PageChanged = true;
     }
 
     /// <summary>Closes a render admitted by <see cref="EnterNestedRender"/>.</summary>

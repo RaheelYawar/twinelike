@@ -23,7 +23,7 @@ namespace Harlowe.Runtime.Rendering
   /// is the pre-refactor behaviour.
   /// </para>
   /// </summary>
-  public class RenderTreeBuilder : ILinkLabelOutput
+  public class RenderTreeBuilder : ILinkLabelOutput, IControlOutput
   {
     private readonly RenderRoot _root;
 
@@ -444,6 +444,22 @@ namespace Harlowe.Runtime.Rendering
 
     /// <summary>Closes the label <see cref="BeginLinkLabel"/> opened.</summary>
     internal void EndLinkLabel()
+    {
+      if (_stack.Count > 1) Pop();
+    }
+
+    /// <summary>Open a <see cref="RenderControlNode"/>; the events up to the matching <see cref="EndControl"/> are its label.</summary>
+    public void BeginControl(InputControl control) => OpenControl(control);
+
+    internal RenderControlNode OpenControl(InputControl control)
+    {
+      var node = new RenderControlNode { Control = control };
+      Current.Children.Add(node);
+      _stack.Add(node);
+      return node;
+    }
+
+    public void EndControl()
     {
       if (_stack.Count > 1) Pop();
     }

@@ -16,6 +16,9 @@ namespace Harlowe.Runtime
     None = 0,
 
     /// <summary>A link with a structured label appears as a <see cref="BufferedRenderOutput.Kind.BeginLink"/> … <see cref="BufferedRenderOutput.Kind.EndLink"/> bracket instead of one flat <see cref="BufferedRenderOutput.Kind.Link"/> entry. See <see cref="ILinkLabelOutput"/>.</summary>
-    LinkLabels = 1
+    LinkLabels = 1,
+
+    /// <summary>Text fields, dropdowns, checkboxes and meters appear as <see cref="BufferedRenderOutput.Kind.BeginControl"/> … <see cref="BufferedRenderOutput.Kind.EndControl"/> brackets, instead of the nearest thing in core channels. See <see cref="IControlOutput"/>.</summary>
+    Controls = 2
   }
 }

@@ -27,6 +27,9 @@ namespace Harlowe.Runtime
   /// <summary>What an <see cref="IControlMacro"/> made.</summary>
   internal interface IInputControl
   {
+    /// <summary>True for a link, which passes an attached changer's transition on to what a click shows, as reference's <c>transitionDeferred</c> does.</summary>
+    bool DefersTransition { get; }
+
     /// <summary>
     /// Writes it into <see cref="MacroContext.Output"/>. Showing it again, as a
     /// <c>(for:)</c> attached to the command does, moves it, since reference
@@ -35,9 +38,12 @@ namespace Harlowe.Runtime
     void Show(MacroContext context);
   }
 
-  /// <summary>Something on the page that a <c>2bind</c> keeps up with its variable.</summary>
+  /// <summary>Something on the page that keeps up with its variable, such as a link with a <c>2bind</c>.</summary>
   internal interface IFollowsVariable
   {
+    /// <summary>Where it is, if it's still on the page.</summary>
+    Rendering.RenderNode Place { get; }
+
     /// <summary>The variable was written to, whole or in part, whether or not its value changed.</summary>
     void VariableWritten();
   }

@@ -25,6 +25,15 @@ namespace Harlowe.Runtime
       return count;
     }
 
+    /// <summary>The first <paramref name="count"/> code points, or all of them if there are fewer.</summary>
+    public static string First(string s, int count)
+    {
+      int end = 0;
+      for (; count > 0 && end < s.Length; count--)
+        end += char.IsHighSurrogate(s[end]) && end + 1 < s.Length && char.IsLowSurrogate(s[end + 1]) ? 2 : 1;
+      return s.Substring(0, end);
+    }
+
     /// <summary>
     /// Splits <paramref name="s"/> into a list of single-code-point strings —
     /// each entry is one character (a surrogate pair stays a single two-char

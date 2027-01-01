@@ -99,12 +99,21 @@ namespace Harlowe.Runtime.Rendering
             // A [[link]] renders inside <tw-expression> in reference.
             Collect(link, span, true, slots, ref spanCount);
             break;
+          case RenderControlNode control:
+            if (HoldsText(control)) slots.Add(new Slot { Parent = container, Span = span, Solid = true });
+            Collect(control, span, true, slots, ref spanCount);
+            break;
           case IRenderContainer nested:
             Collect(nested, span, solid, slots, ref spanCount);
             break;
         }
       }
     }
+
+    /// <summary>Whether reference's element for a control has a text node in it, which keeps the space after it: a <c>&lt;textarea&gt;</c>'s text or a <c>&lt;select&gt;</c>'s options, but not what's typed in an <c>&lt;input&gt;</c>.</summary>
+    private static bool HoldsText(RenderControlNode node)
+      => node.Control != null && (node.Control.Kind == InputControlKind.Dropdown
+        || (node.Control.Kind == InputControlKind.TextBox && node.Control.Text.Length > 0));
 
     private static bool IsOnlyLineBreaks(string text)
     {
@@ -415,6 +424,10 @@ namespace Harlowe.Runtime.Rendering
             break;
           case RenderLinkNode link:
             CollectRendered(link, true, slots);
+            break;
+          case RenderControlNode control:
+            if (HoldsText(control)) slots.Add(new Slot { Parent = container, Solid = true });
+            CollectRendered(control, true, slots);
             break;
           case IRenderContainer nested:
             CollectRendered(nested, solid, slots);

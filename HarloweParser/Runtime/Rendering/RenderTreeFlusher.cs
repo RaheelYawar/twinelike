@@ -26,7 +26,7 @@ namespace Harlowe.Runtime.Rendering
       FlushChildren(root.Children, new OutputFeatureAdapter(output));
     }
 
-    private static void FlushChildren(List<RenderNode> children, ILinkLabelOutput output)
+    private static void FlushChildren(List<RenderNode> children, OutputFeatureAdapter output)
     {
       for (int i = 0; i < children.Count; i++) FlushNode(children[i], output);
     }
@@ -48,7 +48,7 @@ namespace Harlowe.Runtime.Rendering
       return true;
     }
 
-    private static void FlushNode(RenderNode node, ILinkLabelOutput output)
+    private static void FlushNode(RenderNode node, OutputFeatureAdapter output)
     {
       switch (node)
       {
@@ -76,6 +76,11 @@ namespace Harlowe.Runtime.Rendering
           break;
         case RenderErrorNode e:
           output.Error(e.Message);
+          break;
+        case RenderControlNode c:
+          if (c.Control != null) output.BeginControl(c.Control);
+          FlushChildren(c.Children, output);
+          if (c.Control != null) output.EndControl();
           break;
         case RenderStyleNode s:
           for (int i = 0; i < s.Styles.Count; i++) output.PushStyle(s.Styles[i]);

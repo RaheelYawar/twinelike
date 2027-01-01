@@ -106,7 +106,16 @@ public interface IRenderOutput
 }
 ```
 
-New output channels arrive as optional interfaces, so an adapter only receives what it opted into. Today there is one: implement `ILinkLabelOutput` (`BeginLink(target)`/`EndLink()`) and `result.ReplayTo(output)` delivers a link whose label carries styling, an image or other structure as a bracket around ordinary events. Without it, that link arrives as a plain `Link` with flattened text, or its target's name if it only has HTML such as an image, and still navigates. If you walk `Entries` instead of replaying them, set `session.OutputFeatures = OutputFeatures.LinkLabels` to see the brackets there.
+New output channels arrive as optional interfaces, so an adapter only receives what it opted into. Implement `ILinkLabelOutput` (`BeginLink(target)`/`EndLink()`) and `result.ReplayTo(output)` delivers a link whose label carries styling, an image or other structure as a bracket around ordinary events. Without it, that link arrives as a plain `Link` with flattened text, or its target's name if it only has HTML such as an image, and still navigates. If you walk `Entries` instead of replaying them, set `session.OutputFeatures = OutputFeatures.LinkLabels` to see the brackets there.
+
+Implement `IControlOutput` (`BeginControl(control)`/`EndControl()`), or set `OutputFeatures.Controls`, to receive text fields, dropdowns, checkboxes and meters. Each `InputControl` says what to draw, and when the player uses one, tell the session:
+
+```csharp
+var page = session.EnterText(control.Id, field.Text);   // or SetChecked(id, ticked), ChooseOption(id, index)
+if (page != null) Show(page);                           // null: nothing else changed, so leave the field alone
+```
+
+Without it, a checkbox or dropdown is a click region, a meter is text, and a text field is an error.
 
 ### Mapping to common engines
 
@@ -270,7 +279,7 @@ A story keeps the semantics of the Harlowe major it declares. `format-version` s
 | `(mouseout:)` and `-replace`/`-append`/`-prepend`/`-goto`/`-undo` variants | ✓ |
 | `(link:)`, `(link-replace:)`, `(link-reveal:)`, `(link-append:)`, `(link-repeat:)`, `(link-rerun:)`, `(link-goto:)`, `(link-undo:)` | ✓ |
 | `(cycling-link:)`, `(seq-link:)` / `(sequence-link:)`, with `bind` and `2bind` | ✓ |
-| `(link-reveal-goto:)`, `(link-fullscreen:)`, `(link-storylet:)` | ✗ |
+| `(link-reveal-goto:)`, `(link-fullscreen:)`, `(checkbox-fullscreen:)`, `(link-storylet:)` | ✗ |
 | `(live:)`, `(stop:)`, `(after:)` — on the host's clock, through `StorySession.Tick` | ✓ |
 | `(event:)`, `(more:)`, `exits` | ✗ |
 | `(hidden:)`, `(show:)`, `(hide:)`, `(rerun:)`, `(link-show:)`, `(hook:)` | ✓ |
@@ -278,7 +287,7 @@ A story keeps the semantics of the Harlowe major it declares. `format-version` s
 | `(transition:)` / `(t8n:)`, `(transition-time:)`, `-delay`, `-skip`, `-depart`, `-arrive` | ✓ |
 | Custom macros: `(macro:)`, `(output:)`, `(output-data:)`, `(error:)`, `(partial:)`, `($name:)` calls, typed variables, code hooks, `startup` passages | ✓ |
 | Macros the host game adds (`HostMacros`) | ✓ |
-| Input: `(input-box:)`, `(input:)`, `(dropdown:)`, `(checkbox:)`, `(meter:)` | ✗ |
+| Input: `(input:)`, `(input-box:)`, `(force-input:)`, `(force-input-box:)`, `(dropdown:)`, `(checkbox:)`, `(meter:)` | ✓ |
 | Dialogs: `(prompt:)`, `(confirm:)`, `(alert:)`, `(dialog:)` | ✗ |
 | `(visited:)`, `(redirect:)`, `(restart:)`, the `(doubleclick-…:)` macros, dates, sidebar icons, storylets | ✗ |
 

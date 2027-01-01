@@ -20,17 +20,13 @@ The tests and the bench run on desktop .NET, and `TEST-BENCH-PLAN.md` has the st
 
 In suggested order.
 
-### 1. Input controls (L)
-
-`(input-box:)`, `(input:)`, `(dropdown:)`, `(checkbox:)` and `(meter:)`, with their `force-` and `-fullscreen` forms. Files-005, egg.exe and Lamplight use them. `bind` and `2bind` work, in `(cycling-link:)` and `(seq-link:)`. These need an optional output feature, built as `ARCHITECTURE.md` says ("A new render channel"): an event with the control's id, kind, value and options, and a session method that takes the player's value back. A `2bind` control also changes when the story sets its variable.
-
-### 2. Dialogs that stop the passage (L)
+### 1. Dialogs that stop the passage (L)
 
 `(prompt:)`, `(confirm:)`, `(alert:)` and `(dialog:)`. `(prompt:)` is the missing macro most surveyed stories use, 16 of 156. In 3.3.9 the passage stops at the call and carries on with the answer. A render here runs to its end in one call, and an engine can't wait inside a frame.
 
 One way that fits: end the render at the dialog, let the host ask, then render the turn from its start with the answers so far, as undo and load already do. A dialog in a click or timed hook needs the page as it was before that hook ran, which nothing keeps yet. This also settles divergence #52, the offer to delete a save that can't load.
 
-### 3. Smaller gaps
+### 2. Smaller gaps
 
 | Gap | 3.3.9 | Here | Size |
 |---|---|---|---|
@@ -56,7 +52,7 @@ Much of a host isn't engine code: which style wins, CSS colours, animation keyfr
 
 ## Macros still missing
 
-With those above, these are the 124 names 3.3.9 has and Twinelike lacks, aliases included. Each is an in-prose error today.
+With those above, these are the 109 names 3.3.9 has and Twinelike lacks, aliases included. Each is an in-prose error today.
 
 | Family | Macros | What it takes |
 |---|---|---|
@@ -66,7 +62,7 @@ With those above, these are the 124 names 3.3.9 has and Twinelike lacks, aliases
 | Maths | `(sqrt:)`, `(pow:)`, `(exp:)`, `(log:)`, `(log2:)`, `(log10:)`, `(sin:)`, `(cos:)`, `(tan:)` | A line each in `MathMacro`, except the two-value `(pow:)`. Reference's `mathFilter` makes some non-finite results errors |
 | String patterns | The `(p:)` family, `(str-find:)`, `(digit-format:)` | A `Pattern` value, which `(unpack:)` patterns and datatypes in `(split:)`, `(trimmed:)` and `(str-replaced:)` also wait for |
 | Dates | `(current-date:)`, `(current-time:)`, `(monthday:)`, `(weekday:)` | A date the host can set, so replays and tests repeat |
-| Links and pages | `(link-reveal-goto:)`, `(link-fullscreen:)`, `(goto-url:)`, `(open-url:)`, `(page-url:)`, `(scroll:)`, `(action:)`, `(hooks-named:)`, and `(doubleclick-replace:)`, `-append`, `-prepend`, `-goto`, `-undo` | Mostly small. URLs, scrolling and full screen are requests to the host |
+| Links and pages | `(link-reveal-goto:)`, `(link-fullscreen:)`, `(checkbox-fullscreen:)`, `(goto-url:)`, `(open-url:)`, `(page-url:)`, `(scroll:)`, `(action:)`, `(hooks-named:)`, and `(doubleclick-replace:)`, `-append`, `-prepend`, `-goto`, `-undo` | Mostly small. URLs, scrolling and full screen are requests to the host |
 | Sidebar | `(icon-undo:)`, `(icon-redo:)`, `(icon-restart:)`, `(icon-counter:)`, `(icon-fullscreen:)` | Low priority: a host draws its own buttons from `CanUndo` and `CanRedo` |
 | Storylets | `(storylet:)`, `(open-storylets:)`, `(link-storylet:)`, `(exclusivity:)`, `(urgency:)`, `(metadata:)` | `when` lambdas, and reading each passage's declarations before the story starts |
 | Revision | `(append-with:)`, `(prepend-with:)`, `(replace-with:)`, `(enchant-in:)` | The existing revision and enchantment passes |

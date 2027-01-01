@@ -48,7 +48,8 @@ namespace Harlowe.Runtime
       Add(table, CommandRole.Takes, "print", "display", "link-undo", "verbatim-print", "verbatim-source", "link-show", "undo");
       Alias(table, "v6m-print", "verbatim-print");
       Alias(table, "v6m-source", "verbatim-source");
-      Add(table, CommandRole.Controls, "cycling-link", "seq-link");
+      Add(table, CommandRole.Controls, "cycling-link", "seq-link", "input", "force-input", "input-box", "force-input-box",
+        "dropdown", "checkbox", "meter");
       Alias(table, "sequence-link", "seq-link");
       Add(table, CommandRole.Reveals, "show", "rerun");
       Add(table, CommandRole.Moves, "go-to", "click-goto", "click-undo",

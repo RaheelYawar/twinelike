@@ -22,9 +22,14 @@ namespace Harlowe.Runtime
   /// blank in a label with HTML in it, such as an image: then it's the target,
   /// so the player has something to click.</para>
   ///
+  /// <para><b>Control lowering.</b> <see cref="IControlOutput"/> says what each
+  /// kind becomes. A click region standing for a control has the control's id,
+  /// which <see cref="StorySession.DispatchEvent"/> takes too. In a flat link
+  /// label a control adds only its label's text.</para>
+  ///
   /// <para>Stateful across a stream: use one instance per flush or replay.</para>
   /// </summary>
-  internal sealed class OutputFeatureAdapter : ILinkLabelOutput
+  internal sealed class OutputFeatureAdapter : ILinkLabelOutput, IControlOutput
   {
     private readonly IRenderOutput _inner;
 
@@ -35,6 +40,12 @@ namespace Harlowe.Runtime
     // The wrapped output's link-label support; null when labels are lowered here.
     private readonly ILinkLabelOutput _linkLabels;
 
+    // The wrapped output's control support; null when controls are lowered here.
+    private readonly IControlOutput _controls;
+
+    // Whether each open control, innermost last, was lowered to a click region.
+    private readonly Stack<bool> _controlRegions = new Stack<bool>();
+
     // Lowering state for the outermost open label. Depth counts nested brackets;
     // it stays 0 whenever _linkLabels is set, so every core channel forwards.
     private int _labelDepth;
@@ -44,18 +55,43 @@ namespace Harlowe.Runtime
     private List<string> _labelErrors;
 
     /// <summary>Wrap <paramref name="inner"/>, forwarding each feature it implements and lowering the rest.</summary>
-    public OutputFeatureAdapter(IRenderOutput inner, System.Func<string, string> escape = null) : this(inner, lowerLinkLabels: false, escape: escape) { }
+    public OutputFeatureAdapter(IRenderOutput inner, System.Func<string, string> escape = null)
+      : this(inner, OutputFeatures.LinkLabels | OutputFeatures.Controls, escape) { }
 
-    private OutputFeatureAdapter(IRenderOutput inner, bool lowerLinkLabels, System.Func<string, string> escape = null)
+    /// <summary>With only the features in <paramref name="forward"/> forwarded, whatever else <paramref name="inner"/> implements.</summary>
+    private OutputFeatureAdapter(IRenderOutput inner, OutputFeatures forward, System.Func<string, string> escape = null)
     {
       _inner = inner;
       _escape = escape;
-      _linkLabels = lowerLinkLabels ? null : inner as ILinkLabelOutput;
+      _linkLabels = (forward & OutputFeatures.LinkLabels) != 0 ? inner as ILinkLabelOutput : null;
+      _controls = (forward & OutputFeatures.Controls) != 0 ? inner as IControlOutput : null;
     }
 
     /// <summary>The link-label sink behind <paramref name="output"/>, seeing through an adapter. Null when the output would receive labels lowered.</summary>
     public static ILinkLabelOutput LinkLabelsOf(IRenderOutput output)
       => output is OutputFeatureAdapter adapter ? adapter._linkLabels : output as ILinkLabelOutput;
+
+    /// <summary>
+    /// Lowers every control in a finished, balanced stream, as an output without
+    /// <see cref="IControlOutput"/> receives it. Returns
+    /// <paramref name="entries"/> itself when it holds none.
+    /// </summary>
+    public static List<BufferedRenderOutput.Entry> LowerControls(List<BufferedRenderOutput.Entry> entries)
+    {
+      bool any = false;
+      for (int i = 0; i < entries.Count && !any; i++) any = entries[i].Kind == BufferedRenderOutput.Kind.BeginControl;
+      if (!any) return entries;
+      var lowered = new BufferedRenderOutput();
+      var adapter = new OutputFeatureAdapter(lowered, OutputFeatures.None);
+      for (int i = 0; i < entries.Count; i++)
+      {
+        if (entries[i].Kind == BufferedRenderOutput.Kind.BeginControl || entries[i].Kind == BufferedRenderOutput.Kind.EndControl)
+          entries[i].ReplayTo(adapter);
+        else
+          lowered.Entries.Add(entries[i]);
+      }
+      return lowered.Entries;
+    }
 
     /// <summary>
     /// Lower every bracket in a finished, balanced stream to a flat
@@ -86,7 +122,7 @@ namespace Harlowe.Runtime
     private static int LowerLabel(List<BufferedRenderOutput.Entry> entries, int begin, List<BufferedRenderOutput.Entry> lowered)
     {
       var capture = new BufferedRenderOutput();
-      var adapter = new OutputFeatureAdapter(capture, lowerLinkLabels: true);
+      var adapter = new OutputFeatureAdapter(capture, OutputFeatures.Controls);
       var label = new List<BufferedRenderOutput.Entry>();
       int depth = 0;
       int i = begin;
@@ -201,6 +237,60 @@ namespace Harlowe.Runtime
       _inner.Link(text, target);
       if (errors == null) return;
       for (int i = 0; i < errors.Count; i++) _inner.Error(errors[i]);
+    }
+
+    public void BeginControl(InputControl control)
+    {
+      if (control == null) throw new System.ArgumentNullException(nameof(control));
+      if (_labelDepth > 0)
+      {
+        InLabel(control);
+        return;
+      }
+      if (_controls != null)
+      {
+        _controls.BeginControl(control);
+        return;
+      }
+      bool isRegion = control.Kind == InputControlKind.Dropdown || control.Kind == InputControlKind.Checkbox;
+      _controlRegions.Push(isRegion);
+      if (isRegion) _inner.BeginInteractive(new InteractiveRegion { Id = control.Id, Kind = InteractionKind.Click, IsLink = true });
+      switch (control.Kind)
+      {
+        case InputControlKind.Dropdown:
+          LoweredText(control.Options[control.Selected]);
+          break;
+        case InputControlKind.Checkbox:
+          _inner.Text(control.IsChecked ? "[x] " : "[ ] ");
+          break;
+        case InputControlKind.Meter:
+          if (!control.HasLabel) _inner.Text(Percent(control));
+          break;
+        default:
+          _inner.Error("This game can't show a text field here yet.");
+          break;
+      }
+    }
+
+    private static string Percent(InputControl control) => HarloweValue.FormatNumber(System.Math.Round(control.FillPercent)) + "%";
+
+    /// <summary>A control in a flat link label: the text it shows, if any. A label with no more than a field in it shows the passage's name.</summary>
+    internal void InLabel(InputControl control)
+    {
+      if (_labelDepth == 0) return;
+      _labelHasHtml = true;
+      string text = control.Kind == InputControlKind.Dropdown ? control.Options[control.Selected]
+        : control.Kind == InputControlKind.Meter && !control.HasLabel ? Percent(control) : string.Empty;
+      _labelText.Append(_escape == null ? text : _escape(text));
+    }
+
+    private void LoweredText(string text) => _inner.Text(_escape == null ? text : _escape(text));
+
+    public void EndControl()
+    {
+      if (_labelDepth > 0) return;
+      if (_controls != null) _controls.EndControl();
+      else if (_controlRegions.Count > 0 && _controlRegions.Pop()) _inner.EndInteractive();
     }
   }
 }

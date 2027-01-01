@@ -650,13 +650,13 @@ namespace Harlowe.Runtime
                 RunMove(command, changer);
               // The link takes the changer's styles; what it reveals takes all of it.
               else if (BuiltinCommands.CanonicalName(command.BuiltinName) == "link-show" && !changer.HasOutputPatch)
-                ApplyToCommand(changer.WithTransitionDeferred(), renderer => renderer.RunLink(() => Macros.LinkShowMacro.Plant(command.Arguments, _context, changer)));
+                ApplyToCommand(changer.WithTransitionDeferred(), renderer => renderer.Plant(() => Macros.LinkShowMacro.Plant(command.Arguments, _context, changer)));
               // So does (link-undo:)'s link, and undoing with it plays the
               // changer's passage transition. When nothing can be undone there's
               // no link, and its second string takes all of the changer. Which it
               // shows is settled now, even if a click shows it later.
               else if (BuiltinCommands.CanonicalName(command.BuiltinName) == "link-undo" && Macros.LinkUndoMacro.ShowsLink(_context) && !changer.HasOutputPatch)
-                ApplyToCommand(changer.WithTransitionDeferred(), renderer => renderer.RunLink(() => Macros.LinkUndoMacro.Show(command.Arguments, _context, true, changer)), aroundLink: true);
+                ApplyToCommand(changer.WithTransitionDeferred(), renderer => renderer.Plant(() => Macros.LinkUndoMacro.Show(command.Arguments, _context, true, changer)), aroundLink: true);
               else if (changer.IsVerbatim) ApplyToCommand(changer, renderer => renderer.RunVerbatim(command.BuiltinName, command.Arguments));
               else ApplyToCommand(changer, renderer => renderer.RunBuiltin(command.BuiltinName, command.Arguments));
             };
@@ -673,15 +673,13 @@ namespace Harlowe.Runtime
 
     /// <summary>
     /// An input control with a changer before it. It's made first, which sets
-    /// the variable whatever the changer then does with it. The changer's
-    /// transition waits for what a click shows, as reference's
-    /// <c>transitionDeferred</c> makes it.
+    /// the variable whatever the changer then does with it.
     /// </summary>
     private void RunControl(CommandValue command, Changer changer)
     {
       var control = _registry.ControlMacro(command.BuiltinName).Make(command.Arguments, _context, changer, out var error);
       if (control == null) _output.Error(error.ErrorMessage);
-      else ApplyToCommand(changer.WithTransitionDeferred(), renderer => renderer.RunLink(() =>
+      else ApplyToCommand(control.DefersTransition ? changer.WithTransitionDeferred() : changer, renderer => renderer.Plant(() =>
       {
         control.Show(_context);
         return null;
@@ -891,8 +889,8 @@ namespace Harlowe.Runtime
       RunBuiltin(name, args);
     }
 
-    /// <summary>Plants the link of a <c>(link-show:)</c> or <c>(link-undo:)</c> with a changer written before it, which what the link reveals, or what takes its place, needs too.</summary>
-    private void RunLink(System.Func<HarloweValue> plant)
+    /// <summary>Plants the link of a <c>(link-show:)</c> or <c>(link-undo:)</c> with a changer written before it, which what the link reveals, or what takes its place, needs too. An input control goes in the same way.</summary>
+    private void Plant(System.Func<HarloweValue> plant)
     {
       var priorOutput = _context.Output;
       _context.Output = _output;

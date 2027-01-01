@@ -47,7 +47,7 @@ namespace Twinelike.Probe
       "(for: each _i, ...(range: 1, 200))[", "(for: each _i, ...(range: 1, 2000))[(set: $x to (a: $x))]$x", "(for: each _i, ...(range: 1, 2000))[(set: $x to (ds: $x))]$x", "(print: (ds: ...(range: 1, 50)) matches (ds: ...num, ...(range: 1, 40), \"x\"))",
     };
 
-    private static int _rendered, _inProseErrors, _dispatched;
+    private static int _rendered, _inProseErrors, _dispatched, _controlsUsed;
 
     /// <summary>
     /// Runs up to <paramref name="count"/> mutated stories, for at most 150 seconds
@@ -95,7 +95,7 @@ namespace Twinelike.Probe
 
       var o = new StringBuilder();
       o.AppendLine($"mutated stories run: {ran} from {bodies.Count} passages in {clock.Elapsed.TotalSeconds:F0}s");
-      o.AppendLine($"harness check: {_rendered} rendered non-empty, {_inProseErrors} showed an in-prose error, {_dispatched} click dispatches");
+      o.AppendLine($"harness check: {_rendered} rendered non-empty, {_inProseErrors} showed an in-prose error, {_dispatched} click dispatches, {_controlsUsed} controls used");
       int total = 0;
       foreach (var kv in groups) total += kv.Value.n;
       o.AppendLine($"uncaught exceptions: {total} in {groups.Count} distinct places; hangs over 10s: {hangs.Count}");
@@ -191,6 +191,19 @@ namespace Twinelike.Probe
         if (id == null) break;
         Interlocked.Increment(ref _dispatched);
         result = session.DispatchEvent(id);
+      }
+      session.OutputFeatures = OutputFeatures.Controls;
+      for (int n = 0; n < 4; n++)
+      {
+        var controls = new List<InputControl>();
+        foreach (var e in session.DispatchEvent(null).Entries) if (e.Control != null) controls.Add(e.Control);
+        if (n >= controls.Count) break;
+        Interlocked.Increment(ref _controlsUsed);
+        var control = controls[n];
+        session.EnterText(control.Id, "typed\n$v''");
+        session.SetChecked(control.Id, !control.IsChecked);
+        session.ChooseOption(control.Id, 1);
+        session.DispatchEvent(control.Id);
       }
       // Lets (live:) and (after:) hooks render: a first frame, then a few long
       // ones, every other one with a key held.

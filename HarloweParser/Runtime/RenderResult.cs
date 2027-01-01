@@ -22,8 +22,8 @@ namespace Harlowe.Runtime
     /// <summary>
     /// False when the result renders a passage from its start: from
     /// <see cref="StorySession.Render"/>, <see cref="StorySession.Goto"/>, or a
-    /// <see cref="StorySession.DispatchEvent"/> or <see cref="StorySession.Tick(double, bool)"/>
-    /// that went to a passage, undid a turn or loaded a game. True when it's the
+    /// <see cref="StorySession.DispatchEvent"/>, <see cref="StorySession.Tick(double, bool)"/>
+    /// or use of a control that went to a passage, undid a turn or loaded a game. True when it's the
     /// page already shown, changed or not, including a refused
     /// <see cref="StorySession.Goto"/>. <see cref="PassageName"/> can't tell
     /// these apart, since a navigation can land on the passage already shown.
@@ -69,23 +69,33 @@ namespace Harlowe.Runtime
     /// </summary>
     public List<BufferedRenderOutput.Entry> Entries;
 
+    /// <summary>The entries with the page's controls in them, when <see cref="Entries"/> has lowered them. Null otherwise.</summary>
+    internal List<BufferedRenderOutput.Entry> WithControls;
+
     /// <summary>
     /// Replay <see cref="Entries"/>, including any edits the host made to the
     /// list, through <paramref name="output"/>. An output implementing
     /// <see cref="ILinkLabelOutput"/> receives structured link labels as
     /// brackets whatever the session's <see cref="StorySession.OutputFeatures"/>;
-    /// any other output receives them as flat links. An unmatched bracket in a
-    /// hand-built list is repaired, so a label is never lost. Null-safe on
+    /// any other output receives them as flat links. An unmatched link or control
+    /// bracket in a hand-built list is repaired, so a label is never lost. Null-safe on
     /// <paramref name="output"/> and <see cref="Entries"/>.
+    ///
+    /// <para>An output implementing <see cref="IControlOutput"/> receives the
+    /// page's controls too. On a page that has any, edits to
+    /// <see cref="Entries"/> reach such an output only when the session's
+    /// <see cref="StorySession.OutputFeatures"/> include
+    /// <see cref="OutputFeatures.Controls"/>.</para>
     /// </summary>
     public void ReplayTo(IRenderOutput output)
     {
       if (output == null || Entries == null) return;
+      var entries = WithControls != null && output is IControlOutput ? WithControls : Entries;
       var sink = new OutputFeatureAdapter(output);
-      int openLinks = 0;
-      for (int i = 0; i < Entries.Count; i++)
+      int openLinks = 0, openControls = 0;
+      for (int i = 0; i < entries.Count; i++)
       {
-        var entry = Entries[i];
+        var entry = entries[i];
         if (entry.Kind == BufferedRenderOutput.Kind.BeginLink)
         {
           openLinks++;
@@ -95,8 +105,18 @@ namespace Harlowe.Runtime
           if (openLinks == 0) continue;
           openLinks--;
         }
+        else if (entry.Kind == BufferedRenderOutput.Kind.BeginControl)
+        {
+          openControls++;
+        }
+        else if (entry.Kind == BufferedRenderOutput.Kind.EndControl)
+        {
+          if (openControls == 0) continue;
+          openControls--;
+        }
         entry.ReplayTo(sink);
       }
+      for (; openControls > 0; openControls--) sink.EndControl();
       for (; openLinks > 0; openLinks--) sink.EndLink();
     }
   }

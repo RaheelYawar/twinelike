@@ -26,6 +26,7 @@ namespace Twinelike.Cases
         case "live": return Json.Write(Steps.Live(read));
         case "styles": return Json.Write(Styles.Play(read));
         case "link-t8n": return Json.Write(Styles.LinkTransitions(read));
+        case "controls": return Json.Write(Controls.Play(read));
         case "moves": return Json.Write(Moves.Play(read));
         case "walks": return Json.Write(Walks.Play(read, readFile));
         default: return null;

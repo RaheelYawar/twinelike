@@ -396,6 +396,19 @@ namespace Harlowe.Runtime.Rendering
     public List<RenderNode> Children { get; } = new List<RenderNode>();
   }
 
+  /// <summary>
+  /// A text field, dropdown, checkbox or meter. Its <see cref="Children"/> are its
+  /// label. Flushes as an <see cref="IControlOutput.BeginControl"/> /
+  /// <see cref="IControlOutput.EndControl"/> bracket around them.
+  /// </summary>
+  public class RenderControlNode : RenderNode, IRenderContainer
+  {
+    /// <summary>The control as it is now, or null once an error has taken its place, which leaves only the label.</summary>
+    public InputControl Control;
+
+    public List<RenderNode> Children { get; } = new List<RenderNode>();
+  }
+
   /// <summary>Top of a passage render. The tree a <see cref="RenderTreeBuilder"/> produces.</summary>
   public class RenderRoot : RenderNode, IRenderContainer, IHideable
   {
@@ -564,6 +577,7 @@ namespace Harlowe.Runtime.Rendering
           case RenderErrorNode error: cost += error.Message?.Length ?? 0; break;
           case RenderHtmlNode html: cost += html.RawHtml?.Length ?? 0; break;
           case RenderLinkNode link: cost += link.Target?.Length ?? 0; break;
+          case RenderControlNode control when control.Control != null: cost += control.Control.Size; break;
         }
         if (nodes[i] is IRenderContainer container) cost += SpliceCost(container.Children);
       }
@@ -615,6 +629,23 @@ namespace Harlowe.Runtime.Rendering
       {
         if (match(children[i])) results.Add(children[i]);
         if (children[i] is IRenderContainer c) CollectWhere(c, match, results);
+      }
+    }
+
+    /// <summary>Adds the controls and hooks under <paramref name="container"/> to <paramref name="into"/>, those a <c>(hide:)</c> has put away included.</summary>
+    internal static void CollectKept(IRenderContainer container, HashSet<RenderNode> into)
+    {
+      if (container == null) return;
+      CollectKept(container.Children, into);
+      if (container is IHideable hideable && hideable.HiddenContent?.Detached != null) CollectKept(hideable.HiddenContent.Detached, into);
+    }
+
+    private static void CollectKept(List<RenderNode> nodes, HashSet<RenderNode> into)
+    {
+      for (int i = 0; i < nodes.Count; i++)
+      {
+        if (nodes[i] is RenderHookNode || nodes[i] is RenderControlNode) into.Add(nodes[i]);
+        CollectKept(nodes[i] as IRenderContainer, into);
       }
     }
 

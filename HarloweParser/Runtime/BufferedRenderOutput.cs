@@ -17,12 +17,12 @@ namespace Harlowe.Runtime
   /// out-of-band metadata. To inspect styling, walk <see cref="Entries"/> for
   /// <see cref="Kind.PushStyle"/>/<see cref="Kind.PopStyle"/>.</para>
   /// </summary>
-  public class BufferedRenderOutput : ILinkLabelOutput
+  public class BufferedRenderOutput : ILinkLabelOutput, IControlOutput
   {
-    /// <summary>Kind tag for an entry in <see cref="Entries"/>. <see cref="BeginLink"/> and <see cref="EndLink"/> belong to the optional <see cref="ILinkLabelOutput"/> feature: a session's <see cref="RenderResult.Entries"/> contains them only when the host sets <see cref="OutputFeatures.LinkLabels"/>.</summary>
-    public enum Kind { Text, Html, Link, Error, PushStyle, PopStyle, BeginInteractive, EndInteractive, BeginLink, EndLink }
+    /// <summary>Kind tag for an entry in <see cref="Entries"/>. <see cref="BeginLink"/> and <see cref="EndLink"/> belong to the optional <see cref="ILinkLabelOutput"/> feature: a session's <see cref="RenderResult.Entries"/> contains them only when the host sets <see cref="OutputFeatures.LinkLabels"/>. So do <see cref="BeginControl"/> and <see cref="EndControl"/>, with <see cref="IControlOutput"/> and <see cref="OutputFeatures.Controls"/>.</summary>
+    public enum Kind { Text, Html, Link, Error, PushStyle, PopStyle, BeginInteractive, EndInteractive, BeginLink, EndLink, BeginControl, EndControl }
 
-    /// <summary>One recorded callback. <see cref="Target"/> is non-null only for <see cref="Kind.Link"/> and <see cref="Kind.BeginLink"/>; <see cref="Style"/> is non-null only for <see cref="Kind.PushStyle"/>; <see cref="Region"/> is non-null only for <see cref="Kind.BeginInteractive"/>.</summary>
+    /// <summary>One recorded callback. <see cref="Target"/> is non-null only for <see cref="Kind.Link"/> and <see cref="Kind.BeginLink"/>; <see cref="Style"/> is non-null only for <see cref="Kind.PushStyle"/>; <see cref="Region"/> is non-null only for <see cref="Kind.BeginInteractive"/>; <see cref="Control"/> is non-null only for <see cref="Kind.BeginControl"/>.</summary>
     public class Entry
     {
       public Kind Kind;
@@ -30,6 +30,7 @@ namespace Harlowe.Runtime
       public string Target;
       public StyleSpec Style;
       public InteractiveRegion Region;
+      public InputControl Control;
 
       // On a Link that stands in for a structured label: the label's events,
       // minus its errors (those stay separate entries after the link), and the
@@ -52,7 +53,9 @@ namespace Harlowe.Runtime
       /// <see cref="Kind.BeginLink"/>/<see cref="Kind.EndLink"/> entry can't be
       /// lowered on its own, so replaying one into an output without
       /// <see cref="ILinkLabelOutput"/> throws
-      /// <see cref="System.NotSupportedException"/>.</para>
+      /// <see cref="System.NotSupportedException"/>, and so does replaying a
+      /// <see cref="Kind.BeginControl"/>/<see cref="Kind.EndControl"/> entry into
+      /// one without <see cref="IControlOutput"/>.</para>
       ///
       /// <para>The <c>default</c> arm throws rather than dropping the entry:
       /// an unmapped channel would silently vanish from every replayed render,
@@ -69,6 +72,8 @@ namespace Harlowe.Runtime
           case Kind.Link: ReplayLink(output); break;
           case Kind.BeginLink: RequireLinkLabels(output).BeginLink(Target); break;
           case Kind.EndLink: RequireLinkLabels(output).EndLink(); break;
+          case Kind.BeginControl: RequireControls(output).BeginControl(Control); break;
+          case Kind.EndControl: RequireControls(output).EndControl(); break;
           case Kind.Error: output.Error(Content); break;
           case Kind.PushStyle: output.PushStyle(Style); break;
           case Kind.PopStyle: output.PopStyle(); break;
@@ -89,15 +94,21 @@ namespace Harlowe.Runtime
           output.Link(Content, Target);
           return;
         }
-        labels.BeginLink(Target);
+        // Through an adapter, for an output that takes labels but not the controls in one.
+        var sink = output as OutputFeatureAdapter ?? new OutputFeatureAdapter(output);
+        sink.BeginLink(Target);
         for (int i = 0; i < StructuredLabel.Count; i++)
-          StructuredLabel[i].ReplayTo(labels);
-        labels.EndLink();
+          StructuredLabel[i].ReplayTo(sink);
+        sink.EndLink();
       }
 
       private static ILinkLabelOutput RequireLinkLabels(IRenderOutput output)
         => output as ILinkLabelOutput ?? throw new System.NotSupportedException(
           "This entry is part of a structured link label, which a plain IRenderOutput can't receive. Implement ILinkLabelOutput, or replay the whole list with RenderResult.ReplayTo, which flattens the label into a Link.");
+
+      private static IControlOutput RequireControls(IRenderOutput output)
+        => output as IControlOutput ?? throw new System.NotSupportedException(
+          "This entry is part of a control such as an (input-box:), which a plain IRenderOutput can't receive. Implement IControlOutput, or replay the whole list with RenderResult.ReplayTo, which puts the nearest thing in its place.");
     }
 
     /// <summary>Ordered log of every render call.</summary>
@@ -142,6 +153,10 @@ namespace Harlowe.Runtime
       Entries.Add(new Entry { Kind = Kind.EndLink });
       if (_linkDepth > 0) _linkDepth--;
     }
+
+    void IControlOutput.BeginControl(InputControl control) => Entries.Add(new Entry { Kind = Kind.BeginControl, Control = control });
+
+    void IControlOutput.EndControl() => Entries.Add(new Entry { Kind = Kind.EndControl });
 
     void IRenderOutput.Error(string message)
     {

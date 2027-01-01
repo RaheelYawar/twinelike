@@ -21,6 +21,8 @@
     "about": "The page after each click, through (link:), (click:), (show:) and (hide:), and on a link whose label holds an error (label-errors)." },
   { "suite": "bind", "probe": "clicks", "sets": ["cycling", "cycling2", "cycling3", "cycling4", "cycling5"],
     "about": "bind and 2bind, and the page after each click of a (cycling-link:) or (seq-link:)." },
+  { "suite": "controls", "probe": "controls", "sets": ["controls", "controls2", "controls3"],
+    "about": "(input:), (force-input:), (input-box:), (force-input-box:), (dropdown:), (checkbox:) and (meter:), after each thing the player does to them, alone and in a grid of places they can go." },
   { "suite": "nav", "probe": "nav", "sets": ["nav", "nav2", "nav3", "seed", "undo", "forget", "mock"],
     "about": "startup passages, navigation and undo, (seed:) across turns, (undo:), (forget-undos:) and (forget-visits:), and the debug-mode (mock-visits:) and (mock-turns:)." },
   { "suite": "live", "probe": "live", "sets": ["live1", "live2", "live5", "live6"],

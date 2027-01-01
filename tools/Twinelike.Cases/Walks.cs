@@ -51,7 +51,7 @@ namespace Twinelike.Cases
     private List<object> PlayOne(Json c, Func<string, string> readFile)
     {
       var transcript = new List<object>();
-      var session = new StorySession(LoadStory(c, readFile), (int)c["seed"].Number);
+      var session = new StorySession(LoadStory(c, readFile), (int)c["seed"].Number) { OutputFeatures = OutputFeatures.Controls };
       Snap snap = null;
       foreach (var step in c["steps"].Items)
       {

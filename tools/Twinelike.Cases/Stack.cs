@@ -60,6 +60,11 @@ namespace Twinelike.Cases
       Add("rev-many", Repeat("|a>[x]", 200) + "(replace: ?a)[(append: ?a)[(append: ?a)[(append: ?a)[q]]]]");
       Add("rev-nest", "|a>[x]|a>[y]" + Nest("(append: ?a)[", "]", 120, "q"));
       Add("rev-display", "|a>[x](replace: ?a)[(display: 'again3')]");
+      Add("bind-chain", "(set: $a to (a: 1))(print: bind $a" + Repeat("'s 1st", 20000) + ")");
+      Add("bind-ring", "(set: $a to \"1(set: $v to $b)\", $b to \"2(set: $v to $a)\")(cycling-link: 2bind $v, $a, $b)");
+      Add("meter-self", "(set: $v to 1)(meter: bind $v, 9, \"X\", \"" + Nest("[", "]", 60, "(set: $v to it + 1)(set: $v to it + 1)$v") + "\")");
+      Add("meter-ring", "(set: $v to 1, $w to 1)(meter: bind $v, 9, \"X\", \"(set: $w to it + 1)\")(meter: bind $w, 9, \"X\", \"(set: $v to it + 1)\")");
+      Add("meter-nest", "(set: $v to 1, $m to \"(meter: bind $v, 9, 'X', $m)\")$m");
       const string Grow = "(set: $d to 0)(for: each _i, ...(range: 1, 150000))[(set: $d to {0})]";
       foreach (var (name, wrap) in new[] { ("array", "(a: $d)"), ("ds", "(ds: $d)"), ("dm", "(dm: \"k\", $d)") })
       {

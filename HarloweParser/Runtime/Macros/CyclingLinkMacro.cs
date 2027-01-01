@@ -105,6 +105,10 @@ namespace Harlowe.Runtime.Macros
         _isVerbatim = attached != null && attached.IsVerbatim;
       }
 
+      public bool DefersTransition => true;
+
+      public RenderNode Place => _anchor;
+
       public void Show(MacroContext context)
       {
         _context = context;
@@ -115,7 +119,8 @@ namespace Harlowe.Runtime.Macros
           return;
         }
 
-        if (_click == null)
+        bool isNew = _click == null;
+        if (isNew)
         {
           _click = new Interaction
           {
@@ -128,17 +133,18 @@ namespace Harlowe.Runtime.Macros
             Styles = _styles,
             RenderDeferredHook = Advance,
           };
-          if (context.IsPage(builder))
-          {
-            context.Interactions.Add(_click);
-            // An empty string at the start leaves nothing for a 2bind to change, as measured.
-            if (_bind != null && _bind.IsTwoWay && text.Length > 0) context.Follow(_bind, this);
-          }
         }
         else if (_anchor != null)
         {
           _anchor.Children.Clear();
           _anchor.RevealRegionId = null;
+        }
+        // One that was off the page for a while may have been forgotten.
+        if (context.IsPage(builder) && (isNew || !context.Interactions.Contains(_click)))
+        {
+          context.Interactions.Add(_click);
+          // An empty string at the start leaves nothing for a 2bind to change, as measured.
+          if (_bind != null && _bind.IsTwoWay && text.Length > 0) context.Follow(_bind, this);
         }
         _click.TempScopes = context.Store?.CaptureScopeChain();
 

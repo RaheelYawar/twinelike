@@ -87,8 +87,15 @@ namespace Harlowe.Runtime
   /// <c>a[data-interaction="Click"] .enchantment-button</c>, for a one-shot
   /// <c>(change: ?link, (button:))</c> on a <c>(link:)</c>, which puts the
   /// button span inside the anchor.</para>
+  ///
+  /// <para><b>Controls</b> are form elements with the control's id in
+  /// <c>data-control-id</c>, for the page's script to call the session with at
+  /// each <c>input</c> event: an <c>&lt;input&gt;</c>, a <c>&lt;textarea&gt;</c>,
+  /// a <c>&lt;select&gt;</c> whose option indexes are
+  /// <see cref="InputControl.Options"/>'s, and a checkbox inside its
+  /// <c>&lt;label&gt;</c>. A meter is a span whose background is its bar.</para>
   /// </summary>
-  public class HtmlRenderOutput : ILinkLabelOutput
+  public class HtmlRenderOutput : ILinkLabelOutput, IControlOutput
   {
     /// <summary>
     /// Default <c>href</c> emitted on interactive anchors. <c>javascript:void(0)</c>
@@ -221,6 +228,67 @@ namespace Harlowe.Runtime
     }
 
     public void EndInteractive() => _inner.StyleTag("</a>");
+
+    // What closes each open control, innermost last.
+    private readonly Stack<string> _controlEnds = new Stack<string>();
+
+    /// <summary>Writes a control as the element the class summary gives for it.</summary>
+    public void BeginControl(InputControl control)
+    {
+      if (control == null) throw new System.ArgumentNullException(nameof(control));
+      _inner.InLabel(control);
+      string id = " data-control-id=\"" + EscapeAttribute(control.Id) + "\"";
+      string end = string.Empty;
+      switch (control.Kind)
+      {
+        case InputControlKind.TextField:
+          _inner.StyleTag("<input type=\"text\"" + id + " value=\"" + EscapeAttribute(control.Text) + "\" style=\"" + Placement(control) + "\">");
+          break;
+        case InputControlKind.TextBox:
+          // A browser drops one line break straight after the tag.
+          _inner.StyleTag("<textarea" + id + " rows=\"" + control.Rows.ToString(CultureInfo.InvariantCulture) + "\" style=\"" + Placement(control) + "\">\n"
+            + EscapeText(control.Text) + "</textarea>");
+          break;
+        case InputControlKind.Dropdown:
+          var menu = new StringBuilder("<select" + id + ">");
+          for (int i = 0; i < control.Options.Count; i++)
+          {
+            string option = control.Options[i];
+            menu.Append(option.Length == 0 ? "<option disabled>" : i == control.Selected ? "<option selected>" : "<option>")
+              .Append(option.Length == 0 ? "\u2500\u2500\u2500" : EscapeText(option)).Append("</option>");
+          }
+          _inner.StyleTag(menu.Append("</select>").ToString());
+          break;
+        case InputControlKind.Checkbox:
+          _inner.StyleTag("<label><input type=\"checkbox\"" + id + (control.IsChecked ? " checked>" : ">"));
+          end = "</label>";
+          break;
+        case InputControlKind.Meter:
+          _inner.StyleTag("<span" + id + " style=\"" + Placement(control) + "height:1.5em;" + Bar(control) + "\">");
+          end = "</span>";
+          break;
+      }
+      _controlEnds.Push(end);
+    }
+
+    public void EndControl()
+    {
+      if (_controlEnds.Count == 0) return;
+      string end = _controlEnds.Pop();
+      if (end.Length > 0) _inner.StyleTag(end);
+    }
+
+    private static string Placement(InputControl control)
+      => "display:block;box-sizing:border-box;margin-left:" + Percent(control.MarginLeftPercent) + ";width:" + Percent(control.WidthPercent) + ";";
+
+    private static string Bar(InputControl control)
+    {
+      string color = EscapeAttribute(control.Color ?? "hsla(0,0%,50%,0.5)");
+      string side = control.Alignment == TextAlignment.Center ? "center" : control.Alignment == TextAlignment.Right ? "right" : "left";
+      return "text-align:" + side + ";background:linear-gradient(" + color + "," + color + ") " + side + "/" + Percent(control.FillPercent) + " 100% no-repeat;";
+    }
+
+    private static string Percent(double value) => HarloweValue.FormatNumber(value) + "%";
 
     public void PushStyle(StyleSpec style)
     {

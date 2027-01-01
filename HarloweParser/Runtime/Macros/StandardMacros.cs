@@ -91,6 +91,13 @@ namespace Harlowe.Runtime.Macros
       registry.Register(new CyclingLinkMacro(isSequence: false));
       registry.Register(new CyclingLinkMacro(isSequence: true));
       registry.Register(new CyclingLinkMacro(isSequence: true, name: "sequence-link"));
+      registry.Register(new TextFieldMacro("input", isForced: false, isBox: false));
+      registry.Register(new TextFieldMacro("force-input", isForced: true, isBox: false));
+      registry.Register(new TextFieldMacro("input-box", isForced: false, isBox: true));
+      registry.Register(new TextFieldMacro("force-input-box", isForced: true, isBox: true));
+      registry.Register(new DropdownMacro());
+      registry.Register(new CheckboxMacro());
+      registry.Register(new MeterMacro());
       registry.Register(new RerunMacro());
       // "data-names" also covers reference's "datanames", which normalizes the same.
       registry.Register(new DatamapListMacro("dm-names", DatamapListMacro.Part.Names));

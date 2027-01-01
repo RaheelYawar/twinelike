@@ -2,7 +2,7 @@
 
 What an author or player can see differ between Twinelike and real Harlowe 3.3.9, in macros and syntax that work in both. Missing macros and bugs worth fixing are in `TODO.md`. Differences between Harlowe's own majors are in `COMPATIBILITY.md`, so ask which major a behaviour belongs to before adding it here.
 
-**41 active, all low severity: 18 deliberate, one partly (#55).** Numbers are permanent, because code, tests and other docs cite them. A fixed entry moves to the [table at the end](#fixed), and #27 was never used.
+**42 active, all low severity: 19 deliberate, one partly (#55).** Numbers are permanent, because code, tests and other docs cite them. A fixed entry moves to the [table at the end](#fixed), and #27 was never used.
 
 ## What a host will notice
 
@@ -17,6 +17,7 @@ Most entries need an unusual passage to show. These affect the game around the s
 | Text | A stray `<name\|` shows as text (#45), and `"\0"` is a NUL character, which can cut a string short in native code (#55) |
 | Printed values | A datamap is `name:value` text in name order, not a table (#26) |
 | Clicks | One click fires one region, so `(for:)` with `(click:)` is an error (#43). A `(cycling-link:)` changes at each click whatever is attached to it (#69) |
+| Input controls | Their text isn't page text, so `(replace:)` can't change it (#70) |
 | Styles | A transition on `?page` plays once (#67), `(enchant:)` can't `(collapse:)` (#48), and four combinations of styles come out differently (#68) |
 
 ## Active
@@ -224,7 +225,22 @@ A composition's styles go on one element, the later winning property by property
 | `(append: ?h)`, `(prepend: ?h)` | Each click adds the next string beside the last |
 | `(link-repeat:)`, `(link-rerun:)` | The first click of one or other link removes the repeated link for good |
 
+The input controls also work with `(verbatim:)`, `(append:)`, `(prepend:)` and `(replace:)` attached, which break some of them there.
+
 `(source:)` of a link bound to several positions writes `bind $a's (1,2)` there, which Harlowe can't read, and `bind $a's (a:1,2)` here.
+
+### 70. Input controls are the host's, not HTML (deliberate)
+
+3.3.9 writes them as form elements, and reads the page's text and the macro's strings back through HTML.
+
+| Written | 3.3.9 | Here |
+|---|---|---|
+| `(input-box: bind $v, "St")(replace: "St")[x]` | Changes the text in the box, and the same for a dropdown's options | Only a label is page text |
+| `(input-box: bind $v, 5, "text")`, a height with no sizing line | Two lines tall, and the text is dropped, as it reads the wrong argument. 4.0 fixed the height | Five lines, with the text |
+| `(dropdown: bind $v, "(print: 'a')", "b")` | The option is a syntax error's text: quotes are escaped before it's read | `a` |
+| `(dropdown: 2bind $v, "a", "//St//")`, then the story sets `$v` to `"//St//"` | No option is shown chosen | `St` is |
+| `(force-input: 2bind $v, "a😀b")`, then the story sets `$v` to `"xy"` | `a` and half of the emoji, as it counts UTF-16 units | `a😀` |
+| `(force-input: "a\nb")` | Stops at `a`, since the field can't show the line break that comes next | `ab` |
 
 ## Fixed
 
