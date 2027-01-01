@@ -52,9 +52,10 @@ namespace Harlowe.Runtime
         "dropdown", "checkbox", "meter");
       Alias(table, "sequence-link", "seq-link");
       Add(table, CommandRole.Reveals, "show", "rerun");
-      Add(table, CommandRole.Moves, "go-to", "click-goto", "click-undo",
+      Add(table, CommandRole.Moves, "go-to", "redirect", "click-goto", "click-undo",
         "mouseover-goto", "mouseover-undo", "mouseout-goto", "mouseout-undo");
-      Add(table, CommandRole.Refuses, "load-game", "change", "enchant", "hide", "stop", "seed", "forget-undos", "forget-visits", "mock-visits", "mock-turns");
+      Add(table, CommandRole.Refuses, "load-game", "change", "enchant", "hide", "stop", "seed", "forget-undos", "forget-visits", "mock-visits", "mock-turns", "restart");
+      Alias(table, "reload", "restart");
       Add(table, CommandRole.Operation, "set", "put", "move", "unpack");
       return table;
     }

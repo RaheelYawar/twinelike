@@ -30,7 +30,7 @@ namespace Harlowe.Runtime
     private int _seedIter;
     private uint _h;
 
-    /// <summary>Time-seeded, non-reproducible — the per-session default.</summary>
+    /// <summary>A seed that isn't used again: the per-session default.</summary>
     public MulberryRng() : this(DefaultSeed(), 0) { }
 
     /// <summary>Seed from an explicit string, at stream position 0.</summary>
@@ -96,17 +96,7 @@ namespace Harlowe.Runtime
       }
     }
 
-    /// <summary>
-    /// A clock-derived single-character seed, kept inside the BMP and below the
-    /// surrogate range so it is a valid, JSON-serialisable string. Non-reproducible
-    /// by design (mirrors reference seeding from <c>Date.now()</c>); only explicit
-    /// seeds need to round-trip.
-    /// </summary>
-    private static string DefaultSeed()
-    {
-      long ms = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-      int cp = (int)(((ms % 0xD800) + 0xD800) % 0xD800);
-      return ((char)cp).ToString();
-    }
+    /// <summary>A seed of its own for each session, even two made in the same instant. Only a seed the host gives plays the same story twice.</summary>
+    private static string DefaultSeed() => Guid.NewGuid().ToString("N").Substring(0, 16);
   }
 }

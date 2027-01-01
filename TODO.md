@@ -30,9 +30,6 @@ One way that fits: end the render at the dialog, let the host ask, then render t
 
 | Gap | 3.3.9 | Here | Size |
 |---|---|---|---|
-| `(restart:)`, `(reload:)` | Starts the story over | Error. A host can start a new `StorySession`, but a story can't ask for one | S |
-| `(visited:)` | Says whether a passage was visited | Error | S |
-| `(redirect:)` | Changes passage within the turn | Error. An in-passage `(goto:)` already does this here (#64) | S |
 | `(css:)` | Applies raw CSS | Error, in 11 of 156 surveyed stories. A raw string on `StyleSpec` would let web hosts use it and others ignore it | S |
 | `(event:)`, `(more:)`, `when` lambdas, `exits` | Render a hook when a condition holds | A `when` lambda is a parse error, which breaks 6 passages of Ethics in Science. `(after:)` is shorthand for `(event: when time > …)`, so `LiveSpec` and the frame check in `Tick` are most of `(event:)`. `(more:)` waits for `exits`, the count of things left to click, to reach 0 | M |
 | `header` and `footer` passages | Run around every passage | Not run, though `startup` is. Enchantments that last across passages need them | M |
@@ -52,7 +49,7 @@ Much of a host isn't engine code: which style wins, CSS colours, animation keyfr
 
 ## Macros still missing
 
-With those above, these are the 109 names 3.3.9 has and Twinelike lacks, aliases included. Each is an in-prose error today.
+With those above, these are the 105 names 3.3.9 has and Twinelike lacks, aliases included. Each is an in-prose error today.
 
 | Family | Macros | What it takes |
 |---|---|---|

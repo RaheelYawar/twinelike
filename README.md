@@ -289,7 +289,8 @@ A story keeps the semantics of the Harlowe major it declares. `format-version` s
 | Macros the host game adds (`HostMacros`) | ✓ |
 | Input: `(input:)`, `(input-box:)`, `(force-input:)`, `(force-input-box:)`, `(dropdown:)`, `(checkbox:)`, `(meter:)` | ✓ |
 | Dialogs: `(prompt:)`, `(confirm:)`, `(alert:)`, `(dialog:)` | ✗ |
-| `(visited:)`, `(redirect:)`, `(restart:)`, the `(doubleclick-…:)` macros, dates, sidebar icons, storylets | ✗ |
+| `(redirect:)`, `(restart:)` / `(reload:)`, `(visited:)` | ✓ |
+| The `(doubleclick-…:)` macros, dates, sidebar icons, storylets | ✗ |
 
 ### Storage
 

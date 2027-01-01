@@ -31,6 +31,13 @@ namespace Harlowe.Runtime
     public bool InPlace;
 
     /// <summary>
+    /// True when <c>(restart:)</c> or <see cref="StorySession.Restart"/> started
+    /// the story over on the way to this page, so a game can put what it keeps
+    /// beside the story back too.
+    /// </summary>
+    public bool Restarted;
+
+    /// <summary>
     /// How the page shown until now leaves, when a command in it changed passage:
     /// a <c>(goto:)</c>, <c>(undo:)</c> or <c>(load-game:)</c>, or a click or hover
     /// one such as <c>(click-goto:)</c>, with the <c>(transition-depart:)</c> and

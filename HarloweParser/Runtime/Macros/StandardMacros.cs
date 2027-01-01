@@ -42,7 +42,8 @@ namespace Harlowe.Runtime.Macros
       // normalize to the same key (the dash is stripped).
       registry.Register(new ElseIfMacro("else-if"));
       registry.Register(new UnlessMacro());
-      registry.Register(new GotoMacro());
+      registry.Register(new GotoMacro("goto", isRedirect: false));
+      registry.Register(new GotoMacro("redirect", isRedirect: true));
       registry.Register(new UndoMacro());
       registry.Register(new ForgetMacro(undos: true));
       registry.Register(new ForgetMacro(undos: false));
@@ -112,7 +113,10 @@ namespace Harlowe.Runtime.Macros
       registry.Register(new DatasetMacro("ds"));
       registry.Register(new DatasetMacro("dataset"));
       registry.Register(new PassageMacro());
+      registry.Register(new RestartMacro("restart"));
+      registry.Register(new RestartMacro("reload"));
       registry.Register(new PassagesMacro());
+      registry.Register(new VisitedMacro());
       registry.Register(new CondMacro());
       registry.Register(new ModuloMacro());
       registry.Register(new TextMacro("text"));

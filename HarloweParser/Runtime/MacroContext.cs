@@ -143,6 +143,9 @@ namespace Harlowe.Runtime
     /// </summary>
     public string PendingGoto;
 
+    /// <summary>Whether <see cref="PendingGoto"/> is a <c>(redirect:)</c>, which stays in the same turn even from a click.</summary>
+    internal bool PendingIsRedirect;
+
     /// <summary>
     /// Staged by a successful <c>(load-game:)</c>: the deserialised timeline to
     /// install. Like <see cref="PendingGoto"/> it halts the body render; the session
@@ -158,14 +161,17 @@ namespace Harlowe.Runtime
     /// </summary>
     public bool PendingUndo;
 
+    /// <summary>Set by <c>(restart:)</c>. It halts the render as <see cref="PendingGoto"/> does, and the session then starts the story over.</summary>
+    internal bool PendingRestart;
+
     /// <summary>The transitions of the navigation asked for with <see cref="RequestGoto"/> or <see cref="RequestUndo"/>, from the changer attached to the command.</summary>
     internal PassageMove PendingMove = PassageMove.Plain;
 
     /// <summary>The transitions attached to the command that's running. Plain without any.</summary>
     internal PassageMove AttachedMove = PassageMove.Plain;
 
-    /// <summary>True when render should stop and hand control back to the session for a navigation — a pending <c>(goto:)</c>, <c>(undo:)</c> or <c>(load-game:)</c>.</summary>
-    public bool NavigationHalt => PendingGoto != null || PendingUndo || PendingLoad != null;
+    /// <summary>True when render should stop and hand control back to the session for a navigation — a pending <c>(goto:)</c>, <c>(undo:)</c>, <c>(load-game:)</c> or <c>(restart:)</c>.</summary>
+    public bool NavigationHalt => PendingGoto != null || PendingUndo || PendingLoad != null || PendingRestart;
 
     /// <summary>The custom macro whose body is running, or null. Each call saves and restores the one it interrupts.</summary>
     internal CustomMacroFrame CurrentCustomMacro;
@@ -673,6 +679,7 @@ namespace Harlowe.Runtime
     public void RequestGoto(string passageName)
     {
       PendingGoto = passageName;
+      PendingIsRedirect = false;
       PendingMove = AttachedMove;
     }
 
@@ -709,7 +716,9 @@ namespace Harlowe.Runtime
     {
       private readonly MacroContext _ctx;
       private readonly string _pendingGoto;
+      private readonly bool _pendingIsRedirect;
       private readonly bool _pendingUndo;
+      private readonly bool _pendingRestart;
       private readonly PassageMove _pendingMove;
       private readonly Saving.DeserialiseResult _pendingLoad;
       private readonly int _enchantments;
@@ -722,7 +731,9 @@ namespace Harlowe.Runtime
       {
         _ctx = ctx;
         _pendingGoto = ctx.PendingGoto;
+        _pendingIsRedirect = ctx.PendingIsRedirect;
         _pendingUndo = ctx.PendingUndo;
+        _pendingRestart = ctx.PendingRestart;
         _pendingMove = ctx.PendingMove;
         _pendingLoad = ctx.PendingLoad;
         _enchantments = ctx.Enchantments?.Count ?? 0;
@@ -735,7 +746,9 @@ namespace Harlowe.Runtime
       public void Dispose()
       {
         _ctx.PendingGoto = _pendingGoto;
+        _ctx.PendingIsRedirect = _pendingIsRedirect;
         _ctx.PendingUndo = _pendingUndo;
+        _ctx.PendingRestart = _pendingRestart;
         _ctx.PendingMove = _pendingMove;
         _ctx.PendingLoad = _pendingLoad;
         Truncate(_ctx.Enchantments, _enchantments);

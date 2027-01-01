@@ -207,6 +207,7 @@ namespace Harlowe
       new Dictionary<string, TargetArg>
       {
         { "goto",          TargetArg.First },          // (goto:) / (go-to:) normalize alike
+        { "redirect",      TargetArg.First },
         { "display",       TargetArg.First },
         { "linkgoto",      TargetArg.SecondOrFirst },
         { "clickgoto",     TargetArg.Second },

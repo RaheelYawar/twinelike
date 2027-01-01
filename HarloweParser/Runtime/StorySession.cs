@@ -58,7 +58,7 @@ namespace Harlowe.Runtime
     private Moment _present;
     private readonly List<Moment> _future;
     // The session's clock, in milliseconds, which only the host moves, through
-    // Tick. 	ime and (live:) both read it, so a story's timing follows the
+    // Tick. `time` and (live:) both read it, so a story's timing follows the
     // host's frames and a replay is exact.
     private double _clockMs;
     private double _passageStartMs;
@@ -81,6 +81,10 @@ namespace Harlowe.Runtime
     // no earlier turn records one. The first Moment's Seed is the seed at the
     // end of that turn, which a (seed:) in it replaces.
     private string _initialSeed;
+
+    // Whether the host chose the seed, which a (restart:) then starts from again.
+    private readonly bool _isSeeded;
+    private readonly string _firstSeed;
 
     // The turns (forget-undos:) erased from the start of the timeline, flattened;
     // null until it erases one. Everything derived from the timeline starts here.
@@ -232,26 +236,26 @@ namespace Harlowe.Runtime
     /// whose pid matches <see cref="HarloweStory.StartNode"/>; call
     /// <see cref="Render"/> to obtain its content.
     /// </summary>
-    public StorySession(HarloweStory story) : this(story, new MulberryRng(), new Saving.InMemorySaveStorage()) { }
+    public StorySession(HarloweStory story) : this(story, new MulberryRng(), false, new Saving.InMemorySaveStorage()) { }
 
     /// <summary>
     /// Builds a session with a fixed RNG seed, so <c>(random:)</c>/<c>(either:)</c>
     /// produce a reproducible sequence across the whole session — useful for
     /// tests and replays.
     /// </summary>
-    public StorySession(HarloweStory story, int seed) : this(story, new MulberryRng(seed), new Saving.InMemorySaveStorage()) { }
+    public StorySession(HarloweStory story, int seed) : this(story, new MulberryRng(seed), true, new Saving.InMemorySaveStorage()) { }
 
     /// <summary>
     /// Builds a session with a host-supplied save backend. Pass <c>null</c> to
     /// disable saving (<c>(save-game:)</c> then returns false); the storage-free
     /// constructors use a session-lifetime <see cref="Saving.InMemorySaveStorage"/>.
     /// </summary>
-    public StorySession(HarloweStory story, Saving.ISaveStorage storage) : this(story, new MulberryRng(), storage) { }
+    public StorySession(HarloweStory story, Saving.ISaveStorage storage) : this(story, new MulberryRng(), false, storage) { }
 
     /// <summary>Seeded session with a host-supplied save backend (pass null to disable saving).</summary>
-    public StorySession(HarloweStory story, int seed, Saving.ISaveStorage storage) : this(story, new MulberryRng(seed), storage) { }
+    public StorySession(HarloweStory story, int seed, Saving.ISaveStorage storage) : this(story, new MulberryRng(seed), true, storage) { }
 
-    private StorySession(HarloweStory story, IRng rng, Saving.ISaveStorage storage)
+    private StorySession(HarloweStory story, IRng rng, bool isSeeded, Saving.ISaveStorage storage)
     {
       if (story == null) throw new ArgumentNullException(nameof(story));
       _story = story;
@@ -261,13 +265,14 @@ namespace Harlowe.Runtime
       _store = new HarloweVariableStore();
       _past = new List<Moment>();
       _future = new List<Moment>();
-     _rng = rng;
+      _rng = rng;
+      _isSeeded = isSeeded;
 
       var startPassage = story.GetStartPassage();
       var startName = startPassage != null ? startPassage.Name : string.Empty;
       // The first Moment carries the session's initial seed — the baseline the
       // save model and undo/redo reconstruct the RNG from.
-      _initialSeed = _rng.Seed;
+      _initialSeed = _firstSeed = _rng.Seed;
       _present = new Moment { PassageName = startName, Seed = _rng.Seed };
       _turnStartIter = _rng.SeedIter;
       _turnStartSeed = _rng.Seed;
@@ -1146,6 +1151,33 @@ namespace Harlowe.Runtime
       return flat;
     }
 
+    /// <summary>
+    /// Starts the story over, as <c>(restart:)</c> does, and returns its first
+    /// page. Saves stay. A session made with a seed plays the same game again,
+    /// and one without gets a new seed.
+    /// </summary>
+    public RenderResult Restart()
+    {
+      RefuseWhileRunning(nameof(Restart));
+      StartOver();
+      var result = RenderInternal(0);
+      result.Restarted = true;
+      return result;
+    }
+
+    private void StartOver()
+    {
+      _past.Clear();
+      _future.Clear();
+      _forgotten = null;
+      _startupHasRun = false;
+      _loadedPresentUnplayed = false;
+      if (!_isSeeded) _initialSeed = new MulberryRng().Seed;
+      else _initialSeed = _firstSeed;
+      _present = new Moment { PassageName = _story.GetStartPassage()?.Name ?? string.Empty, Seed = _initialSeed };
+      RestoreToPresent();
+    }
+
     // Private helpers ------------------------------------------------------
 
     private void EnterPassage(string passageName)
@@ -1171,15 +1203,20 @@ namespace Harlowe.Runtime
       if (_present.StoreDelta == null) RenderInternal(0, followUndo: false);
     }
 
-    /// <summary><paramref name="move"/> is how the story came to this passage: a command's transitions, or null when the host moved it.</summary>
-    private RenderResult RenderInternal(int depth, bool followUndo = true, PassageMove move = null)
+    /// <summary>
+    /// <paramref name="move"/> is how the story came to this passage: a command's
+    /// transitions, or null when the host moved it. <paramref name="isRedirect"/>
+    /// is for a <c>(redirect:)</c> from a click or a timed hook, which renders
+    /// another passage of a turn that's under way.
+    /// </summary>
+    private RenderResult RenderInternal(int depth, bool followUndo = true, PassageMove move = null, bool isRedirect = false)
     {
       bool prior = _running;
       _running = true;
       bool finished = false;
       try
       {
-        var result = RenderTurn(depth, followUndo, move);
+        var result = RenderTurn(depth, followUndo, move, isRedirect);
         finished = true;
         return result;
       }
@@ -1194,18 +1231,22 @@ namespace Harlowe.Runtime
       }
     }
 
-    private RenderResult RenderTurn(int depth, bool followUndo, PassageMove move)
+    private RenderResult RenderTurn(int depth, bool followUndo, PassageMove move, bool isRedirect)
     {
       bool loadedInRender = _loadedGame;
+      bool restarted = false;
       bool replay = false;
       while (true)
       {
         if (depth == 0)
         {
           _loadedPresentUnplayed = false;
-          _pastBeforeForget = null;
-          replay = _playedBefore = _present.Played;
-          _present.Played = true;
+          if (!isRedirect)
+          {
+            _pastBeforeForget = null;
+            replay = _playedBefore = _present.Played;
+            _present.Played = true;
+          }
         }
         // Reset live state at the start of each top-level render. If this
         // render fails (missing passage, goto-depth exceeded), there is no
@@ -1299,7 +1340,7 @@ namespace Harlowe.Runtime
         // and revisions only reach what's before them.
         Rendering.RenderNodes.StartBuilding(builder.Root, builder);
         ctx.RenderingPassage = true;
-        var startups = depth == 0 && ((_past.Count == 0 && ForgottenCount == 0) || !_startupHasRun) ? StartupPassages() : null;
+        var startups = (depth == 0 || isRedirect) && ((_past.Count == 0 && ForgottenCount == 0) || !_startupHasRun) ? StartupPassages() : null;
         renderer.RenderWithStartups(startups, passage.Ast, startupsReplay: _startupHasRun);
         _startupHasRun = true;
         ctx.RenderingPassage = false;
@@ -1319,6 +1360,18 @@ namespace Harlowe.Runtime
           move = PassageMove.Then(move, PassageMove.Plain);
           loadedInRender = true;
           depth = 0;
+          isRedirect = false;
+          continue;
+        }
+
+        if (ctx.PendingRestart)
+        {
+          ctx.PendingRestart = false;
+          StartOver();
+          move = PassageMove.Then(move, PassageMove.Plain);
+          restarted = true;
+          depth = 0;
+          isRedirect = false;
           continue;
         }
 
@@ -1338,6 +1391,7 @@ namespace Harlowe.Runtime
             if (loadedInRender) _loadedGame = true;
             move = PassageMove.Then(move, ctx.PendingMove);
             depth = 0;
+            isRedirect = false;
             continue;
           }
         }
@@ -1365,6 +1419,7 @@ namespace Harlowe.Runtime
           RecordRedirect(ctx.PendingGoto);
           EnterPassage(ctx.PendingGoto);
           move = PassageMove.Then(move, ctx.PendingMove);
+          isRedirect = ctx.PendingIsRedirect;
           depth++;
           continue;
         }
@@ -1395,6 +1450,7 @@ namespace Harlowe.Runtime
         var result = BuildResultFromLiveTree(false);
         result.Depart = move?.Depart;
         result.Arrive = move?.Arrive;
+        result.Restarted = restarted;
         return result;
       }
     }
@@ -1639,6 +1695,15 @@ namespace Harlowe.Runtime
         return RenderInternal(0, move: PassageMove.Plain);
       }
 
+      if (_liveContext.PendingRestart)
+      {
+        _liveContext.PendingRestart = false;
+        StartOver();
+        var first = RenderInternal(0, move: PassageMove.Plain);
+        first.Restarted = true;
+        return first;
+      }
+
       // An (undo:) inside the deferred hook undoes the turn now.
       if (_liveContext.PendingUndo)
       {
@@ -1647,12 +1712,16 @@ namespace Harlowe.Runtime
         if (UndoTurn()) return RenderInternal(0, move: move);
       }
 
-      // A (goto:) inside the deferred hook navigates now.
+      // A (goto:) inside the deferred hook navigates now, and a (redirect:)
+      // shows its passage as part of this turn.
       if (_liveContext.PendingGoto != null)
       {
         var target = _liveContext.PendingGoto;
         _liveContext.PendingGoto = null;
-        return GoTo(target, _liveContext.PendingMove);
+        if (!_liveContext.PendingIsRedirect) return GoTo(target, _liveContext.PendingMove);
+        RecordRedirect(target);
+        EnterPassage(target);
+        return RenderInternal(0, move: _liveContext.PendingMove, isRedirect: true);
       }
 
       return BuildResultFromLiveTree(true);
