@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- **`(event:)`, `(more:)`, `when` lambdas and `exits`.** `(event: when $keys is 3)[text]` shows its hook on the first `Tick` its condition is true, and `(more:)[text]` once the passage has no links or `(click:)` areas left to use. `exits` counts those. **For hosts:** a `Tick` that only checks conditions returns null, as one in which nothing was due always has.
 - **Headings, alignment and columns.** `# Heading`, `==>` and the other arrows, and `=|=` columns lay out as in 3.3.9, and a `\` at either end of a line joins it to the next. They showed as written before. **For hosts:** a heading arrives as `<h1>` to `<h6>` `Html` events, as a list does, and an arrow as the `StyleSpec` layer `(align:)` makes. A row of columns is a layer with a `ColumnCount`, holding one layer per column whose `ColumnSpec` has its share of the width and its margins. Without columns of your own, show them one under another.
 - **`header` and `footer` passages** run around every passage, each kind in name order, and in debug mode the `debug-startup`, `debug-header` and `debug-footer` ones do too. Under Harlowe 3, a header that ends in an unclosed hook, such as `(font: "Courier")[=`, holds the rest of the page, and under 4 it doesn't (`HarloweProfile.UnclosedMarkupRunsOn`). Under both, so does one whose last line is a heading, such as `# Title` with no line break after it.
 - **Dialogs.** `(alert:)`, `(dialog:)`, `(confirm:)` and `(prompt:)` stop the story until the player answers, anywhere Harlowe allows them: in a passage, a link's hook, a timed hook or a custom macro. A save that can't be loaded now makes `(load-game:)` offer to delete it, as in 3.3.9. **For hosts:** set `OutputFeatures.Dialogs`, and `RenderResult.Dialog` has the message, the field and the buttons, whose ids go to `DispatchEvent`. Without it, a dialog comes as a page with click regions for its buttons. The session plays the turn again from its start to carry on, without running the game's own macros twice.
@@ -65,6 +66,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- **A hook that a revision emptied is no longer a click area.** After `(replace: ?a)[]`, a `(click: ?a)` had a region with nothing in it.
 - **Two sessions made in the same millisecond drew the same random numbers.** Each session made without a seed now gets its own.
 - **A `(live:)` hook with a link in it no longer slows the page down.** Each render left the last one's link behind to be searched for, which after some minutes on a long page used up the limit on searches, so the page's links stopped working.
 - **A command made by `(partial:)` is a value until it reaches prose**, as in 3.3.9. `(set: $c to ($p:))` ran it there and then, so one made from `(goto:)` left the passage, and a changer couldn't attach to it.

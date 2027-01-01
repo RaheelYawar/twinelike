@@ -145,7 +145,7 @@ namespace Harlowe.Runtime
         // which also covers a link whose label a revision emptied). The page's
         // element always holds the passage's, so it's never empty.
         bool page = ReferenceEquals(target, root);
-        if (!page && target is IRenderContainer c && c.Children.Count == 0) continue;
+        if (!page && target is IRenderContainer c && RenderNodes.IsEmpty(c)) continue;
         pos++;
 
         Changer changer;

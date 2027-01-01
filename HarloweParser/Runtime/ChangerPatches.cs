@@ -147,6 +147,19 @@ namespace Harlowe.Runtime
     public override int GetHashCode() => (Delay.GetHashCode() * 397) ^ Skip.GetHashCode() ^ 0xaf7e;
   }
 
+  /// <summary>Patch produced by <c>(event:)</c> and <c>(more:)</c>. Reference's <c>d.data.live = {event}</c>.</summary>
+  public class EventPatch : IChangerPatch
+  {
+    /// <summary>The <c>when</c> lambda. Null for <c>(more:)</c>, which waits until the passage has no exits.</summary>
+    public LambdaValue When;
+
+    public void Apply(HookDescriptor descriptor) => descriptor.Live = new LiveSpec { IsEvent = true, When = When };
+
+    public override bool Equals(object obj) => obj is EventPatch other && Equals(other.When, When);
+
+    public override int GetHashCode() => (When?.GetHashCode() ?? 0) ^ 0xe7e7;
+  }
+
   /// <summary>
   /// Patch produced by <c>(hidden:)</c>: the hook doesn't render until
   /// <c>(show:)</c> reveals it. Reference's <c>d =&gt; {d.enabled = false}</c>.

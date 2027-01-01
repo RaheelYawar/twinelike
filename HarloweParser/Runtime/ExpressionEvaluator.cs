@@ -129,6 +129,10 @@ namespace Harlowe.Runtime
         case "turns":
           _result = _context != null ? _context.Turns : HarloweValue.OfError("'turns' is unavailable outside a story session");
           break;
+        case "exit":
+        case "exits":
+          _result = Exits.Read(_registry?.Context);
+          break;
         default:
           _result = HarloweValue.OfError($"unknown identifier '{node.Name}'");
           break;
@@ -1119,6 +1123,8 @@ namespace Harlowe.Runtime
         case "visits":
         case "turn":
         case "turns":
+        case "exit":
+        case "exits":
           return true;
         default:
           return false;

@@ -21,7 +21,6 @@ The tests and the bench run on desktop .NET, and `TEST-BENCH-PLAN.md` has the st
 | Gap | 3.3.9 | Here | Size |
 |---|---|---|---|
 | `(css:)` | Applies raw CSS | Error, in 11 of 156 surveyed stories. A raw string on `StyleSpec` would let web hosts use it and others ignore it | S |
-| `(event:)`, `(more:)`, `when` lambdas, `exits` | Render a hook when a condition holds | A `when` lambda is a parse error, which breaks 6 passages of Ethics in Science. `(after:)` is shorthand for `(event: when time > …)`, so `LiveSpec` and the frame check in `Tick` are most of `(event:)`. `(more:)` waits for `exits`, the count of things left to click, to reach 0 | M |
 
 A story's stylesheet is kept in `StoryStylesheet` but not applied, so a story that relies on it looks plain in any host.
 
@@ -49,7 +48,7 @@ With those above, these are the 101 names 3.3.9 has and Twinelike lacks, aliases
 | Dates | `(current-date:)`, `(current-time:)`, `(monthday:)`, `(weekday:)` | A date the host can set, so replays and tests repeat |
 | Links and pages | `(link-reveal-goto:)`, `(link-fullscreen:)`, `(checkbox-fullscreen:)`, `(goto-url:)`, `(open-url:)`, `(page-url:)`, `(scroll:)`, `(action:)`, `(hooks-named:)`, and `(doubleclick-replace:)`, `-append`, `-prepend`, `-goto`, `-undo` | Mostly small. URLs, scrolling and full screen are requests to the host |
 | Sidebar | `(icon-undo:)`, `(icon-redo:)`, `(icon-restart:)`, `(icon-counter:)`, `(icon-fullscreen:)` | Low priority: a host draws its own buttons from `CanUndo` and `CanRedo` |
-| Storylets | `(storylet:)`, `(open-storylets:)`, `(link-storylet:)`, `(exclusivity:)`, `(urgency:)`, `(metadata:)` | `when` lambdas, and reading each passage's declarations before the story starts |
+| Storylets | `(storylet:)`, `(open-storylets:)`, `(link-storylet:)`, `(exclusivity:)`, `(urgency:)`, `(metadata:)` | Reading each passage's declarations before the story starts |
 | Revision | `(append-with:)`, `(prepend-with:)`, `(replace-with:)`, `(enchant-in:)` | The existing revision and enchantment passes |
 | Testing | `(assert:)`, `(assert-exists:)`, `(debug:)`, `(after-error:)`, `(ignore:)`, `(test-true:)`, `(test-false:)`, `(pass:)` | Small, except `(debug:)`, which opens reference's debug panel |
 

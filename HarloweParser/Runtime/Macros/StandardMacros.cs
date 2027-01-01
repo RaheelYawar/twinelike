@@ -244,6 +244,8 @@ namespace Harlowe.Runtime.Macros
       registry.Register(new HideMacro());
       registry.Register(new LiveMacro());
       registry.Register(new AfterMacro());
+      registry.Register(new EventMacro());
+      registry.Register(new MoreMacro());
       registry.Register(new StopMacro());
     }
   }

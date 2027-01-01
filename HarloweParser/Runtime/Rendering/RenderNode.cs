@@ -700,6 +700,37 @@ namespace Harlowe.Runtime.Rendering
     }
 
     /// <summary>
+    /// True when <paramref name="container"/> holds nothing, which keeps the
+    /// enchant and interaction passes off it. A revision or a changer with no
+    /// contents, <c>(replace: ?a)[]</c>, leaves nodes here where reference leaves
+    /// nothing, so those don't count, and nor does a written <c>[]</c>, which
+    /// does in reference though there's nothing in it to see or click.
+    /// </summary>
+    internal static bool IsEmpty(IRenderContainer container)
+    {
+      var children = container.Children;
+      for (int i = 0; i < children.Count; i++)
+      {
+        bool plain = children[i] is RenderStyleNode || children[i] is RenderHookNode hook && hook.Name == null && hook.Hidden == null
+          && hook.LabelRegionId == null && hook.RevealRegionId == null && hook.SourceRegionId == null && hook.SourceEnchantment == null;
+        if (!plain || !IsEmpty((IRenderContainer)children[i])) return false;
+      }
+      return true;
+    }
+
+    /// <summary>Puts <paramref name="node"/> just before <paramref name="target"/>, and returns false when that isn't under <paramref name="root"/>.</summary>
+    internal static bool InsertBefore(IRenderContainer root, RenderNode target, RenderNode node)
+    {
+      var children = root.Children;
+      for (int i = 0; i < children.Count; i++)
+      {
+        if (ReferenceEquals(children[i], target)) { children.Insert(i, node); return true; }
+        if (children[i] is IRenderContainer c && InsertBefore(c, target, node)) return true;
+      }
+      return false;
+    }
+
+    /// <summary>
     /// True when whitespace in <paramref name="target"/> collapses: it sits in a
     /// <c>{…}</c> span, with no printed content between the span and it.
     /// <paramref name="owner"/> is the root it was found under, or null when

@@ -1867,19 +1867,20 @@ namespace Harlowe.Runtime
       return showsIt ? null : BuildResultFromLiveTree(true);
     }
 
-    /// <summary>Gives a dispatch or live render its own budgets, rather than what's left of the render's.</summary>
-    private void ResetBudgets()
+    /// <summary>Gives a dispatch or live render its own budgets, rather than what's left of the render's. With <paramref name="keepsRefusal"/>, an error about them stays on the page.</summary>
+    private void ResetBudgets(bool keepsRefusal = false)
     {
       _log.Spend(_liveContext.NestedRenderCost);
       _liveContext.NestedRenderCost = 0;
       _liveContext.FollowersTold = 0;
-      _liveContext.ResetTargetWalk(_liveRoot);
+      if (keepsRefusal) _liveContext.TargetWalkCost = 0;
+      else _liveContext.ResetTargetWalk(_liveRoot);
       _liveContext.RenderNesting = 0;
       _liveContext.DisplayDepth = 0;
       _registry.EvaluationDepth = 0;
     }
 
-    /// <summary>True while the passage has a <c>(live:)</c> or <c>(after:)</c> hook waiting, which only <see cref="Tick(double, bool)"/> moves on.</summary>
+    /// <summary>True while the passage has a <c>(live:)</c>, <c>(after:)</c>, <c>(event:)</c> or <c>(more:)</c> hook waiting, which only <see cref="Tick(double, bool)"/> moves on.</summary>
     public bool HasLiveHooks => _liveContext != null && _liveContext.LiveHooks.Count > 0;
 
     /// <summary>One frame with no key or button held. See <see cref="Tick(double, bool)"/>.</summary>
@@ -1901,7 +1902,9 @@ namespace Harlowe.Runtime
     /// that <c>time</c> is past its delay. Pass <paramref name="inputHeld"/>
     /// when the player holds any key, mouse button or touch during the frame,
     /// which takes an <c>(after:)</c> hook's second number off its delay, as
-    /// reference's <c>anyInputDown</c> does.</para>
+    /// reference's <c>anyInputDown</c> does. An <c>(event:)</c> or
+    /// <c>(more:)</c> hook renders once, on the first frame after it's made that
+    /// its condition is true, which is checked on every frame.</para>
     ///
     /// <para>A live hook whose node was replaced keeps rendering off the page,
     /// as reference's does, so its macros still run. Returns the page after the
@@ -1929,7 +1932,11 @@ namespace Harlowe.Runtime
       {
         var hook = live[i];
         if (hook.Stopped) continue;
-        if (hook.After != null)
+        if (hook.Check != null)
+        {
+          // Checked when its turn comes, since a hook before it can change the answer.
+        }
+        else if (hook.After != null)
         {
           // Reference's (after:) event filter, run every frame: a held key or
           // button takes the skip off the delay, then the hook fires once time
@@ -1949,7 +1956,12 @@ namespace Harlowe.Runtime
       }
       if (due == null) return null;
       if (!SameHooks(due, _lastDue)) _lastDue = due;
-      return Play(new PageEvent { Due = _lastDue });
+      var mark = _log.Mark();
+      long writes = _store.StoryWrites;
+      int drawn = _rng.SeedIter;
+      var result = Play(new PageEvent { Due = _lastDue });
+      if (result == null && _store.StoryWrites == writes && _rng.SeedIter == drawn) _log.WasIdle(mark);
+      return result;
     }
 
     private List<int> _lastDue;
@@ -1961,13 +1973,35 @@ namespace Harlowe.Runtime
       return true;
     }
 
-    /// <summary>Renders the hooks at these places in the list. Those made by this frame's renders wait for the next frame, as a new animation frame request does.</summary>
+    /// <summary>
+    /// Renders the hooks at these places in the list, or checks those that wait
+    /// for a condition. Those made by this frame's renders wait for the next
+    /// frame, as a new animation frame request does. Returns null when nothing
+    /// rendered.
+    /// </summary>
     private RenderResult RenderLiveHooks(List<int> due)
     {
       var live = new List<LiveHook>(_liveContext.LiveHooks);
+      _liveContext.PageChanged = false;
+      bool rendered = false;
       for (int i = 0; i < due.Count && due[i] < live.Count && !_liveContext.NavigationHalt; i++)
       {
         var hook = live[due[i]];
+        if (hook.Check != null)
+        {
+          ResetBudgets(keepsRefusal: true);
+          var verdict = hook.Check();
+          if (_liveContext.NavigationHalt) break;
+          if (verdict.IsError)
+          {
+            hook.Stopped = true;
+            _liveContext.LiveHooks.Remove(hook);
+            rendered |= Rendering.RenderNodes.InsertBefore(_liveRoot, hook.Node, new Rendering.RenderErrorNode { Message = verdict.ErrorMessage });
+            continue;
+          }
+          if (!verdict.AsBool) continue;
+        }
+        rendered = true;
         ResetBudgets();
         int stopsBefore = _liveContext.StopsRun;
         // The node it was planted as, on the page or off it: a revision never
@@ -1977,13 +2011,13 @@ namespace Harlowe.Runtime
         hook.Render(hook.Node, _liveRoot);
         // It hasn't finished, and the answer finds it where it was in the list.
         if (_liveContext.Dialog != null) break;
-        if (hook.After != null || _liveContext.StopsRun != stopsBefore)
+        if (hook.After != null || hook.Check != null || _liveContext.StopsRun != stopsBefore)
         {
           hook.Stopped = true;
           _liveContext.LiveHooks.Remove(hook);
         }
       }
-      return FinishEvent();
+      return rendered || _liveContext.PageChanged || _liveContext.NavigationHalt ? FinishEvent() : null;
     }
 
     /// <summary>

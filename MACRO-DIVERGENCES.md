@@ -2,7 +2,7 @@
 
 What an author or player can see differ between Twinelike and real Harlowe 3.3.9, in macros and syntax that work in both. Missing macros and bugs worth fixing are in `TODO.md`. Differences between Harlowe's own majors are in `COMPATIBILITY.md`, so ask which major a behaviour belongs to before adding it here.
 
-**42 active, all low severity: 20 deliberate, one partly (#55).** Numbers are permanent, because code, tests and other docs cite them. A fixed entry moves to the [table at the end](#fixed), and #27 was never used.
+**43 active, all low severity: 21 deliberate, one partly (#55).** Numbers are permanent, because code, tests and other docs cite them. A fixed entry moves to the [table at the end](#fixed), and #27 was never used.
 
 ## What a host will notice
 
@@ -252,6 +252,16 @@ The input controls also work with `(verbatim:)`, `(append:)`, `(prepend:)` and `
 | `(alert: "q")(append: ?h)[u]\|h>[v]` | `uv`, though `v` without the dialog | `v` |
 
 While a dialog waits, the page shows no errors, where 3.3.9 shows one for a custom macro that's waiting. Two things are refused: a dialog in a `via` lambda that runs again each time the page changes, such as `(enchant:)`'s, and the seventeenth dialog inside another. A passage whose timed hooks have rendered a million times, hours of one that renders every frame, can't open one either.
+
+### 72. `exits` counts what the player could use now (deliberate)
+
+It matches 3.3.9 in `(event:)` and `(more:)`, and differs in three corners:
+
+| Written | 3.3.9 | Here |
+|---|---|---|
+| `|a>[(set: $x to 1)](click: ?a)[y]`, a click area with nothing in it to see | 1, so a `(more:)` never shows | 0 |
+| `(click: ?a)[y](print: exits)|a>[x]`, read while the passage renders | 1: the hook after it is there already, and areas on text or links aren't yet | 0: what's before it, as for links |
+| `xx(click: "x")[y](click: "xx")[z]`, an area across others | 4, counting each piece | 3 |
 
 ## Fixed
 

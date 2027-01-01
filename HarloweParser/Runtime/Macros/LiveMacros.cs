@@ -63,6 +63,45 @@ namespace Harlowe.Runtime.Macros
   }
 
   /// <summary>
+  /// <c>(event: when $x is 2)[…]</c>. A changer whose hook doesn't show when
+  /// it's written, then renders once, on the first frame that its <c>when</c>
+  /// lambda is true. The lambda sees the temp variables in view where the hook
+  /// is. Reference's entry in <c>ts/macrolib/stylechangers.ts</c>, with
+  /// <c>Lambda.TypeSignature(`when`)</c>.
+  /// </summary>
+  public class EventMacro : IMacro
+  {
+    public string Name => "event";
+    public int MinArgs => 1;
+    public int MaxArgs => 1;
+
+    public HarloweValue Invoke(List<HarloweValue> args, MacroContext context)
+    {
+      if (args[0].Kind != HarloweValueKind.Lambda)
+        return HarloweValue.OfError($"The (event:) macro's 1st value is {args[0].ObjectName}, but should be a \"when ...\" lambda.");
+      var wrong = LambdaArgs.CheckClauses(Name, args, 0, "when");
+      if (wrong != null) return wrong;
+      return HarloweValue.OfChanger(Changer.FromPatches(new EventPatch { When = args[0].AsLambda }));
+    }
+  }
+
+  /// <summary>
+  /// <c>(more:)[…]</c>. A changer like <c>(event: when exits is 0)</c>: its hook
+  /// shows once the passage has no links or click areas left. Where several
+  /// wait, a link in an earlier one's hook keeps the later ones waiting.
+  /// Reference's entry in <c>ts/macrolib/stylechangers.ts</c>.
+  /// </summary>
+  public class MoreMacro : IMacro
+  {
+    public string Name => "more";
+    public int MinArgs => 0;
+    public int MaxArgs => 0;
+
+    public HarloweValue Invoke(List<HarloweValue> args, MacroContext context)
+      => HarloweValue.OfChanger(Changer.FromPatches(new EventPatch()));
+  }
+
+  /// <summary>
   /// <c>(stop:)</c>. A command that ends the <c>(live:)</c> hook it renders in,
   /// and does nothing anywhere else. Reference's entry in
   /// <c>ts/macrolib/commands.ts</c> looks for the command among what the live

@@ -38,8 +38,8 @@ var next = session.Goto("Forest");
 // Or, they clicked an interactive region — pass the id back:
 var after = session.DispatchEvent(regionIdFromYourUi);
 
-// Every frame, move the story's clock on. (live:), (after:) and `time` only
-// advance here. A non-null result means a timed hook changed the page.
+// Every frame, move the story's clock on. (live:), (after:), (event:) and
+// `time` only advance here. A non-null result means a timed hook changed the page.
 var ticked = session.Tick(deltaMilliseconds);
 if (ticked != null) Redraw(ticked);
 
@@ -249,7 +249,7 @@ A story keeps the semantics of the Harlowe major it declares. `format-version` s
 | `...` spread of arrays, strings and datatypes (`(a: num, ...num)`; a bare `3 matches ...num` pending) | ⚠ |
 | Printed strings and variables render as markup | ✓ |
 | String escape sequences (`\n`/`\r`/`\t`/`\\`/`\"`/`\xHH`/`\uHHHH`, etc.; `\u{…}`, `\0` and unknown escapes differ, see `MACRO-DIVERGENCES.md` #55) | ⚠ |
-| `when` lambda clause | ✗ |
+| `when` lambda clause | ✓ |
 | `startup`, `header` and `footer` passages | ✓ |
 
 ### Macros
@@ -291,8 +291,8 @@ A story keeps the semantics of the Harlowe major it declares. `format-version` s
 | `(link:)`, `(link-replace:)`, `(link-reveal:)`, `(link-append:)`, `(link-repeat:)`, `(link-rerun:)`, `(link-goto:)`, `(link-undo:)` | ✓ |
 | `(cycling-link:)`, `(seq-link:)` / `(sequence-link:)`, with `bind` and `2bind` | ✓ |
 | `(link-reveal-goto:)`, `(link-fullscreen:)`, `(checkbox-fullscreen:)`, `(link-storylet:)` | ✗ |
-| `(live:)`, `(stop:)`, `(after:)` — on the host's clock, through `StorySession.Tick` | ✓ |
-| `(event:)`, `(more:)`, `exits` | ✗ |
+| `(live:)`, `(stop:)`, `(after:)`, `(event:)`, `(more:)` — on the host's clock, through `StorySession.Tick` | ✓ |
+| `time`, `visits`, `turns`, `exits` | ✓ |
 | `(hidden:)`, `(show:)`, `(hide:)`, `(rerun:)`, `(link-show:)`, `(hook:)` | ✓ |
 | `(collapse:)` (not yet through `(enchant:)` or `(change:)`) | ⚠ |
 | `(transition:)` / `(t8n:)`, `(transition-time:)`, `-delay`, `-skip`, `-depart`, `-arrive` | ✓ |

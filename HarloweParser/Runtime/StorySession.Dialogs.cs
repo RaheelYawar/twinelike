@@ -138,7 +138,7 @@ namespace Harlowe.Runtime
         _clockMs = next.ClockMs;
         result = PlayAgain(next);
       }
-      return result;
+      return result ?? BuildResultFromLiveTree(true);
     }
 
     /// <summary>

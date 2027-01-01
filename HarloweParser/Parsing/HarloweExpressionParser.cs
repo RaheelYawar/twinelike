@@ -482,8 +482,8 @@ namespace Harlowe.Parsing
     /// <c>_x making _n where _x &gt; 1 via _n + _x</c> and
     /// <c>_x via _n + _x where _x &gt; 1 making _n</c> are one lambda, as in
     /// 3.3.9. Which clauses a macro takes is the macro's check, so a
-    /// <c>making</c> lambda without <c>via</c> parses. <c>when</c> remains
-    /// unsupported.
+    /// <c>making</c> lambda without <c>via</c> parses. A <c>when</c> clause is
+    /// all there is to its lambda.
     /// </para>
     /// </summary>
     private LambdaNode ParseLambdaTail(TokenCursor cursor, IExpressionNode leftAsParam)
@@ -492,6 +492,8 @@ namespace Harlowe.Parsing
       LambdaNode node;
       if (leftAsParam is LambdaNode existing)
       {
+        if (t.Value == "when" || existing.WhenClause != null)
+          throw new HarloweParseException($"A 'when' lambda cannot have any other clauses, such as '{t.Value}'.", t.Line, t.Column);
         bool repeated = t.Value == "making" ? existing.MakingName != null
           : t.Value == "where" ? existing.WhereClause != null
           : t.Value == "via" && existing.ViaClause != null;
@@ -504,6 +506,8 @@ namespace Harlowe.Parsing
         node = new LambdaNode();
         if (leftAsParam != null)
         {
+          if (t.Value == "when")
+            throw new HarloweParseException("A 'when' lambda shouldn't begin with a temp variable (just use 'when' followed by the condition).", t.Line, t.Column);
           if (!TryReadLambdaVariable(leftAsParam, out var variable, out var datatype))
             throw new HarloweParseException("This lambda needs to start with a single temp variable, or typed temp variable", t.Line, t.Column);
           if (!variable.IsTemporary)
@@ -514,8 +518,6 @@ namespace Harlowe.Parsing
         }
       }
 
-      if (t.Type != TokenType.Operator || (t.Value != "where" && t.Value != "via" && t.Value != "making"))
-        throw new HarloweParseException($"'{t.Value}' lambdas aren't supported yet; use `where`, `via` or `making`", t.Line, t.Column);
       cursor.Advance();
 
       // `making` names a fold lambda's accumulator: in `_item making _acc via
@@ -545,6 +547,7 @@ namespace Harlowe.Parsing
       // so the next clause keyword is left for the caller to add.
       var body = ParseBinary(cursor, 14, allowAssignmentAtTop: false);
       if (t.Value == "where") node.WhereClause = body;
+      else if (t.Value == "when") node.WhenClause = body;
       else node.ViaClause = body;
       return node;
     }

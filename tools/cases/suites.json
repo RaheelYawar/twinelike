@@ -33,6 +33,8 @@
     "about": "(live:) and (stop:) on a stepped clock." },
   { "suite": "after", "probe": "live", "reduceErrors": true, "sets": ["after", "after2", "after4"],
     "about": "(after:), with held input." },
+  { "suite": "events", "probe": "live", "reduceErrors": true, "sets": ["events"],
+    "about": "(event:), (more:), when lambdas and exits. Not matched by design: a click area with nothing in it to see, and exits read before the page has finished rendering (MACRO-DIVERGENCES.md #72)." },
   { "suite": "collapse", "probe": "live",
     "sets": ["collapse", "collapse2", "collapse3", "review-collapse", "extra-collapse", "hide", "hide2"],
     "about": "Whitespace in {…} after a click, tick or (show:)." },

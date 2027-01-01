@@ -21,6 +21,8 @@ namespace Harlowe.Runtime
     private readonly List<object> _entries = new List<object>();
     private int _next;
     private long _work;
+    private LogMark _idleStart;
+    private int _idleEnd;
 
     /// <summary>The turn as it was before its first render. Null when nothing has rendered since the turn was entered.</summary>
     public TurnStart Start { get; private set; }
@@ -37,6 +39,7 @@ namespace Harlowe.Runtime
       _entries.Clear();
       _next = 0;
       _work = 0;
+      _idleEnd = -1;
       IsFull = false;
       Start = start;
     }
@@ -61,6 +64,27 @@ namespace Harlowe.Runtime
       }
       _entries.Add(entry);
       _next = _entries.Count;
+    }
+
+    /// <summary>Where the log ends now.</summary>
+    public LogMark Mark() => new LogMark { Entries = _entries.Count, Work = _work };
+
+    /// <summary>
+    /// What was noted since <paramref name="mark"/> was a frame that changed
+    /// nothing, so it takes the place of another such frame right before it. An
+    /// <c>(event:)</c> hook is checked every frame, and can wait for hours.
+    /// </summary>
+    public void WasIdle(LogMark mark)
+    {
+      if (IsFull || HasMore || mark.Entries > _entries.Count) return;
+      if (_idleEnd == mark.Entries)
+      {
+        _entries.RemoveRange(_idleStart.Entries, mark.Entries - _idleStart.Entries);
+        _next = _entries.Count;
+        _work -= mark.Work - _idleStart.Work;
+      }
+      else _idleStart = mark;
+      _idleEnd = _entries.Count;
     }
 
     /// <summary>Notes how much the turn has rendered since the last time this was called.</summary>
@@ -102,6 +126,13 @@ namespace Harlowe.Runtime
     }
   }
 
+  /// <summary>A place in a <see cref="TurnLog"/>, and the work noted up to it.</summary>
+  internal struct LogMark
+  {
+    public int Entries;
+    public long Work;
+  }
+
   /// <summary>What a host can set on a session that changes what story code does.</summary>
   internal sealed class HostSettings
   {
@@ -127,7 +158,7 @@ namespace Harlowe.Runtime
     /// <summary>What happened, or null for a tick.</summary>
     public Func<RenderResult> Play;
 
-    /// <summary>The places in the list of the timed hooks that rendered in a tick. One list serves all ticks alike, because there can be one every frame.</summary>
+    /// <summary>The places in the list of the timed hooks that rendered, or had their condition checked, in a tick. One list serves all ticks alike, because there can be one every frame.</summary>
     public List<int> Due;
   }
 

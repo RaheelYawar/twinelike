@@ -218,7 +218,7 @@ namespace Harlowe.Runtime
           // advance pos. The page's element always holds the passage's, so
           // it's never empty.
           bool page = ReferenceEquals(targets[j], root);
-          if (!page && container.Children.Count == 0) continue;
+          if (!page && RenderNodes.IsEmpty(container)) continue;
           pos++;
 
           // Armed-region styling: the fixed second-arg changer, or the changer

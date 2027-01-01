@@ -52,6 +52,23 @@ namespace Harlowe.Runtime.Rendering
     /// </summary>
     public static IReadOnlyList<RenderHookNode> FindAndWrap(RenderNode tree, string needle) => FindAndWrap(tree, needle, null);
 
+    /// <summary>How many wraps <see cref="FindAndWrap(RenderNode, string)"/> would make, without making them.</summary>
+    internal static int Count(RenderNode tree, string needle)
+    {
+      if (tree == null || string.IsNullOrEmpty(needle)) return 0;
+      var slots = new List<Slot>();
+      bool reachedLimit = false;
+      Collect(tree, slots, null, ref reachedLimit);
+      var flat = new StringBuilder();
+      for (int i = 0; i < slots.Count; i++) flat.Append(slots[i].Node.Content);
+      string text = flat.ToString();
+      int count = 0;
+      for (int hit = text.IndexOf(needle, System.StringComparison.Ordinal); hit >= 0;
+           hit = text.IndexOf(needle, hit + needle.Length, System.StringComparison.Ordinal))
+        count++;
+      return count;
+    }
+
     /// <summary>
     /// As <see cref="FindAndWrap(RenderNode, string)"/>, but only in the text
     /// up to the end of <paramref name="limit"/>'s content, for a revision

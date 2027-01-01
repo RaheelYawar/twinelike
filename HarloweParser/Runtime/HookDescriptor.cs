@@ -116,9 +116,10 @@ namespace Harlowe.Runtime
   }
 
   /// <summary>
-  /// What a <c>(live:)</c> or <c>(after:)</c> changer leaves on a descriptor,
-  /// reference's <c>d.data.live</c>. Each replaces the whole field, so in a
-  /// composition of the two the later one wins, as in reference.
+  /// What a <c>(live:)</c>, <c>(after:)</c>, <c>(event:)</c> or <c>(more:)</c>
+  /// changer leaves on a descriptor, reference's <c>d.data.live</c>. Each
+  /// replaces the whole field, so in a composition the last one wins, as in
+  /// reference.
   /// </summary>
   public sealed class LiveSpec
   {
@@ -133,6 +134,12 @@ namespace Harlowe.Runtime
 
     /// <summary><c>(after:)</c>'s second number: milliseconds taken off <see cref="After"/> on each frame a key or button is held.</summary>
     public double Skip;
+
+    /// <summary>True for <c>(event:)</c> and <c>(more:)</c>: the hook renders once, on the first frame its condition is true.</summary>
+    public bool IsEvent;
+
+    /// <summary><c>(event:)</c>'s <c>when</c> lambda. Null for the others, <c>(more:)</c> too.</summary>
+    public LambdaValue When;
   }
 
   /// <summary>

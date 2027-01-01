@@ -19,8 +19,9 @@ namespace Harlowe.Runtime
   /// <c>(none-pass:)</c>), <see cref="EvalTransform"/> for <c>via</c>-clause
   /// lambdas (<c>(sorted:)</c>), <see cref="EvalWhereVia"/> for a
   /// <c>via</c> lambda that may also have a <c>where</c> clause
-  /// (<c>(altered:)</c>, <c>(dm-altered:)</c>), and <see cref="EvalFold"/> for
-  /// <c>making</c>+<c>via</c> fold lambdas (<c>(folded:)</c>). <c>(for:)</c>
+  /// (<c>(altered:)</c>, <c>(dm-altered:)</c>), <see cref="EvalFold"/> for
+  /// <c>making</c>+<c>via</c> fold lambdas (<c>(folded:)</c>), and
+  /// <see cref="EvalWhen"/> for <c>(event:)</c>'s <c>when</c>. <c>(for:)</c>
   /// filters its items through <see cref="EvalPredicate"/> when its lambda
   /// has a <c>where</c> clause or a typed variable, and binds the loop
   /// variable for the hook itself, in <c>Changer</c>.
@@ -159,6 +160,22 @@ namespace Harlowe.Runtime
         }
         return evaluator.Evaluate(node.ViaClause);
       }
+    }
+
+    /// <summary>
+    /// Whether a <c>when</c> lambda's condition is true now. It has no item, so
+    /// <c>it</c> is an error in it, and stays one afterwards, as in reference's
+    /// <c>apply()</c>. A result that isn't a boolean is an error too, which 3.3.9
+    /// words as for a <c>where</c> clause.
+    /// </summary>
+    internal static HarloweValue EvalWhen(LambdaValue lambda, MacroContext ctx)
+    {
+      var tooDeep = TooDeep(ctx);
+      if (tooDeep != null) return tooDeep;
+      ctx.Store.SetIt(HarloweValue.OfError($"I can't use 'it', or an implied 'it', in {Describe(lambda.Node)}"));
+      var verdict = new ExpressionEvaluator(ctx.Store, ctx.EvaluationContext, ctx.Invoker, ctx.Rng, ctx.Profile).Evaluate(lambda.Node.WhenClause);
+      if (verdict.IsError || verdict.Kind == HarloweValueKind.Bool) return verdict;
+      return HarloweValue.OfError($"This lambda's 'where' clause must evaluate to true or false, not {verdict.ObjectName}.");
     }
 
     /// <summary>

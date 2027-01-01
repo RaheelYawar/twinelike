@@ -55,6 +55,9 @@ namespace Harlowe.Runtime
     private readonly HashSet<string> _dirtyStoryTypes = new HashSet<string>();
     private List<Dictionary<string, HarloweValue>> _tempTypes;
 
+    /// <summary>How many times a story variable or its type has been set or deleted.</summary>
+    internal long StoryWrites { get; private set; }
+
     public HarloweVariableStore()
     {
       _tempStack = new List<Dictionary<string, HarloweValue>>();
@@ -87,7 +90,7 @@ namespace Harlowe.Runtime
       if (!isTemporary)
       {
         _story[name] = value;
-        _dirtyStoryVars.Add(name);
+        NoteWrite(name);
         return;
       }
       // Walk inner-to-outer and write to the nearest scope that declares the
@@ -112,7 +115,13 @@ namespace Harlowe.Runtime
         _tempStack[_tempStack.Count - 1].Remove(name);
         return;
       }
-      if (_story.Remove(name)) _dirtyStoryVars.Add(name);
+      if (_story.Remove(name)) NoteWrite(name);
+    }
+
+    private void NoteWrite(string name)
+    {
+      _dirtyStoryVars.Add(name);
+      StoryWrites++;
     }
 
     public void SetInCurrentScope(string name, bool isTemporary, HarloweValue value)
@@ -123,7 +132,7 @@ namespace Harlowe.Runtime
         return;
       }
       _story[name] = value;
-      _dirtyStoryVars.Add(name);
+      NoteWrite(name);
     }
 
     public void BeginPassage()
@@ -150,6 +159,7 @@ namespace Harlowe.Runtime
       {
         _storyTypes[name] = datatype;
         _dirtyStoryTypes.Add(name);
+        StoryWrites++;
         return;
       }
       int top = _tempTypes.Count - 1;

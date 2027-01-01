@@ -1961,10 +1961,10 @@ namespace Harlowe.Runtime
     }
 
     /// <summary>
-    /// A hook with <c>(live:)</c> or <c>(after:)</c> attached. It's planted
+    /// A hook with <c>(live:)</c>, <c>(after:)</c>, <c>(event:)</c> or <c>(more:)</c> attached. It's planted
     /// empty and hidden, so <c>(show:)</c> and revisions can still reach it,
     /// and registered for <see cref="StorySession.Tick(double)"/> to render when its
-    /// time comes, with the temp variables in view here and the rest of the
+    /// time comes or its condition is true, with the temp variables in view here and the rest of the
     /// changer. A live hook in a custom macro's body never renders, as
     /// reference's <c>inDOM</c> check stops one whose section isn't on the page.
     /// </summary>
@@ -1977,7 +1977,7 @@ namespace Harlowe.Runtime
       if (_context.CurrentCustomMacro != null) return;
       if (_context.LiveHooks.Count >= MacroContext.MaxLiveHooks)
       {
-        _output.Error($"There are too many (live:) and (after:) hooks running on this passage. Only {MacroContext.MaxLiveHooks} can run at once.");
+        _output.Error($"There are too many (live:), (after:) and (event:) hooks running on this passage. Only {MacroContext.MaxLiveHooks} can run at once.");
         return;
       }
 
@@ -1992,6 +1992,7 @@ namespace Harlowe.Runtime
         Remaining = live.Delay,
         After = live.After,
         Skip = live.Skip,
+        Check = live.IsEvent ? () => IsDue(live.When, scopes, context) : (System.Func<HarloweValue>)null,
         Render = (target, root) =>
         {
           var roots = new List<Rendering.RenderNode> { root };
@@ -2012,6 +2013,34 @@ namespace Harlowe.Runtime
           }
         },
       });
+    }
+
+    /// <summary>
+    /// Whether an <c>(event:)</c> hook's condition is true now, with the temp
+    /// variables in <paramref name="scopes"/>, or an error. Without
+    /// <paramref name="when"/> it's a <c>(more:)</c>, which asks whether the
+    /// passage has no exits left.
+    /// </summary>
+    private static HarloweValue IsDue(LambdaValue when, object scopes, MacroContext context)
+    {
+      if (when == null)
+      {
+        var exits = Exits.Read(context);
+        return exits.IsError ? exits : HarloweValue.OfBool(exits.AsNumber == 0);
+      }
+      var priorOutput = context.Output;
+      var priorConditional = context.LastConditional;
+      context.Output = null;
+      try
+      {
+        using (context.Store.EnterScopeChain(scopes))
+          return LambdaInvoker.EvalWhen(when, context);
+      }
+      finally
+      {
+        context.Output = priorOutput;
+        context.LastConditional = priorConditional;
+      }
     }
 
     /// <summary>

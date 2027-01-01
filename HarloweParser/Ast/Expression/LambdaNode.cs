@@ -66,7 +66,7 @@ namespace Harlowe.Ast.Expression
     /// <summary>Transform clause (<c>via ...</c>). Null when absent.</summary>
     public IExpressionNode ViaClause;
 
-    /// <summary>Reserved for <c>(event:)</c> in a later slice. Always null in v2.3.</summary>
+    /// <summary>The condition of a <c>when ...</c> lambda, which <c>(event:)</c> takes. Such a lambda has no variable and no other clause. Null in any other.</summary>
     public IExpressionNode WhenClause;
 
     /// <summary>

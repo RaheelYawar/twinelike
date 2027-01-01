@@ -4,13 +4,13 @@ using Harlowe.Runtime.Rendering;
 namespace Harlowe.Runtime
 {
   /// <summary>
-  /// A hook a <c>(live:)</c> or <c>(after:)</c> changer is attached to, waiting
-  /// to be rendered. Reference's <c>runLiveHook</c> in <c>ts/section.ts</c>
+  /// A hook a <c>(live:)</c>, <c>(after:)</c>, <c>(event:)</c> or <c>(more:)</c>
+  /// changer is attached to, waiting to be rendered. Reference's <c>runLiveHook</c> in <c>ts/section.ts</c>
   /// counts a <c>(live:)</c> hook down by the time between animation frames,
   /// renders it once the delay has passed, replacing what it showed, and starts
-  /// again, until a render runs <c>(stop:)</c>. An <c>(after:)</c> hook has no
-  /// count: each frame it checks <c>time</c> and renders once. Here each
-  /// <see cref="StorySession.Tick(double)"/> is a frame.
+  /// again, until a render runs <c>(stop:)</c>. The others have no count: each
+  /// frame they check <c>time</c> or their condition, and they render once. Here
+  /// each <see cref="StorySession.Tick(double)"/> is a frame.
   /// </summary>
   internal sealed class LiveHook
   {
@@ -40,10 +40,13 @@ namespace Harlowe.Runtime
     /// <summary>For <c>(after:)</c>: milliseconds taken off <see cref="After"/> on each frame a key or button is held.</summary>
     public double Skip;
 
+    /// <summary>For <c>(event:)</c> and <c>(more:)</c>: whether the hook should render now, as a boolean, or an error that ends it. Null for the others.</summary>
+    public Func<HarloweValue> Check;
+
     /// <summary>Renders the hook's content into a node, given the page's root.</summary>
     public Action<RenderHookNode, RenderRoot> Render;
 
-    /// <summary>Set once a render ran <c>(stop:)</c>, or an <c>(after:)</c> hook rendered.</summary>
+    /// <summary>Set once a render ran <c>(stop:)</c>, or a hook that renders once has.</summary>
     public bool Stopped;
   }
 }

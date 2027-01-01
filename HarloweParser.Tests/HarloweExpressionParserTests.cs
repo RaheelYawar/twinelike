@@ -658,12 +658,14 @@ namespace Harlowe.Tests
     }
 
     [Fact]
-    public void Lambda_UnsupportedClauseKeyword_GivesForwardCompatibleError()
+    public void Lambda_When_HasOnlyItsCondition()
     {
-      // `where`, `via` and `making` are supported; `when` is still deferred
-      // and should produce a clear error so the cursor doesn't run away.
+      var lambda = Assert.IsType<LambdaNode>(ParseExpr("when $x > 5"));
+      Assert.IsType<BinaryOpNode>(lambda.WhenClause);
+      Assert.Null(lambda.ParameterName);
+      Assert.Null(lambda.WhereClause);
       var ex = Assert.Throws<HarloweParseException>(() => ParseExpr("_x when _x > 5"));
-      Assert.Contains("when", ex.Message);
+      Assert.Contains("A 'when' lambda shouldn't begin with a temp variable", ex.Message);
     }
 
     // --- v2.3C: making clause (fold lambdas) ---

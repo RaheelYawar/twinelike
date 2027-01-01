@@ -20,7 +20,7 @@ namespace Harlowe.Runtime.Macros
     /// check covers that). Each of <paramref name="shapes"/> is one set of
     /// clauses the macro takes, like <c>"where"</c> or <c>"where via"</c>,
     /// reference's <c>Lambda.TypeSignature</c>; a lambda fits one when it has
-    /// exactly those of <c>where</c>, <c>making</c> and <c>via</c>, with
+    /// exactly those of <c>where</c>, <c>when</c>, <c>making</c> and <c>via</c>, with
     /// <c>each</c> counting as <c>where</c>, as 3.3.9's type check in
     /// <c>macros</c> counts it. So <c>(find: each _x, …)</c> and
     /// <c>(altered: each _x via _x + 1, …)</c> work, and
@@ -38,7 +38,7 @@ namespace Harlowe.Runtime.Macros
       for (int i = 0; i < shapes.Length; i++)
       {
         string shape = " " + shapes[i] + " ";
-        if (!when && where == shape.Contains(" where ") && making == shape.Contains(" making ") && via == shape.Contains(" via "))
+        if (when == shape.Contains(" when ") && where == shape.Contains(" where ") && making == shape.Contains(" making ") && via == shape.Contains(" via "))
           return null;
       }
 

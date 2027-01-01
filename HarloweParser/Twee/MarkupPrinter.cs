@@ -487,6 +487,7 @@ namespace Harlowe.Twee
       // to the lambda on its left. A fold keeps its `where` last, the
       // (folded:) filter idiom (`… making _t via _t + _i where _i > 0`), and
       // other lambdas filter, then transform (`where … via …`).
+      EmitLambdaClause(start, "when", node.WhenClause);
       bool viaFirst = node.MakingName != null;
       if (!viaFirst) EmitLambdaClause(start, "where", node.WhereClause);
       EmitLambdaClause(start, "via", node.ViaClause);
