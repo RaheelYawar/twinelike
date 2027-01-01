@@ -327,6 +327,7 @@ namespace Harlowe.Runtime
         || style.BackgroundImage != null || style.FontFamily != null
         || style.FontSize != null || style.Opacity != null
         || style.Alignment != null || style.AlignBlock != null || HasTransition(style)
+        || style.ColumnCount != 0 || style.Column != null
         || style.Box != null || style.FloatBox != null || style.Button != null
         || (style.Effects != null && style.Effects.Count > 0);
 
@@ -378,6 +379,17 @@ namespace Harlowe.Runtime
       // text-align does nothing on an inline element. A box, float box or button is a block already.
       if ((style.Alignment != null || style.AlignBlock != null) && style.Box == null && style.FloatBox == null && style.Button == null)
         AppendCss(sb, ref first, "display", "block", preEscaped: true);
+      if (style.ColumnCount != 0)
+      {
+        AppendCss(sb, ref first, "display", "flex", preEscaped: true);
+        AppendCss(sb, ref first, "justify-content", "space-between", preEscaped: true);
+      }
+      if (style.Column != null)
+      {
+        AppendCss(sb, ref first, "width", HarloweValue.FormatNumber(style.Column.WidthPercent) + "%", preEscaped: true);
+        AppendCss(sb, ref first, "margin-left", HarloweValue.FormatNumber(style.Column.MarginLeft) + "em", preEscaped: true);
+        AppendCss(sb, ref first, "margin-right", HarloweValue.FormatNumber(style.Column.MarginRight) + "em", preEscaped: true);
+      }
       if (style.Box != null) AppendBox(sb, ref first, style.Box);
       if (style.FloatBox != null) AppendFloatBox(sb, ref first, style.FloatBox, style.BackgroundColor, around);
       if (style.Button != null) AppendButton(sb, ref first, style.Button);

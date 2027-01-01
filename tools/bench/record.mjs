@@ -6,10 +6,11 @@
 // Kinds, each the shape the matching probe command writes:
 //   markup        each snippet's page as text, formatting as ⟦b:…⟧ and the like, a list as ⟦list:…⟧
 //   lists         the same, keeping list structure as ⟦ul:⟦li:…⟧⟧
+//   blocks        as markup, keeping headings, alignment and columns as ⟦h1:…⟧, ⟦align right:…⟧ and ⟦columns:⟦column …⟧⟧
 //   errors        plain text, keeping each error's message as ⟦error: …⟧
 //   clicks        { source, clicks: [linkIndex, …] }: the page after each click
-//   nav           { passages: { name: [tags, text] }, go: [name | "<undo>" | "<redo>" | "<click N>", …], debug? }: the page after each
-//                 step, in debug mode when debug is true
+//   nav           { passages: { name: [tags, text] }, go: [name | "<undo>" | "<redo>" | "<click N>", …], debug?, blocks? }: the page after each
+//                 step, in debug mode when debug is true, marked up as blocks is when blocks is true
 //   live          { source, steps: [ms, …], clicks?, holds? }: the page after each stretch of time
 //   live-errors   the same, keeping each error's message
 //   styles        the elements around each snippet's first x, outermost first, each as the style layer it amounts to
@@ -35,35 +36,42 @@ const blank = () => pageHtml(format, handWritten(format, { Start: 'ready' }), SE
 
 // ----- snippets -----
 
+// Runs in the page, where snippets() and nav() put it. A page's text with what it's marked up as.
+function marked(node, style) {
+  let out = '';
+  for (const c of node.childNodes) {
+    // Harlowe writes a line break after each of these, which a browser never shows.
+    if (c.nodeType === 3) { out += /^TW-(ALIGN|COLUMN)$/.test(c.previousSibling?.tagName) ? c.data.replace(/^\n/, '') : c.data; continue; }
+    if (c.nodeType !== 1) continue;
+    const t = c.tagName;
+    if (t === 'TW-SIDEBAR' || t === 'SCRIPT' || t === 'STYLE') continue;
+    if (t === 'TW-ERROR') { out += '⟦error⟧'; continue; }
+    if (t === 'BR' || t === 'TW-CONSECUTIVE-BR') { out += '\n'; continue; }
+    if (t === 'HR') { out += '⟦hr⟧'; continue; }
+    // Twinelike prints a broken link's label plus an error, on purpose.
+    if (t === 'TW-BROKEN-LINK') { out += `${marked(c, style)}⟦error⟧`; continue; }
+    const inner = marked(c, style);
+    if (t === 'EM' || t === 'I') out += `⟦i:${inner}⟧`;
+    else if (t === 'STRONG' || t === 'B') out += `⟦b:${inner}⟧`;
+    else if (t === 'S') out += `⟦s:${inner}⟧`;
+    else if (t === 'SUP') out += `⟦sup:${inner}⟧`;
+    else if (t === 'TW-LINK') out += `⟦link:${inner}⟧`;
+    else if (style === 'lists' && t === 'UL') out += `⟦ul:${inner}⟧`;
+    else if (style === 'lists' && t === 'OL') out += `⟦ol:${inner}⟧`;
+    else if (style === 'lists' && t === 'LI') out += `⟦li:${inner}⟧`;
+    else if (style !== 'lists' && (t === 'UL' || t === 'OL')) out += `⟦list:${inner}⟧`;
+    else if (style === 'blocks' && /^H[1-6]$/.test(t)) out += `⟦${t.toLowerCase()}:${inner}⟧`;
+    else if (style === 'blocks' && t === 'TW-ALIGN') out += `⟦align ${c.style.textAlign || 'none'}${c.style.maxWidth ? ` ${c.style.marginLeft}+${c.style.maxWidth}` : ''}:${inner}⟧`;
+    else if (style === 'blocks' && t === 'TW-COLUMNS') out += `⟦columns:${inner}⟧`;
+    else if (style === 'blocks' && t === 'TW-COLUMN') out += `⟦column ${parseFloat(c.style.width).toFixed(1)}% ${c.style.marginLeft} ${c.style.marginRight}:${inner}⟧`;
+    else out += inner;
+  }
+  return out;
+}
+
 // Runs in the page.
 function renderBatch({ sources, style, seed }) {
   const { $, State, Engine, Passages } = window.__H;
-  const marked = node => {
-    let out = '';
-    for (const c of node.childNodes) {
-      if (c.nodeType === 3) { out += c.data; continue; }
-      if (c.nodeType !== 1) continue;
-      const t = c.tagName;
-      if (t === 'TW-SIDEBAR' || t === 'SCRIPT' || t === 'STYLE') continue;
-      if (t === 'TW-ERROR') { out += '⟦error⟧'; continue; }
-      if (t === 'BR' || t === 'TW-CONSECUTIVE-BR') { out += '\n'; continue; }
-      if (t === 'HR') { out += '⟦hr⟧'; continue; }
-      // Twinelike prints a broken link's label plus an error, on purpose.
-      if (t === 'TW-BROKEN-LINK') { out += `${marked(c)}⟦error⟧`; continue; }
-      const inner = marked(c);
-      if (t === 'EM' || t === 'I') out += `⟦i:${inner}⟧`;
-      else if (t === 'STRONG' || t === 'B') out += `⟦b:${inner}⟧`;
-      else if (t === 'S') out += `⟦s:${inner}⟧`;
-      else if (t === 'SUP') out += `⟦sup:${inner}⟧`;
-      else if (t === 'TW-LINK') out += `⟦link:${inner}⟧`;
-      else if (style === 'lists' && t === 'UL') out += `⟦ul:${inner}⟧`;
-      else if (style === 'lists' && t === 'OL') out += `⟦ol:${inner}⟧`;
-      else if (style === 'lists' && t === 'LI') out += `⟦li:${inner}⟧`;
-      else if (style !== 'lists' && (t === 'UL' || t === 'OL')) out += `⟦list:${inner}⟧`;
-      else out += inner;
-    }
-    return out;
-  };
   const plain = node => {
     let out = '';
     for (const c of node.childNodes) {
@@ -94,7 +102,7 @@ function renderBatch({ sources, style, seed }) {
       Engine.goToPassage('test');
       const all = document.querySelectorAll('tw-story > tw-passage');
       const last = all[all.length - 1];
-      return style === 'errors' ? plain(last) : marked(last);
+      return style === 'errors' ? plain(last) : window.__marked(last, style);
     } catch (e) {
       return `⟦threw:${String(e.message || e).slice(0, style === 'errors' ? 120 : 60)}⟧`;
     }
@@ -104,7 +112,7 @@ function renderBatch({ sources, style, seed }) {
 async function snippets(style) {
   const cases = readJson(casesFile);
   const browser = await launch();
-  const open = async () => { const s = await openPage(browser, blank()); await settle(s.page); return s; };
+  const open = async () => { const s = await openPage(browser, blank()); await settle(s.page); await s.page.evaluate(`window.__marked = ${marked}`); return s; };
   let session = await open();
   const out = [];
   const size = 200;
@@ -178,9 +186,10 @@ async function nav() {
   const browser = await launch();
   const { page } = await openPage(browser, blank());
   await settle(page);
+  await page.evaluate(`window.__marked = ${marked}`);
   const out = [];
   for (const c of cases) {
-    out.push(await page.evaluate(async ({ passages, go, debug }) => {
+    out.push(await page.evaluate(async ({ passages, go, debug, blocks }) => {
       const { $, State, Engine, Passages, Utils } = window.__H;
       // Debug mode as Twine's Test sets it, without opening the debugger panel.
       Utils.options.debug = !!debug;
@@ -192,9 +201,13 @@ async function nav() {
       const frame = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
       const text = () => {
         const all = document.querySelectorAll('tw-story > tw-passage');
+        if (blocks) return window.__marked(all[all.length - 1], 'blocks');
         const clone = all[all.length - 1].cloneNode(true);
         clone.querySelectorAll('tw-sidebar,script,style').forEach(e => e.remove());
         clone.querySelectorAll('tw-error').forEach(e => e.replaceWith('⟦error⟧'));
+        // Harlowe writes a line break after each of these, which a browser never shows.
+        clone.querySelectorAll('tw-align,tw-column').forEach(e => { if (e.nextSibling?.data?.startsWith('\n')) e.nextSibling.data = e.nextSibling.data.slice(1); });
+        clone.querySelectorAll('br,tw-consecutive-br').forEach(e => e.replaceWith('\n'));
         return clone.textContent;
       };
       const log = [];
@@ -643,7 +656,7 @@ async function walks(only) {
 }
 
 const kinds = {
-  markup: () => snippets('markup'), lists: () => snippets('lists'), errors: () => snippets('errors'),
+  markup: () => snippets('markup'), lists: () => snippets('lists'), blocks: () => snippets('blocks'), errors: () => snippets('errors'),
   clicks, nav, live: () => live(false), 'live-errors': () => live(true), styles, 'link-t8n': linkTransitions, moves, controls,
 };
 if (kind === 'walks') await walks(casesFile ? casesFile.split(',') : null);
@@ -661,7 +674,7 @@ else if (kinds[kind] && casesFile && outFile) {
   clicks                  cases: [{ "source": "…", "clicks": [linkIndex, …] }, …]
   controls                cases: [{ "source": "…", "do": ["click N" | "type N text" | "check N" | "choose N option" | "wait <ms>", …] }, …]
   moves                   cases: [{ "source": "…", "passages": { "name": "text" }?, "step": "load" | "click" | "hover" | "leave" | "wait <ms>" }, …]
-  nav                     cases: [{ "passages": { "name": ["tags", "text"] }, "go": ["name" | "<undo>" | "<redo>" | "<click N>", …], "debug": true? }, …]
+  nav                     cases: [{ "passages": { "name": ["tags", "text"] }, "go": ["name" | "<undo>" | "<redo>" | "<click N>", …], "debug": true?, "blocks": true? }, …]
   live, live-errors       cases: [{ "source": "…", "steps": [ms, …], "clicks": { "step": linkIndex }, "holds": { "step": true } }, …]`);
   process.exit(2);
 }

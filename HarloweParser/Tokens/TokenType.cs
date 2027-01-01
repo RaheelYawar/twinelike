@@ -146,6 +146,33 @@ namespace Harlowe.Tokens
     ListMarker,
 
     /// <summary>
+    /// A heading's one to six <c>#</c>s at the start of a line (reference's
+    /// <c>heading</c>). The Value holds them as written, with the whitespace on
+    /// both sides.
+    /// </summary>
+    HeadingMarker,
+
+    /// <summary>
+    /// A line with only an alignment arrow on it, such as <c>==&gt;</c>
+    /// (reference's <c>align</c>). The Value holds the line as written,
+    /// including the line break it consumes.
+    /// </summary>
+    Aligner,
+
+    /// <summary>
+    /// A line that starts a column, such as <c>=|=</c>, or ends a row of them,
+    /// <c>|==|</c> (reference's <c>column</c>). The Value holds the line as
+    /// written, including the line break it consumes.
+    /// </summary>
+    ColumnMarker,
+
+    /// <summary>
+    /// A line break with a backslash on either side or both, which joins the two
+    /// lines (reference's <c>escapedLine</c>).
+    /// </summary>
+    EscapedLine,
+
+    /// <summary>
     /// The <c>--</c> comment marker (reference's <c>comment</c> pattern in
     /// <c>ts/markup/patterns.ts</c>, Harlowe 4.0). Emitted in both body and
     /// expression modes; the parsers implement its "eliminate the next

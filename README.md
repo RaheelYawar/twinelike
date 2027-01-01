@@ -91,7 +91,8 @@ public interface IRenderOutput
 
   // Bracketing semantic styles. StyleSpec carries flags (Bold, Italic,
   // Underline, Strikethrough, Superscript), value fields (Color, BackgroundColor,
-  // BackgroundImage, FontFamily, FontSize, Opacity, Alignment), and a list
+  // BackgroundImage, FontFamily, FontSize, Opacity, Alignment), layout
+  // (Box, FloatBox, Button, ColumnCount and Column), and a list
   // of named Effects (Mark, Outline, Shadow, Blur, Shudder, Blink, ...).
   // PushStyle is always paired with a matching PopStyle; nesting is
   // well-formed.
@@ -239,7 +240,7 @@ A story keeps the semantics of the Harlowe major it declares. `format-version` s
 | Inline text styling: `''bold''`, `//italic//`, `~~strike~~`, `^^sup^^`, `*em*`, `**strong**` | ✓ |
 | Verbatim text in backticks, horizontal rules (`---`) | ✓ |
 | Bulleted and numbered lists (`* item`, `0. item`), sent as `Html` events | ✓ |
-| Block markup: headings, alignment, columns, and `\` to join lines | ✗ |
+| Headings (`# Heading`), alignment (`==>`, `=><=`), columns (`=\|=`), and `\` at a line's end to join lines | ✓ |
 | Lambdas: `where`, `via`, `making`, `each` (incl. implicit `it`), also stored in a variable (`(set: $f to via it + 1)`) | ✓ |
 | Hook references: `?name`, `?passage`, `?page`, `?link`, and one position of each, such as `?name's 1st` (`?a's chars`, `?a + ?b`, `2nd of ?a` and the rest pending) | ⚠ |
 | `(goto:)` with multi-step undo & redo | ✓ |
@@ -249,7 +250,7 @@ A story keeps the semantics of the Harlowe major it declares. `format-version` s
 | Printed strings and variables render as markup | ✓ |
 | String escape sequences (`\n`/`\r`/`\t`/`\\`/`\"`/`\xHH`/`\uHHHH`, etc.; `\u{…}`, `\0` and unknown escapes differ, see `MACRO-DIVERGENCES.md` #55) | ⚠ |
 | `when` lambda clause | ✗ |
-| `header` and `footer` passages | ✗ |
+| `startup`, `header` and `footer` passages | ✓ |
 
 ### Macros
 

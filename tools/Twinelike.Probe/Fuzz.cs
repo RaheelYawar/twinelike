@@ -34,7 +34,7 @@ namespace Twinelike.Probe
       "(load-game: \"a\")", "(save-game: \"a\")", "(undo:)", "(move: ", "(unpack: ", "(find: ", "(altered: ", "(folded: ",
       "[=", "[==", "|a>[=", "(if: true)[=", "(if: false)[==", "<a|", "|a>", "{=", "{==", "...$x", "...(a: 1, 2)", "(set: $x to \"$x $x\")$x", "(print: \"{ a  [[b->P2]] }\")", "(print: $x)",
       "(print: \"''b'' (print: 1)\")", "(click: \"a\")[ b  c ]", "(replace: \"a\")[ b  c ]", "(append: ?a)[ b  c ]",
-      "*", "**", "***", "`", "``", "```", "---", "\n---\n", "\n* ", "*a*", "**b**", "`a [b] c`", "``a`b``", "(print: \"*p* `q`\")", "]<a|", "(enchant: \"a\", (text-style: \"bold\"))",
+      "*", "**", "***", "`", "``", "```", "---", "\n---\n", "\n* ", "\n# ", "\n==>\n", "\n=><=\n", "\n<==\n", "\n=|=\n", "\n|==|\n", "\\\n", "\n\\", "<table>\n<tr>\n", "*a*", "**b**", "`a [b] c`", "``a`b``", "(print: \"*p* `q`\")", "]<a|", "(enchant: \"a\", (text-style: \"bold\"))",
       "(macro: ", "(macro: [", "num-type ", "str-type _a, ", "...num-type _b, ", "const-type $c", "any-type _d", "(a: num)-type $e", "-type ",
       "(output:)", "(out:)[", "(output-data: ", "(out-data: 1)", "(error: \"e\")", "(partial: \"max\", 2)", "(partial: $m, ", "($m: ", "($m:)", "(_m: ", "(_m:)",
       "(set: $m to (macro: num-type _n, [(if: _n > 0)[(output-data: ($m: _n - 1))](output-data: 0)]))($m: 50)",

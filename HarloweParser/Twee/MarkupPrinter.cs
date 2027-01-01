@@ -238,6 +238,43 @@ namespace Harlowe.Twee
       }
     }
 
+    /// <summary>Emits the heading's marker as written, or <c>#</c>s and a space for a hand-built one, its content, and the line break that ended it.</summary>
+    public void Visit(HeadingNode node)
+    {
+      if (node.Marker != null) _sb.Append(node.Marker);
+      else _sb.Append('#', System.Math.Min(6, System.Math.Max(1, node.Level))).Append(' ');
+      if (node.Children != null)
+        foreach (var child in node.Children) child.Accept(this);
+      if (node.EndsLine) _sb.Append('\n');
+    }
+
+    /// <summary>Emits the arrow's line as written, then what it aligns.</summary>
+    public void Visit(AlignNode node)
+    {
+      EmitLine(node.Marker ?? node.Arrow ?? "==>");
+      if (node.Children != null)
+        foreach (var child in node.Children) child.Accept(this);
+    }
+
+    /// <summary>Emits each column's line as written, then what's in it.</summary>
+    public void Visit(ColumnsNode node)
+    {
+      if (node.Columns == null) return;
+      foreach (var column in node.Columns)
+      {
+        if (column == null) continue;
+        EmitLine(column.Marker ?? column.Arrow ?? "=|=");
+        if (column.Children != null)
+          foreach (var child in column.Children) child.Accept(this);
+      }
+    }
+
+    private void EmitLine(string line)
+    {
+      _sb.Append(line);
+      if (!line.EndsWith("\n", System.StringComparison.Ordinal)) _sb.Append('\n');
+    }
+
     /// <summary>
     /// Emits the rule as written. A rule always ends its line, so a last-line
     /// rule gains a line break here: it's harmless at the end of a passage, and
@@ -245,9 +282,7 @@ namespace Harlowe.Twee
     /// </summary>
     public void Visit(HorizontalRuleNode node)
     {
-      string rule = node.OriginalSource ?? "---\n";
-      _sb.Append(rule);
-      if (!rule.EndsWith("\n", System.StringComparison.Ordinal)) _sb.Append('\n');
+      EmitLine(node.OriginalSource ?? "---\n");
     }
 
     /// <summary>

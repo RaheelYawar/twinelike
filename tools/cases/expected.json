@@ -28,8 +28,8 @@
     "compared": 144
   },
   "nav": {
-    "matched": 211,
-    "compared": 219
+    "matched": 467,
+    "compared": 479
   },
   "live": {
     "matched": 67,
@@ -64,11 +64,11 @@
     "compared": 6
   },
   "specs:3.3.9": {
-    "matched": 5795,
+    "matched": 5809,
     "compared": 7001
   },
   "specs:4.0.0": {
-    "matched": 5807,
+    "matched": 5821,
     "compared": 7001
   },
   "walks:early-in-the-morning": {
@@ -100,11 +100,15 @@
     "compared": 283
   },
   "controls": {
-    "matched": 318,
+    "matched": 320,
     "compared": 345
   },
   "dialogs": {
     "matched": 120,
     "compared": 149
+  },
+  "blocks": {
+    "matched": 236,
+    "compared": 241
   }
 }

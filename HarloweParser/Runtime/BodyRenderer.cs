@@ -101,51 +101,71 @@ namespace Harlowe.Runtime
     private void RenderPiece(PassageBody body, bool isLabel)
     {
       if (body == null || body.Children == null) return;
-      RenderWithStartups(null, body, isLabel);
-    }
-
-    /// <summary>
-    /// Renders <paramref name="body"/> after <paramref name="startups"/>, the
-    /// startup passages that run before it, as one piece of HTML, as reference
-    /// renders them: each startup passage with anything in it inside a
-    /// <c>&lt;tw-include&gt;</c> element of its own, which closes what it left
-    /// open as a browser closes it (see <see cref="HtmlPieces.BeginInclude"/>),
-    /// and the passage after them. So any startup passage with content in it
-    /// makes the piece more than text, and its references are decoded. So does
-    /// the link element around a label, <paramref name="isLabel"/>.
-    /// <paramref name="startupsReplay"/> is true when they have run before, even
-    /// if the passage hasn't.
-    /// </summary>
-    internal void RenderWithStartups(IList<PassageBody> startups, PassageBody body, bool isLabel = false, bool startupsReplay = false)
-    {
-      bool included = false;
-      if (startups != null)
-        for (int i = 0; i < startups.Count; i++)
-          if (HasContent(startups[i])) included = true;
-      if (!included && (body == null || body.Children == null)) return;
-
       _pieces.Begin();
       bool priorDecodes = _decodes;
-      _decodes = included || isLabel || !IsPlainPiece(body?.Children);
-      if (included)
-      {
-        bool replay = _context.IsReplay;
-        _context.IsReplay = replay || startupsReplay;
-        for (int i = 0; i < startups.Count; i++)
-        {
-          if (!HasContent(startups[i])) continue;
-          _pieces.BeginInclude();
-          RenderChildren(startups[i].Children);
-          _pieces.End(_output);
-        }
-        _context.IsReplay = replay;
-      }
-      if (body?.Children != null) RenderChildren(body.Children);
+      _decodes = isLabel || !IsPlainPiece(body.Children);
+      RenderChildren(body.Children);
       _decodes = priorDecodes;
       _pieces.End(_output);
     }
 
-    private static bool HasContent(PassageBody body) => body != null && body.Children != null && body.Children.Count > 0;
+    /// <summary>
+    /// Renders a page's passages as one piece of HTML, as reference renders them:
+    /// each but the passage itself inside a <c>&lt;tw-include&gt;</c> element of
+    /// its own, which closes what it left open as a browser closes it (see
+    /// <see cref="HtmlPieces.BeginInclude"/>). So any of those makes the piece
+    /// more than text, and its references are decoded.
+    /// </summary>
+    internal void RenderPage(PageParts parts)
+    {
+      if (parts.Count == 0) return;
+      _pieces.Begin();
+      bool priorDecodes = _decodes;
+      _decodes = parts.HasIncluded || !IsPlainPiece(parts[0].Nodes);
+      parts.IsReplay = _context.IsReplay;
+      RenderParts(parts, 0, 0);
+      _decodes = priorDecodes;
+      _pieces.End(_output);
+    }
+
+    // One passage held by another can sit in a column, an alignment and a list
+    // at once, which takes the stack of about four hooks.
+    private const int RestNesting = 4;
+
+    /// <summary>
+    /// Renders what an unclosed marker or heading holds of the page after its own
+    /// passage, directly in a heading of <paramref name="headingLevel"/> unless
+    /// that's 0. Each passage can hold the next, so they count as nested.
+    /// </summary>
+    internal void RenderRest(PageParts parts, int from, int headingLevel)
+    {
+      if (_context.RenderNesting > MacroContext.MaxRenderNesting - RestNesting)
+      {
+        _output.Error("Printing this expression may have trapped me in an infinite loop.");
+        return;
+      }
+      _context.RenderNesting += RestNesting;
+      RenderParts(parts, from, headingLevel);
+      _context.RenderNesting -= RestNesting;
+    }
+
+    private void RenderParts(PageParts parts, int from, int headingLevel)
+    {
+      bool replay = _context.IsReplay;
+      for (int i = from; i < parts.Count; i++)
+      {
+        var part = parts[i];
+        var nodes = parts.NodesOf(i, out bool holdsRest);
+        if (headingLevel > 0 && !part.IsIncluded) nodes = PageParts.EndingHeading(nodes, headingLevel);
+        // A passage inside a startup passage's hook may still be new when that one isn't.
+        _context.IsReplay = part.IsStartup ? replay || parts.StartupsReplay : replay && (parts.IsReplay || !parts.StartupsReplay);
+        if (part.IsIncluded) _pieces.BeginInclude();
+        RenderChildren(nodes);
+        if (part.IsIncluded) _pieces.End(_output);
+        if (holdsRest) break;
+      }
+      _context.IsReplay = replay;
+    }
 
     /// <summary>
     /// True for a piece that's only text, which jQuery takes as text without
@@ -206,6 +226,7 @@ namespace Harlowe.Runtime
       var priorPlanned = _planned;
       _siblings = children;
       _planned = null;
+      List<string> tables = null;
       for (int i = 0; i < children.Count; i++)
       {
         if (level != null) level.Index = i;
@@ -226,6 +247,8 @@ namespace Harlowe.Runtime
           continue;
         }
         if (_frameBlocked && RunsCode(children[i])) continue;
+        if (children[i] is HtmlNode tag) TrackTable(tag.RawHtml, ref tables);
+        else if (children[i] is NewlineNode && BetweenTableTags(tables)) continue;
         children[i].Accept(this);
       }
       if (unit != null && unit.End == null) PlantEnd(unit);
@@ -234,6 +257,39 @@ namespace Harlowe.Runtime
       _siblings = priorSiblings;
       _siblingIndex = priorIndex;
       _planned = priorPlanned;
+    }
+
+    /// <summary>
+    /// Notes a table or SVG tag, for <see cref="BetweenTableTags"/>, as
+    /// reference's renderer keeps its <c>HTMLTableStack</c>: one for each sibling
+    /// list, whose end tags take off the last tag whatever its name.
+    /// </summary>
+    private static void TrackTable(string html, ref List<string> tables)
+    {
+      if (html == null || html.EndsWith("/>", System.StringComparison.Ordinal)) return;
+      bool isEnd = html.StartsWith("</", System.StringComparison.Ordinal);
+      int from = isEnd ? 2 : 1, to = from;
+      while (to < html.Length && (char.IsLetterOrDigit(html[to]) || html[to] == '_')) to++;
+      if (to == from) return;
+      switch (html.Substring(from, to - from).ToLowerInvariant())
+      {
+        case "table": case "thead": case "tbody": case "tr": case "tfoot": case "td": case "th": case "svg":
+          if (!isEnd) (tables ?? (tables = new List<string>())).Add(html.ToLowerInvariant());
+          else if (tables != null && tables.Count > 0) tables.RemoveAt(tables.Count - 1);
+          break;
+      }
+    }
+
+    /// <summary>
+    /// True where a line break would only push a table apart, so it doesn't show.
+    /// Reference looks for <c>td</c> or <c>th</c> anywhere in the last tag, so one
+    /// does show in a <c>&lt;table width="50%"&gt;</c>.
+    /// </summary>
+    private static bool BetweenTableTags(List<string> tables)
+    {
+      if (tables == null || tables.Count == 0) return false;
+      string last = tables[tables.Count - 1];
+      return last.IndexOf("td", System.StringComparison.Ordinal) < 0 && last.IndexOf("th", System.StringComparison.Ordinal) < 0;
     }
 
     // ----- Collapsing what renders after the passage -----
@@ -356,6 +412,17 @@ namespace Harlowe.Runtime
             foreach (var item in list.Items)
               if (HasStaticText(item?.Children, 0)) return true;
             break;
+          case RestOfPageNode rest:
+            for (int k = rest.From; k < rest.Parts.Count; k++)
+              if (HasStaticText(rest.Parts[k].Nodes, 0)) return true;
+            break;
+          case HeadingNode heading when HasStaticText(heading.Children, 0):
+          case AlignNode align when HasStaticText(align.Children, 0):
+            return true;
+          case ColumnsNode row when row.Columns != null:
+            foreach (var column in row.Columns)
+              if (HasStaticText(column?.Children, 0)) return true;
+            break;
         }
       }
       return false;
@@ -398,8 +465,23 @@ namespace Harlowe.Runtime
     private void RenderGapAndHook(string gap, IBodyNode hook)
     {
       if (hook == null) return;
-      if (!string.IsNullOrEmpty(gap)) _output.Text(gap);
+      if (!string.IsNullOrEmpty(gap)) _output.Text(WithoutEscapedLines(gap));
       hook.Accept(this);
+    }
+
+    /// <summary>The whitespace a page shows for a gap as written, in which every backslash belongs to an escaped line break.</summary>
+    private static string WithoutEscapedLines(string gap)
+    {
+      if (gap.IndexOf('\\') < 0) return gap;
+      var sb = new System.Text.StringBuilder(gap.Length);
+      for (int i = 0; i < gap.Length; i++)
+      {
+        bool next = i + 1 < gap.Length && gap[i + 1] == '\\';
+        if (gap[i] == '\n' && next) i++;
+        else if (gap[i] == '\\') i += i + 2 < gap.Length && gap[i + 2] == '\\' ? 2 : 1;
+        else sb.Append(gap[i]);
+      }
+      return sb.ToString();
     }
 
     private static HookNode HookOf(IBodyNode node)
@@ -1431,6 +1513,74 @@ namespace Harlowe.Runtime
     }
 
     /// <summary>
+    /// A heading's element around its contents. Like a list's, its tags are
+    /// <see cref="IRenderOutput.Html"/> events that always balance, and it has no
+    /// scope of its own. One that holds the rest of the page ends where
+    /// <see cref="EndHeading"/> says, when a heading in the passage ends it early.
+    /// </summary>
+    public void Visit(HeadingNode node)
+    {
+      bool priorEnded = _headingEnded;
+      _headingEnded = false;
+      _output.Html("<" + HeadingTag(node.Level) + ">");
+      if (node.Children != null) RenderChildren(node.Children);
+      if (!_headingEnded) _output.Html("</" + HeadingTag(node.Level) + ">");
+      _headingEnded = priorEnded;
+    }
+
+    // Set once the heading being rendered has ended before its own contents did.
+    private bool _headingEnded;
+
+    internal void EndHeading(int level)
+    {
+      _output.Html("</" + HeadingTag(level) + ">");
+      _headingEnded = true;
+    }
+
+    private static string HeadingTag(int level) => "h" + System.Math.Min(6, System.Math.Max(1, level));
+
+    /// <summary>The same styling as <c>(align:)</c>, except that justified text fills its container: reference's renderer gives only centred text a width.</summary>
+    public void Visit(AlignNode node)
+    {
+      if (node.Children == null) return;
+      // An arrow so far off-centre that its margin rounds to 0 gets no style at all.
+      bool styled = Macros.AlignMacro.TryRead(node.Arrow, out var alignment, out var block)
+        && !(alignment == TextAlignment.Center && block.MarginLeftPercent == 0);
+      if (styled)
+        _output.PushStyle(new StyleSpec { Alignment = alignment, AlignBlock = alignment == TextAlignment.Justify ? null : block });
+      RenderChildren(node.Children);
+      if (styled) _output.PopStyle();
+    }
+
+    /// <summary>A layer for the row, and one in it for each column, empty ones included, as reference gives each its element.</summary>
+    public void Visit(ColumnsNode node)
+    {
+      if (node.Columns == null || node.Columns.Count == 0) return;
+      double total = 0;
+      foreach (var column in node.Columns) total += CountOf('|', column?.Arrow);
+      _output.PushStyle(new StyleSpec { ColumnCount = node.Columns.Count });
+      foreach (var column in node.Columns)
+      {
+        string arrow = column?.Arrow ?? string.Empty;
+        int left = 0;
+        while (left < arrow.Length && arrow[left] == '=') left++;
+        int bars = CountOf('|', arrow);
+        _output.PushStyle(new StyleSpec { Column = new ColumnSpec(total == 0 ? 0 : bars / total * 100, left, arrow.Length - left - bars) });
+        if (column?.Children != null) RenderChildren(column.Children);
+        _output.PopStyle();
+      }
+      _output.PopStyle();
+    }
+
+    private static int CountOf(char c, string text)
+    {
+      int count = 0;
+      if (text != null)
+        foreach (char t in text) if (t == c) count++;
+      return count;
+    }
+
+    /// <summary>
     /// The <see cref="Ast.Body.InlineFormat"/> → <see cref="StyleSpec"/> mapping
     /// (the runtime half of the centralized format mapping; the delimiter half
     /// lives in <see cref="Ast.Body.InlineFormats"/>). The throwing default is a
@@ -1966,6 +2116,16 @@ namespace Harlowe.Runtime
             for (int k = 0; k < list.Items.Count && cost < int.MaxValue; k++)
               cost += 1 + ContentCost(list.Items[k]?.Children);
             break;
+          case RestOfPageNode rest:
+            for (int k = rest.From; k < rest.Parts.Count && cost < int.MaxValue; k++)
+              cost += ContentCost(rest.Parts[k].Nodes);
+            break;
+          case HeadingNode heading: cost += ContentCost(heading.Children); break;
+          case AlignNode align: cost += ContentCost(align.Children); break;
+          case ColumnsNode row when row.Columns != null:
+            for (int k = 0; k < row.Columns.Count && cost < int.MaxValue; k++)
+              cost += 1 + ContentCost(row.Columns[k]?.Children);
+            break;
           case MacroNode macro when macro.AttachedHook != null: cost += ContentCost(macro.AttachedHook.Children); break;
           case ChangerChainNode chain when chain.AttachedHook != null: cost += ContentCost(chain.AttachedHook.Children); break;
         }
@@ -2374,9 +2534,10 @@ namespace Harlowe.Runtime
     /// parsing and the nested-render budget. Tests for the characters that start
     /// body markup, the same set as the tokenizer's <c>IsBodySpecial</c>, plus
     /// the doubled delimiters <c>''</c>, <c>//</c>, <c>~~</c>, <c>^^</c> and
-    /// <c>--</c>, the last of which also covers a <c>---</c> rule, and the
-    /// <c>0.</c> of a numbered list, which only starts one after a line break,
-    /// whitespace or another <c>0.</c>.
+    /// <c>--</c>, the last of which also covers a <c>---</c> rule; the
+    /// <c>0.</c> of a numbered list, <c>#</c> of a heading and <c>=</c> of an
+    /// arrow or column, which only start one after a line break, whitespace or
+    /// another marker; and a backslash beside a line break.
     /// </summary>
     internal static bool MayContainMarkup(string text)
     {
@@ -2393,6 +2554,12 @@ namespace Harlowe.Runtime
             break;
           case '0':
             if (i + 1 < text.Length && text[i + 1] == '.' && (i == 0 || char.IsWhiteSpace(text[i - 1]))) return true;
+            break;
+          case '#': case '=':
+            if (i == 0 || char.IsWhiteSpace(text[i - 1])) return true;
+            break;
+          case '\\':
+            if (i > 0 && text[i - 1] == '\n' || i + 1 < text.Length && text[i + 1] == '\n') return true;
             break;
         }
       }

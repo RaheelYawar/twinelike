@@ -15,6 +15,8 @@ namespace Twinelike.Cases
   /// <item><c>markup</c>: formatting as <c>⟦b:…⟧</c>-style brackets, links as
   /// <c>⟦link:…⟧</c>, errors as <c>⟦error⟧</c>, a list as <c>⟦list:…⟧</c>.</item>
   /// <item><c>lists</c>: the same, with list structure as <c>⟦ul:⟦li:…⟧⟧</c>.</item>
+  /// <item><c>blocks</c>: as <c>markup</c>, with headings, alignment and columns as
+  /// <c>⟦h1:…⟧</c>, <c>⟦align right:…⟧</c> and <c>⟦columns:⟦column …⟧⟧</c>.</item>
   /// <item><c>plain</c>, for <c>record errors</c>: text and link labels only,
   /// errors as <c>⟦error⟧</c>. The recorder keeps each error's message, which
   /// the comparison drops.</item>
@@ -47,7 +49,7 @@ namespace Twinelike.Cases
       return output;
     }
 
-    private static string Normalise(RenderResult result, string style)
+    internal static string Normalise(RenderResult result, string style)
     {
       bool plain = style == "plain";
       var sb = new StringBuilder();
@@ -85,6 +87,7 @@ namespace Twinelike.Cases
               if (e.Style.Italic) { sb.Append("⟦i:"); n++; }
               if (e.Style.Strikethrough) { sb.Append("⟦s:"); n++; }
               if (e.Style.Superscript) { sb.Append("⟦sup:"); n++; }
+              if (style == "blocks" && Block(e.Style) is string block) { sb.Append('⟦').Append(block).Append(':'); n++; }
             }
             closers.Push(n);
             break;
@@ -104,6 +107,17 @@ namespace Twinelike.Cases
         }
       }
       return sb.ToString();
+    }
+
+    private static string Block(StyleSpec s)
+    {
+      string Number(double n, string format = "0.###") => n.ToString(format, System.Globalization.CultureInfo.InvariantCulture);
+      if (s.ColumnCount > 0) return "columns";
+      if (s.Column != null) return "column " + Number(s.Column.WidthPercent, "0.0") + "% " + Number(s.Column.MarginLeft) + "em " + Number(s.Column.MarginRight) + "em";
+      if (s.Alignment == null) return null;
+      string align = "align " + s.Alignment.ToString().ToLowerInvariant();
+      if (s.AlignBlock == null) return align;
+      return align + " " + (s.AlignBlock.MarginLeftPercent == 25 ? "auto" : Number(s.AlignBlock.MarginLeftPercent) + "%") + "+" + Number(s.AlignBlock.WidthPercent) + "%";
     }
 
     /// <summary>
@@ -141,6 +155,7 @@ namespace Twinelike.Cases
         case "sup": open = "⟦sup:"; break;
         case "ul": case "ol": open = lists ? "⟦" + tag + ":" : "⟦list:"; break;
         case "li": if (lists) open = "⟦li:"; break;
+        case "h1": case "h2": case "h3": case "h4": case "h5": case "h6": if (style == "blocks") open = "⟦" + tag + ":"; break;
       }
       if (open != null) sb.Append(closing ? "⟧" : selfClosing ? open + "⟧" : open);
       return null;

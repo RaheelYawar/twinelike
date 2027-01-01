@@ -22,8 +22,6 @@ The tests and the bench run on desktop .NET, and `TEST-BENCH-PLAN.md` has the st
 |---|---|---|---|
 | `(css:)` | Applies raw CSS | Error, in 11 of 156 surveyed stories. A raw string on `StyleSpec` would let web hosts use it and others ignore it | S |
 | `(event:)`, `(more:)`, `when` lambdas, `exits` | Render a hook when a condition holds | A `when` lambda is a parse error, which breaks 6 passages of Ethics in Science. `(after:)` is shorthand for `(event: when time > …)`, so `LiveSpec` and the frame check in `Tick` are most of `(event:)`. `(more:)` waits for `exits`, the count of things left to click, to reach 0 | M |
-| `header` and `footer` passages | Run around every passage | Not run, though `startup` is. Enchantments that last across passages need them | M |
-| Headings, `==>` alignment, `=\|=` columns, `\` at a line's end | Rendered | Shown as written | M |
 
 A story's stylesheet is kept in `StoryStylesheet` but not applied, so a story that relies on it looks plain in any host.
 
@@ -77,6 +75,9 @@ Only the first is known to break a real story. Of the divergences, #43, #48 and 
 | `(print: 3 matches ...num)`, `(set: $s to ...num)` | `true`; stores it | Error: a spread datatype only works inside an array |
 | `{[a ](print: "b")}` | `ab` | `a b`: a hook's last space survives before a printed value |
 | `a<br/>b` | Two line breaks | One |
+| `{`, a line break, `# A}B` | The heading and the `{…}` go on to the end of the passage or hook | Both end at the `}` |
+| `(print: 1!)`, `(print: {1})` | Error | `1`: characters that mean nothing in a macro are skipped |
+| `(set: $a to 1 \)$a` | Prints as text | `1` |
 | `(print: 1` with no `)` | Prints as text | Error, and inside a hook it takes the hook's `]` too |
 | `` `<!-- ` --> `` | `<!--  -->`: the verbatim wins | A stray grave: the comment wins |
 

@@ -42,11 +42,12 @@ namespace Twinelike.Cases
     }
 
     /// <summary>
-    /// Cases <c>{ passages: { name: [tags, text] }, go: [name, …], debug? }</c>:
+    /// Cases <c>{ passages: { name: [tags, text] }, go: [name, …], debug?, blocks? }</c>:
     /// render the first, then go to each in turn, where <c>&lt;undo&gt;</c> undoes,
     /// <c>&lt;redo&gt;</c> redoes and <c>&lt;click N&gt;</c> clicks the page's
     /// Nth link, counted as <see cref="Links"/> counts them. <c>debug: true</c>
-    /// plays the case in debug mode.
+    /// plays the case in debug mode, and <c>blocks: true</c> shows each page as
+    /// <see cref="Markup"/>'s <c>blocks</c> style does.
     /// </summary>
     public static List<List<string>> Nav(Json cases)
     {
@@ -65,6 +66,8 @@ namespace Twinelike.Cases
         var session = new StorySession(story, 42);
         session.DebugMode = c["debug"].IsTrue;
         var log = new List<string>();
+        bool blocks = c["blocks"].IsTrue;
+        string Show(RenderResult page) => blocks ? Markup.Normalise(page, "blocks") : Text(page);
         RenderResult shown = null;
         for (int i = 0; i < go.Count; i++)
         {
@@ -75,7 +78,7 @@ namespace Twinelike.Cases
           else if (go[i] == "<undo>" || go[i] == "<redo>")
           {
             bool moved = go[i] == "<undo>" ? session.Undo() : session.Redo();
-            if (!moved && shown != null) { log.Add(Text(shown)); continue; }
+            if (!moved && shown != null) { log.Add(Show(shown)); continue; }
             r = session.Render();
           }
           else if (go[i].StartsWith("<click ", StringComparison.Ordinal) && go[i].EndsWith(">", StringComparison.Ordinal))
@@ -87,7 +90,7 @@ namespace Twinelike.Cases
           }
           else r = session.Goto(go[i]);
           shown = r;
-          log.Add(Text(r));
+          log.Add(Show(r));
         }
         output.Add(log);
       }

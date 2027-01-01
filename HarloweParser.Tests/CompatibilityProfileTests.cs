@@ -143,7 +143,17 @@ namespace Harlowe.Tests
         { "CommentMarkup", p => RenderUnder(p, "it was -- and remains -- fine") },
         { "UnsetReadsAsZero", p => RenderUnder(p, "(print: $never + 1)") },
         { "AnyDeterminer", p => RenderUnder(p, "(print: (a:1,2)'s any is 2)") },
+        { "UnclosedMarkupRunsOn", p => RenderWithHeader(p, "(if: false)[=", "a") },
       };
+
+    private static string RenderWithHeader(HarloweProfile profile, string header, string passage)
+    {
+      var story = new HarloweStory { FormatVersion = ReferenceEquals(profile, HarloweProfile.V3) ? "3.3.9" : "4.0.0" };
+      story.AddPassage(new HarlowePassage { Name = "h", Tags = new List<string> { "header" }, RawBody = header });
+      story.AddPassage(new HarlowePassage { Name = "p", RawBody = passage });
+      story.StartNode = story.GetPassage("p").Pid;
+      return new StorySession(story, 1).Render().Text;
+    }
 
     /// <summary>
     /// Renders <paramref name="src"/> end to end under one profile, setting it
@@ -230,6 +240,15 @@ namespace Harlowe.Tests
       Assert.Equal("true", RenderUnder(HarloweProfile.V3, "(print: any of (ds:1,2) is 2)"));
       Assert.Equal("", RenderUnder(HarloweProfile.V4, "(print: any of (ds:1,2) is 2)"));
       Assert.Equal("true", RenderUnder(HarloweProfile.V4, "(print: (a:1,2)'s some is 2)"));
+    }
+
+    [Fact]
+    public void UnclosedMarkupRunsOn_ConcreteValues_BothProfiles()
+    {
+      Assert.Equal("", RenderWithHeader(HarloweProfile.V3, "(if: false)[=", "a"));
+      Assert.Equal("a", RenderWithHeader(HarloweProfile.V4, "(if: false)[=", "a"));
+      Assert.Equal("h a  b", RenderWithHeader(HarloweProfile.V4, "{=h ", "a  b").Replace("ha", "h a"));
+      Assert.Equal("h a b", RenderWithHeader(HarloweProfile.V3, "{=h ", "a  b"));
     }
 
     // ----- The switch reaching real stories -----

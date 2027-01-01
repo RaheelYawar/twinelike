@@ -104,6 +104,17 @@ namespace Harlowe.Runtime
     public AlignBlockSpec AlignBlock;
 
     /// <summary>
+    /// The number of columns in the row this layer is, or 0 for any other layer.
+    /// A row is a block on lines of its own, and holds nothing but a layer with a
+    /// <see cref="Column"/> for each. A host without columns can show them one
+    /// under another.
+    /// </summary>
+    public int ColumnCount;
+
+    /// <summary>The column this layer is, or <c>null</c> for any other layer.</summary>
+    public ColumnSpec Column;
+
+    /// <summary>
     /// How the hook appears, from <c>(transition:)</c>: one of Harlowe's
     /// transition names in lower case with hyphens removed, such as
     /// <c>"dissolve"</c>, <c>"fade"</c> or <c>"slideleft"</c>. Harlowe's
@@ -200,7 +211,7 @@ namespace Harlowe.Runtime
       !Bold && !Italic && !Underline && !Strikethrough && !Superscript &&
       Color == null && BackgroundColor == null && BackgroundImage == null &&
       FontFamily == null && FontSize == null &&
-      Opacity == null && Alignment == null && AlignBlock == null &&
+      Opacity == null && Alignment == null && AlignBlock == null && ColumnCount == 0 && Column == null &&
       Transition == null && TransitionTime == null && TransitionDelay == null && TransitionSkip == null &&
       TransitionDepart == null && TransitionArrive == null && TransitionId == 0 &&
       Box == null && FloatBox == null && Button == null &&
@@ -222,6 +233,8 @@ namespace Harlowe.Runtime
           || Opacity != other.Opacity
           || Alignment != other.Alignment
           || !Equals(AlignBlock, other.AlignBlock)
+          || ColumnCount != other.ColumnCount
+          || !Equals(Column, other.Column)
           || Transition != other.Transition
           || TransitionTime != other.TransitionTime
           || TransitionDelay != other.TransitionDelay
@@ -257,6 +270,8 @@ namespace Harlowe.Runtime
       h = (h * 397) ^ Opacity.GetHashCode();
       h = (h * 397) ^ Alignment.GetHashCode();
       h = (h * 397) ^ (AlignBlock?.GetHashCode() ?? 0);
+      h = (h * 397) ^ ColumnCount;
+      h = (h * 397) ^ (Column?.GetHashCode() ?? 0);
       h = (h * 397) ^ (Transition?.GetHashCode() ?? 0);
       h = (h * 397) ^ TransitionTime.GetHashCode();
       h = (h * 397) ^ TransitionDelay.GetHashCode();
@@ -293,8 +308,8 @@ namespace Harlowe.Runtime
     /// Field-by-field copy. The copy's <see cref="Effects"/> is the fresh
     /// empty list the field initializer produced; items are appended one at a
     /// time so the copy and the original have independent lists.
-    /// <see cref="AlignBlock"/>, <see cref="Box"/>, <see cref="FloatBox"/> and
-    /// <see cref="Button"/> are immutable, so the two share them. Used by the
+    /// <see cref="AlignBlock"/>, <see cref="Column"/>, <see cref="Box"/>,
+    /// <see cref="FloatBox"/> and <see cref="Button"/> are immutable, so the two share them. Used by the
     /// render tree when it stamps a styling layer onto a node.
     /// </summary>
     public StyleSpec Clone()
@@ -314,6 +329,8 @@ namespace Harlowe.Runtime
         Opacity = Opacity,
         Alignment = Alignment,
         AlignBlock = AlignBlock,
+        ColumnCount = ColumnCount,
+        Column = Column,
         Transition = Transition,
         TransitionTime = TransitionTime,
         TransitionDelay = TransitionDelay,

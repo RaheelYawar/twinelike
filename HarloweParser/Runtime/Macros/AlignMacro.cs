@@ -39,12 +39,23 @@ namespace Harlowe.Runtime.Macros
         return HarloweValue.OfError($"(align:) requires a String, got {arg.Kind}");
 
       string arrow = arg.AsString;
-      if (!ArrowPattern.IsMatch(arrow))
+      if (!TryRead(arrow, out var alignment, out var block))
         return HarloweValue.OfError(
           $"(align:) requires an alignment arrow (e.g. \"==>\", \"<==\", \"=><=\"), not \"{arrow}\"");
 
-      TextAlignment alignment;
-      AlignBlockSpec block = null;
+      return HarloweValue.OfChanger(Changer.FromStyle(new StyleSpec
+      {
+        Alignment = alignment,
+        AlignBlock = block,
+      }));
+    }
+
+    /// <summary>What an arrow means, as <c>(align:)</c> reads it. False for anything else.</summary>
+    internal static bool TryRead(string arrow, out TextAlignment alignment, out AlignBlockSpec block)
+    {
+      alignment = TextAlignment.Left;
+      block = null;
+      if (arrow == null || !ArrowPattern.IsMatch(arrow)) return false;
 
       int center = arrow.IndexOf("><", StringComparison.Ordinal);
       if (center >= 0)
@@ -61,16 +72,7 @@ namespace Harlowe.Runtime.Macros
       {
         alignment = TextAlignment.Right;
       }
-      else
-      {
-        alignment = TextAlignment.Left;
-      }
-
-      return HarloweValue.OfChanger(Changer.FromStyle(new StyleSpec
-      {
-        Alignment = alignment,
-        AlignBlock = block,
-      }));
+      return true;
     }
   }
 }

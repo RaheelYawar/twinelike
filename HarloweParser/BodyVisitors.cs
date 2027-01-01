@@ -58,6 +58,26 @@ namespace Harlowe
           foreach (var child in item.Children) child.Accept(this);
     }
 
+    public virtual void Visit(HeadingNode node)
+    {
+      if (node.Children == null) return;
+      foreach (var child in node.Children) child.Accept(this);
+    }
+
+    public virtual void Visit(AlignNode node)
+    {
+      if (node.Children == null) return;
+      foreach (var child in node.Children) child.Accept(this);
+    }
+
+    public virtual void Visit(ColumnsNode node)
+    {
+      if (node.Columns == null) return;
+      foreach (var column in node.Columns)
+        if (column?.Children != null)
+          foreach (var child in column.Children) child.Accept(this);
+    }
+
     public virtual void Visit(ChangerChainNode node)
     {
       node.Expression?.Accept(this);

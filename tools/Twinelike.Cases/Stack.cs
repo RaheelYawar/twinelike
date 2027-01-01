@@ -65,6 +65,15 @@ namespace Twinelike.Cases
       Add("meter-self", "(set: $v to 1)(meter: bind $v, 9, \"X\", \"" + Nest("[", "]", 60, "(set: $v to it + 1)(set: $v to it + 1)$v") + "\")");
       Add("meter-ring", "(set: $v to 1, $w to 1)(meter: bind $v, 9, \"X\", \"(set: $w to it + 1)\")(meter: bind $w, 9, \"X\", \"(set: $v to it + 1)\")");
       Add("meter-nest", "(set: $v to 1, $m to \"(meter: bind $v, 9, 'X', $m)\")$m");
+      Add("block-nest", "{" + Nest("[\n==>\n=|=\n# [", "]]", 120, "x") + "}");
+      Add("brace-macro", "(set: $r to (macro: num-type _n, [" + Nest("{", "}", 100, "(if: _n > 0)[(output-data: 1 + ($r: _n - 1))]") + "(output-data: 1)]))($r: 100000)");
+      Add("block-macro", "(set: $r to (macro: num-type _n, [\n==>\n=|=\n# (print: ($r: _n - 1))\n(output-data: 1)]))($r: 100000)");
+
+      Add("unclosed-macro", "(set: $r to (macro: num-type _n, [" + Repeat("(if: true)[=", 40) + "(output-data: ($r: _n - 1))]))($r: 100000)");
+      Add("headers-hooks", "x");
+      Add("headers-braces", "x");
+      Add("headers-blocks", "x");
+      Add("block-print", "(set: $s to \"==>\n=|=\n# $s\")$s");
       Add("dialog-nest", Nest("(alert: [", "])", 120, "x"));
       Add("print-nest", Nest("(print: [", "])", 120, "x"));
       Add("dialog-self", "(set: $d to \"(alert: $d)\")$d");
@@ -131,6 +140,12 @@ namespace Twinelike.Cases
         story.AddPassage(new HarlowePassage { Name = "again", RawBody = "($r: 100000)" });
         story.AddPassage(new HarlowePassage { Name = "again2", RawBody = "|a)[(display: 'again2')](show: ?a)" });
         story.AddPassage(new HarlowePassage { Name = "again3", RawBody = "|a>[y](replace: ?a)[(display: 'again3')]" });
+        if (shape.StartsWith("headers-"))
+        {
+          string header = shape == "headers-hooks" ? "(if: true)[=" : shape == "headers-braces" ? Repeat("{=", 100) : "==>\n=|=\n* " + Repeat("[=", 100);
+          for (int i = 0; i < 400; i++)
+            story.AddPassage(new HarlowePassage { Name = "h" + i, RawBody = header, Tags = new List<string> { "header" } });
+        }
         story.StartNode = story.GetPassage("Start").Pid;
         var session = new StorySession(story) { OutputFeatures = OutputFeatures.Dialogs };
         var r = session.Render();

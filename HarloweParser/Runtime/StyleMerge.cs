@@ -44,6 +44,8 @@ namespace Harlowe.Runtime
       _into.Opacity = layer.Opacity ?? _into.Opacity;
       _into.Bold |= layer.Bold;
       _into.Italic |= layer.Italic;
+      _into.Column = layer.Column ?? _into.Column;
+      if (layer.ColumnCount != 0) _into.ColumnCount = layer.ColumnCount;
 
       // Both are text-decoration, so (text-style: "underline", "strike") only
       // strikes the text through.

@@ -226,13 +226,14 @@ namespace Harlowe.Tests.Runtime
       else if (type == typeof(bool)) field.SetValue(spec, true);
       else if (type == typeof(string)) field.SetValue(spec, "x");
       else if (type == typeof(double?)) field.SetValue(spec, 0.5);
-      else if (type == typeof(int?)) field.SetValue(spec, 7);
+      else if (type == typeof(int?) || type == typeof(int)) field.SetValue(spec, 7);
       else if (type == typeof(long)) field.SetValue(spec, 7L);
       else if (type == typeof(TextAlignment?)) field.SetValue(spec, TextAlignment.Center);
       else if (type == typeof(BoxSpec)) field.SetValue(spec, new BoxSpec(50, 25, 3));
       else if (type == typeof(FloatBoxSpec)) field.SetValue(spec, new FloatBoxSpec(10, 20, 30, 40));
       else if (type == typeof(ButtonSpec)) field.SetValue(spec, new ButtonSpec(60, 20));
       else if (type == typeof(AlignBlockSpec)) field.SetValue(spec, new AlignBlockSpec(50, 17));
+      else if (type == typeof(ColumnSpec)) field.SetValue(spec, new ColumnSpec(50, 1, 2));
       else Assert.Fail($"StyleSpec.{field.Name} has a type ({type.Name}) SetSample doesn't set yet.");
     }
 

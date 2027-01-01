@@ -60,6 +60,17 @@ namespace Harlowe
     /// </summary>
     public bool AnyDeterminer { get; private set; }
 
+    /// <summary>
+    /// Whether an unclosed <c>[=</c> or <c>{=</c> in a <c>startup</c> or
+    /// <c>header</c> passage also holds the passages after it on the page, and one
+    /// in the passage itself the <c>footer</c> passages. So a header that ends in
+    /// <c>(font: "Courier")[=</c> styles every page. 3.3.0 stopped other unfinished
+    /// markup from reaching the next passage but kept this "for compatibility
+    /// reasons", and 4.0 ended it. Consumed by
+    /// <see cref="Runtime.StorySession"/> as it puts a page together.
+    /// </summary>
+    public bool UnclosedMarkupRunsOn { get; private set; }
+
     private HarloweProfile() { }
 
     /// <summary>Harlowe 3 semantics, pinned to 3.3.9 — the last 3.x release. Twine binds a story to the newest version within its major, so a 3.2-authored story has been running under 3.3.9 rules for years; lock-in is per major, not per minor.</summary>
@@ -68,6 +79,7 @@ namespace Harlowe
       CommentMarkup = false,
       UnsetReadsAsZero = true,
       AnyDeterminer = true,
+      UnclosedMarkupRunsOn = true,
     };
 
     /// <summary>Harlowe 4 semantics, tracking the 4.0-unstable branch until 4.0 releases.</summary>
@@ -76,6 +88,7 @@ namespace Harlowe
       CommentMarkup = true,
       UnsetReadsAsZero = false,
       AnyDeterminer = false,
+      UnclosedMarkupRunsOn = false,
     };
 
     /// <summary>

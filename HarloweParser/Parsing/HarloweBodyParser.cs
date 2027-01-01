@@ -30,16 +30,25 @@ namespace Harlowe.Parsing
     private int _levelBraces;
     private int _levelUnclosed;
 
-    private bool AtNestingLimit => _depth + _outerSpans + _levelBraces + _levelUnclosed >= MaxDepth;
+    // The blocks around the cursor at this level, which count too. Each kind
+    // can hold the others, but not itself.
+    [System.Flags]
+    private enum Blocks { None = 0, Heading = 1, Align = 2, Columns = 4 }
+    private Blocks _levelBlocks;
+
+    private int LevelSpans => _levelBraces + _levelUnclosed
+      + ((_levelBlocks & Blocks.Heading) != 0 ? 1 : 0) + ((_levelBlocks & Blocks.Align) != 0 ? 1 : 0) + ((_levelBlocks & Blocks.Columns) != 0 ? 1 : 0);
+
+    private bool AtNestingLimit => _depth + _outerSpans + LevelSpans >= MaxDepth;
 
     // An unclosed hook just attached to the node being parsed. ParseNodes
     // places its marker right after that node, so the fold can give it the
     // rest of the sibling list.
     private UnclosedHookMarker _pendingUnclosedHook;
 
-    // Whether this level's current line began with a list marker, and how many
+    // Whether this level's current line began with a list or heading marker, and how many
     // inline formats and `{…}` spans opened since that marker are still open. A
-    // line break there ends the item, so hook attachment can't look past it,
+    // line break there ends the item or heading, so hook attachment can't look past it,
     // unless the macro sits inside one of those spans, which the line break
     // belongs to instead.
     private bool _onItemLine;
@@ -68,10 +77,12 @@ namespace Harlowe.Parsing
       }
 
       int outerSpans = _outerSpans, levelBraces = _levelBraces, levelUnclosed = _levelUnclosed;
+      var levelBlocks = _levelBlocks;
       var pendingHook = _pendingUnclosedHook;
       _pendingUnclosedHook = null;
-      _outerSpans += _levelBraces + _levelUnclosed;
+      _outerSpans += LevelSpans;
       _levelBraces = _levelUnclosed = 0;
+      _levelBlocks = Blocks.None;
       _depth += 2;
       try
       {
@@ -83,6 +94,7 @@ namespace Harlowe.Parsing
         _outerSpans = outerSpans;
         _levelBraces = levelBraces;
         _levelUnclosed = levelUnclosed;
+        _levelBlocks = levelBlocks;
         _pendingUnclosedHook = pendingHook;
       }
     }
@@ -111,6 +123,7 @@ namespace Harlowe.Parsing
     public PassageBody Parse(IReadOnlyList<Token> tokens, string source)
     {
       _outerSpans = _levelBraces = _levelUnclosed = 0;
+      _levelBlocks = Blocks.None;
       _pendingUnclosedHook = null;
       var cursor = new TokenCursor(tokens, source);
       var children = ParseNodes(cursor, terminator: null);
@@ -210,7 +223,7 @@ namespace Harlowe.Parsing
           continue;
         }
         if (node != null) nodes.Add(node);
-        if (node is CommentNode comment && EndsWithLineBreak(comment.OriginalSource)) _onItemLine = false;
+        if (node is CommentNode && EndsWithLineBreak(node)) _onItemLine = false;
         if (_pendingUnclosedHook != null)
         {
           nodes.Add(_pendingUnclosedHook);
@@ -236,7 +249,7 @@ namespace Harlowe.Parsing
       bool hasMarker = false;
       for (int i = 0; i < nodes.Count; i++)
         if (nodes[i] is FormatDelimiterMarker || nodes[i] is CollapseMarker
-            || nodes[i] is UnclosedCollapseMarker || nodes[i] is UnclosedHookMarker || nodes[i] is ListMarker)
+            || nodes[i] is UnclosedCollapseMarker || nodes[i] is UnclosedHookMarker || nodes[i] is BlockMarker)
         { hasMarker = true; break; }
       if (!hasMarker) return nodes;
 
@@ -284,87 +297,169 @@ namespace Harlowe.Parsing
 
       // Whatever is still open never closed — degrade each to literal text.
       while (stack.Count > 1) FlattenAsLiteral(stack);
-      return ApplyUnclosedMarkers(FoldLists(root.Children));
+      return ApplyUnclosedMarkers(FoldBlocks(root.Children));
     }
 
     /// <summary>
-    /// Gathers list markers and what follows them into <see cref="ListNode"/>s,
-    /// as reference's renderer marches through one token level after its lexer
-    /// has folded the paired spans. So a span crossing an item's line break
+    /// Gathers the block markup in a level, and what follows each marker, into
+    /// nodes, as reference's renderer marches through one token level after its
+    /// lexer has folded the paired spans. So a span crossing an item's line break
     /// stays whole in that item, and grouping runs again inside each span.
     /// <list type="bullet">
-    /// <item>An item runs to the next line break at its level, which the list
-    /// consumes, or to the next marker of its kind, which starts an item with
-    /// no line break before it.</item>
-    /// <item>After the line break, a marker of the same kind continues the
+    /// <item>A list item or heading runs to the next line break at its level,
+    /// which it consumes. For an item, so does the next marker of its kind, which
+    /// starts an item with no line break before it.</item>
+    /// <item>After an item's line break, a marker of the same kind continues the
     /// list. Anything else ends it.</item>
-    /// <item>A marker of the other kind inside an item is a list of its own,
-    /// with one empty item: reference renders that token alone.</item>
+    /// <item>An alignment runs to the next arrow and a column to the next column
+    /// marker, other blocks included.</item>
+    /// <item>Reference renders each token of an item or heading alone. So a
+    /// marker of another kind there is a block with nothing in it, except a
+    /// heading, whose element stays open to the end of the line.</item>
     /// </list>
     /// </summary>
-    private static List<IBodyNode> FoldLists(List<IBodyNode> nodes)
+    private static List<IBodyNode> FoldBlocks(List<IBodyNode> nodes)
     {
-      List<IBodyNode> result = null;
+      bool hasBlocks = false;
       for (int i = 0; i < nodes.Count; i++)
       {
-        var node = nodes[i];
-        FoldListsInside(node);
-        if (!(node is ListMarker marker))
-        {
-          result?.Add(node);
-          continue;
-        }
-
-        if (result == null) result = nodes.GetRange(0, i);
-        var list = new ListNode { Ordered = marker.Ordered, Items = new List<ListItemNode>() };
-        var item = marker.StartItem();
-        list.Items.Add(item);
-        for (i++; i < nodes.Count; i++)
-        {
-          var next = nodes[i];
-          FoldListsInside(next);
-          if (next is ListMarker other)
-          {
-            if (other.Ordered == list.Ordered)
-            {
-              item = other.StartItem();
-              list.Items.Add(item);
-            }
-            else
-            {
-              item.Children.Add(new ListNode { Ordered = other.Ordered, Items = new List<ListItemNode> { other.StartItem() } });
-            }
-            continue;
-          }
-
-          bool ends = next is NewlineNode;
-          if (ends) item.EndsLine = true;
-          else
-          {
-            item.Children.Add(next);
-            ends = EndsWithLineBreak(next);
-          }
-          if (!ends) continue;
-
-          if (i + 1 < nodes.Count && nodes[i + 1] is ListMarker following && following.Ordered == list.Ordered)
-          {
-            i++;
-            item = following.StartItem();
-            list.Items.Add(item);
-            continue;
-          }
-          break;
-        }
-        result.Add(list);
+        if (nodes[i] is FormatNode format) format.Children = FoldBlocks(format.Children);
+        else if (nodes[i] is CollapsedNode collapsed) collapsed.Children = FoldBlocks(collapsed.Children);
+        else if (nodes[i] is BlockMarker) hasBlocks = true;
       }
-      return result ?? nodes;
+      return hasBlocks ? FoldBlocks(nodes, 0, nodes.Count) : nodes;
     }
 
-    /// <summary>Groups lists inside a span the formatting fold built at this level.</summary>
-    private static void FoldListsInside(IBodyNode node)
+    private static List<IBodyNode> FoldBlocks(List<IBodyNode> nodes, int from, int to)
     {
-      if (node is FormatNode format) format.Children = FoldLists(format.Children);
-      else if (node is CollapsedNode collapsed) collapsed.Children = FoldLists(collapsed.Children);
+      var result = new List<IBodyNode>(to - from);
+      for (int i = from; i < to;)
+      {
+        switch (nodes[i])
+        {
+          case ListMarker item:
+            i = FoldList(item, nodes, i + 1, to, result);
+            break;
+          case HeadingMarker heading:
+            i = FoldHeading(heading, nodes, i + 1, to, result);
+            break;
+          case AlignMarker align when !align.Ends:
+          {
+            int end = i + 1;
+            while (end < to && !(nodes[end] is AlignMarker)) end++;
+            result.Add(new AlignNode { Arrow = align.Arrow, Marker = align.Source, Children = FoldBlocks(nodes, i + 1, end) });
+            i = end;
+            break;
+          }
+          case ColumnMarker first when !first.Ends:
+          {
+            var row = new ColumnsNode { Columns = new List<ColumnNode>() };
+            while (i < to && nodes[i] is ColumnMarker column && !column.Ends)
+            {
+              int end = i + 1;
+              while (end < to && !(nodes[end] is ColumnMarker)) end++;
+              row.Columns.Add(new ColumnNode { Arrow = column.Arrow, Marker = column.Source, Children = FoldBlocks(nodes, i + 1, end) });
+              i = end;
+            }
+            result.Add(row);
+            break;
+          }
+          case BlockMarker marker:
+            result.Add(new SilentMarkupNode { OriginalSource = marker.Source });
+            i++;
+            break;
+          default:
+            result.Add(nodes[i++]);
+            break;
+        }
+      }
+      return result;
+    }
+
+    /// <summary>Folds the list whose first marker is just before <paramref name="i"/>, and returns where it ends.</summary>
+    private static int FoldList(ListMarker marker, List<IBodyNode> nodes, int i, int to, List<IBodyNode> result)
+    {
+      var list = new ListNode { Ordered = marker.Ordered, Items = new List<ListItemNode>() };
+      result.Add(list);
+      ListItemNode item = null;
+      List<IBodyNode> into = null;
+      void StartItem(ListMarker next)
+      {
+        item = next.StartItem();
+        into = item.Children;
+        list.Items.Add(item);
+      }
+
+      StartItem(marker);
+      for (; i < to; i++)
+      {
+        var node = nodes[i];
+        if (node is ListMarker next && next.Ordered == list.Ordered)
+        {
+          StartItem(next);
+          continue;
+        }
+        if (node is NewlineNode) item.EndsLine = true;
+        else
+        {
+          AddAlone(node, item.Children, ref into);
+          if (!EndsWithLineBreak(node)) continue;
+        }
+        if (i + 1 < to && nodes[i + 1] is ListMarker following && following.Ordered == list.Ordered) continue;
+        return i + 1;
+      }
+      return i;
+    }
+
+    /// <summary>Folds the heading whose marker is just before <paramref name="i"/>, and returns where it ends.</summary>
+    private static int FoldHeading(HeadingMarker marker, List<IBodyNode> nodes, int i, int to, List<IBodyNode> result)
+    {
+      List<IBodyNode> into = null;
+      AddAlone(marker, result, ref into);
+      var heading = (HeadingNode)result[result.Count - 1];
+      for (; i < to; i++)
+      {
+        if (nodes[i] is NewlineNode)
+        {
+          heading.EndsLine = true;
+          return i + 1;
+        }
+        AddAlone(nodes[i], result, ref into);
+        if (nodes[i] is HeadingMarker) heading = (HeadingNode)result[result.Count - 1];
+        if (EndsWithLineBreak(nodes[i])) return i + 1;
+      }
+      return i;
+    }
+
+    /// <summary>
+    /// Adds one node of a line that reference renders a token at a time. A
+    /// heading goes in the line's own list, <paramref name="line"/>, since one
+    /// heading's element closes another's, and takes what comes after it.
+    /// </summary>
+    private static void AddAlone(IBodyNode node, List<IBodyNode> line, ref List<IBodyNode> into)
+    {
+      switch (node)
+      {
+        case HeadingMarker heading:
+          into = new List<IBodyNode>();
+          line.Add(new HeadingNode { Level = heading.Level, Marker = heading.Source, Children = into });
+          break;
+        case ListMarker item:
+          into.Add(new ListNode { Ordered = item.Ordered, Items = new List<ListItemNode> { item.StartItem() } });
+          break;
+        case AlignMarker align when !align.Ends:
+          into.Add(new AlignNode { Arrow = align.Arrow, Marker = align.Source, Children = new List<IBodyNode>() });
+          break;
+        case ColumnMarker column when !column.Ends:
+          into.Add(new ColumnsNode { Columns = new List<ColumnNode> { new ColumnNode { Arrow = column.Arrow, Marker = column.Source, Children = new List<IBodyNode>() } } });
+          break;
+        case BlockMarker marker:
+          into.Add(new SilentMarkupNode { OriginalSource = marker.Source });
+          break;
+        default:
+          into.Add(node);
+          break;
+      }
     }
 
     /// <summary>
@@ -375,7 +470,7 @@ namespace Harlowe.Parsing
     private static bool EndsWithLineBreak(IBodyNode node)
     {
       if (node is ParseErrorNode error) return EndsWithLineBreak(error.OriginalSource);
-      if (node is CommentNode comment) return EndsWithLineBreak(comment.OriginalSource);
+      if (node is CommentNode comment && !(node is SilentMarkupNode)) return EndsWithLineBreak(comment.OriginalSource);
       return false;
     }
 
@@ -436,6 +531,16 @@ namespace Harlowe.Parsing
             for (int k = 0; k < list.Items.Count; k++)
               list.Items[k].Children = EmptyUnclosedMarkers(list.Items[k].Children);
             break;
+          case HeadingNode heading:
+            heading.Children = EmptyUnclosedMarkers(heading.Children);
+            break;
+          case AlignNode align:
+            align.Children = ApplyUnclosedMarkers(align.Children);
+            break;
+          case ColumnsNode row:
+            for (int k = 0; k < row.Columns.Count; k++)
+              row.Columns[k].Children = ApplyUnclosedMarkers(row.Columns[k].Children);
+            break;
           case UnclosedCollapseMarker marker:
           {
             var result = nodes.GetRange(0, i);
@@ -459,10 +564,10 @@ namespace Harlowe.Parsing
     }
 
     /// <summary>
-    /// A list item's own unclosed <c>{=</c> and <c>[=</c> markers hold nothing:
-    /// reference's list march renders each of the item's tokens alone, so the
-    /// marker's "rest of the tokens" is empty, and the rest of the item stays
-    /// the item's, shown and uncollapsed. Spans inside the item fold as usual.
+    /// An unclosed <c>{=</c> or <c>[=</c> marker directly in a list item or
+    /// heading holds nothing: reference renders each of the line's tokens alone,
+    /// so the marker's "rest of the tokens" is empty, and the rest of the line
+    /// stays the line's, shown and uncollapsed. Spans inside it fold as usual.
     /// </summary>
     private static List<IBodyNode> EmptyUnclosedMarkers(List<IBodyNode> nodes)
     {
@@ -519,10 +624,87 @@ namespace Harlowe.Parsing
           "collapse marker should have been folded away during parsing");
     }
 
-    /// <summary>Transient stand-in for a list marker between parsing and <see cref="FoldLists"/>. Never survives a <see cref="ParseNodes"/> call.</summary>
-    private sealed class ListMarker : IBodyNode
+    /// <summary>Transient stand-in for a block marker between parsing and <see cref="FoldBlocks(List{IBodyNode})"/>. Never survives a <see cref="ParseNodes"/> call.</summary>
+    private abstract class BlockMarker : IBodyNode
     {
+      /// <summary>The marker as written.</summary>
       public string Source;
+
+      public void Accept(IBodyVisitor visitor) =>
+        throw new System.InvalidOperationException(
+          "block marker should have been folded away during parsing");
+    }
+
+    private sealed class HeadingMarker : BlockMarker
+    {
+      public int Level;
+
+      public static HeadingMarker From(string source)
+      {
+        int level = 0;
+        foreach (char c in source) if (c == '#') level++;
+        return new HeadingMarker { Source = source, Level = level };
+      }
+    }
+
+    private sealed class AlignMarker : BlockMarker
+    {
+      public string Arrow;
+
+      /// <summary>True for <c>&lt;==</c>, which only ends the alignment before it.</summary>
+      public bool Ends => Arrow[0] == '<' && Arrow[Arrow.Length - 1] == '=';
+    }
+
+    private sealed class ColumnMarker : BlockMarker
+    {
+      public string Arrow;
+
+      /// <summary>True for <c>|==|</c>, which only ends the row before it.</summary>
+      public bool Ends => Arrow[0] == '|' && Arrow[Arrow.Length - 1] == '|';
+    }
+
+    /// <summary>A node for a token of block markup. It's apart from the method that parses a node, which hooks nest in, to keep that one's stack frame small.</summary>
+    private IBodyNode BlockMarkup(TokenType type, string source)
+    {
+      switch (type)
+      {
+        case TokenType.ListMarker:
+          _onItemLine = true;
+          _itemSpans = 0;
+          return ListMarker.From(source);
+
+        case TokenType.HeadingMarker:
+          _onItemLine = true;
+          _itemSpans = 0;
+          _levelBlocks |= Blocks.Heading;
+          return HeadingMarker.From(source);
+
+        case TokenType.Aligner:
+          var align = new AlignMarker { Source = source, Arrow = ArrowIn(source) };
+          _levelBlocks = align.Ends ? _levelBlocks & ~Blocks.Align : _levelBlocks | Blocks.Align;
+          return align;
+
+        case TokenType.ColumnMarker:
+          var column = new ColumnMarker { Source = source, Arrow = ArrowIn(source) };
+          _levelBlocks = column.Ends ? _levelBlocks & ~Blocks.Columns : _levelBlocks | Blocks.Columns;
+          return column;
+
+        default:
+          return new SilentMarkupNode { OriginalSource = source };
+      }
+    }
+
+    /// <summary>The characters of an arrow or column marker, out of its line.</summary>
+    private static string ArrowIn(string line)
+    {
+      int from = 0, to = line.Length;
+      while ("=<>|".IndexOf(line[from]) < 0) from++;
+      while ("=<>|".IndexOf(line[to - 1]) < 0) to--;
+      return line.Substring(from, to - from);
+    }
+
+    private sealed class ListMarker : BlockMarker
+    {
       public bool Ordered;
       public int Depth;
 
@@ -541,10 +723,6 @@ namespace Harlowe.Parsing
       }
 
       public ListItemNode StartItem() => new ListItemNode { Depth = Depth, Marker = Source, Children = new List<IBodyNode>() };
-
-      public void Accept(IBodyVisitor visitor) =>
-        throw new System.InvalidOperationException(
-          "list marker should have been folded away during parsing");
     }
 
     /// <summary>Transient stand-in for a <c>{=</c> between parsing and <see cref="ApplyUnclosedMarkers"/>. Never survives a <see cref="ParseNodes"/> call.</summary>
@@ -661,13 +839,16 @@ namespace Harlowe.Parsing
         case TokenType.Newline:
           cursor.Advance();
           _onItemLine = false;
+          _levelBlocks &= ~Blocks.Heading;
           return new NewlineNode();
 
+        case TokenType.EscapedLine:
         case TokenType.ListMarker:
+        case TokenType.HeadingMarker:
+        case TokenType.Aligner:
+        case TokenType.ColumnMarker:
           cursor.Advance();
-          _onItemLine = true;
-          _itemSpans = 0;
-          return ListMarker.From(t.Value);
+          return BlockMarkup(t.Type, t.Value);
 
         case TokenType.Variable:
           return ParseVariable(cursor, isTemporary: false);
@@ -1044,7 +1225,8 @@ namespace Harlowe.Parsing
     /// cursor is not moved. Used to allow whitespace between a macro and its
     /// attached hook (<c>(if: $x) [hi]</c> attaches even with the space). With
     /// <paramref name="stopAtLineBreak"/>, the line break that ends a list item
-    /// stops it, as reference's renderer closes the item there.
+    /// or heading stops it, as reference's renderer closes the element there. An
+    /// escaped line break leaves nothing in the page, so it never stops it.
     /// </summary>
     private static int SkipBodyWhitespace(TokenCursor cursor, bool stopAtLineBreak)
     {
@@ -1052,7 +1234,7 @@ namespace Harlowe.Parsing
       while (true)
       {
         var t = cursor.Peek(offset);
-        if (t.Type == TokenType.Newline && !stopAtLineBreak) { offset++; continue; }
+        if (t.Type == TokenType.Newline && !stopAtLineBreak || t.Type == TokenType.EscapedLine) { offset++; continue; }
         if (t.Type == TokenType.Text && string.IsNullOrWhiteSpace(t.Value)) { offset++; continue; }
         break;
       }
@@ -1084,8 +1266,10 @@ namespace Harlowe.Parsing
       // Spans can't cross a hook boundary, so this level's become outer ones
       // while the hook parses, and come back when it closes.
       int outerSpans = _outerSpans, levelBraces = _levelBraces, levelUnclosed = _levelUnclosed;
-      _outerSpans += _levelBraces + _levelUnclosed;
+      var levelBlocks = _levelBlocks;
+      _outerSpans += LevelSpans;
       _levelBraces = _levelUnclosed = 0;
+      _levelBlocks = Blocks.None;
       _depth++;
       try
       {
@@ -1116,6 +1300,7 @@ namespace Harlowe.Parsing
         _outerSpans = outerSpans;
         _levelBraces = levelBraces;
         _levelUnclosed = levelUnclosed;
+        _levelBlocks = levelBlocks;
       }
     }
 

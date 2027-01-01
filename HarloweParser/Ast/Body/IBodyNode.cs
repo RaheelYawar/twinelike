@@ -29,6 +29,9 @@ namespace Harlowe.Ast.Body
     void Visit(VerbatimNode node);
     void Visit(HorizontalRuleNode node);
     void Visit(ListNode node);
+    void Visit(HeadingNode node);
+    void Visit(AlignNode node);
+    void Visit(ColumnsNode node);
     void Visit(LinkNode node);
     void Visit(HtmlNode node);
     void Visit(ChangerChainNode node);

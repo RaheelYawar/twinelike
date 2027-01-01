@@ -143,8 +143,20 @@ namespace Harlowe.Tokens
       switch (c)
       {
         case '\n':
+          if (Peek(1) == '\\')
+          {
+            AdvanceN(2);
+            Emit(TokenType.EscapedLine, "\n\\", startPos, startLine, startCol);
+            return;
+          }
           Advance();
           Emit(TokenType.Newline, "\n", startPos, startLine, startCol);
+          return;
+        case '\\':
+          if (Peek(1) != '\n') break;
+          string escaped = Peek(2) == '\\' ? "\\\n\\" : "\\\n";
+          AdvanceN(escaped.Length);
+          Emit(TokenType.EscapedLine, escaped, startPos, startLine, startCol);
           return;
         case '(':
           if (TryScanMacroOpen(startPos, startLine, startCol)) return;
@@ -272,25 +284,39 @@ namespace Harlowe.Tokens
     /// <summary>
     /// True where a block rule may start: reference's
     /// <c>blockRuleConstraint</c> allows them at the start of the source or
-    /// straight after a line break, rule or list marker.
+    /// straight after a line break, an escaped one included, or other block markup.
     /// </summary>
     private bool AtBlockStart
     {
       get
       {
         if (_tokens.Count == 0) return !_startsMidLine;
-        var last = _tokens[_tokens.Count - 1].Type;
-        return last == TokenType.Newline || last == TokenType.HorizontalRule || last == TokenType.ListMarker;
+        switch (_tokens[_tokens.Count - 1].Type)
+        {
+          case TokenType.Newline:
+          case TokenType.HorizontalRule:
+          case TokenType.ListMarker:
+          case TokenType.HeadingMarker:
+          case TokenType.Aligner:
+          case TokenType.ColumnMarker:
+          case TokenType.EscapedLine:
+            return true;
+          default:
+            return false;
+        }
       }
     }
 
     /// <summary>
-    /// At a block start, consumes a horizontal rule or a list marker. The rule
+    /// At a block start, consumes a horizontal rule, or the marker of a list
+    /// item, heading, alignment or column. The rule
     /// is reference's <c>hr</c> pattern, <c>{ws}-{3,}{ws}(\n|$)</c>, so it owns
     /// its line break. A marker is reference's <c>bulleted</c>,
     /// <c>{ws}(\*+){mws}</c>, or <c>numbered</c>, <c>{ws}((?:0\.)+){mws}</c>. A
     /// bullet outranks emphasis, so <c>* a *b*</c> is one item with <c>b</c>
     /// emphasised, and <c>**a**</c>, with no space after the stars, is bold.
+    /// A heading needs no space, so <c>#1</c> is one: <c>{ws}(#{1,6}){ws}</c>. The
+    /// other two own their line break, as a rule does.
     /// </summary>
     private bool TryScanBlockMarkup(int startPos, int startLine, int startCol)
     {
@@ -311,6 +337,31 @@ namespace Harlowe.Tokens
         return true;
       }
 
+      if (_src[look] == '#')
+      {
+        int hashes = look;
+        while (hashes < _src.Length && hashes - look < 6 && _src[hashes] == '#') hashes++;
+        string heading = _src.Substring(_pos, SkipMarkupSpace(hashes) - _pos);
+        AdvanceN(heading.Length);
+        Emit(TokenType.HeadingMarker, heading, startPos, startLine, startCol);
+        return true;
+      }
+
+      if (_src[look] == '=' || _src[look] == '<' || _src[look] == '|')
+      {
+        int end = look;
+        while (end < _src.Length && (_src[end] == '=' || _src[end] == '<' || _src[end] == '>' || _src[end] == '|')) end++;
+        int lineEnd = SkipMarkupSpace(end);
+        if (lineEnd < _src.Length && _src[lineEnd] != '\n') return false;
+        bool isAligner = IsAligner(look, end);
+        if (!isAligner && !IsColumnMarker(look, end)) return false;
+        if (lineEnd < _src.Length) lineEnd++;
+        string arrow = _src.Substring(_pos, lineEnd - _pos);
+        AdvanceN(arrow.Length);
+        Emit(isAligner ? TokenType.Aligner : TokenType.ColumnMarker, arrow, startPos, startLine, startCol);
+        return true;
+      }
+
       int run = look;
       if (_src[look] == '*')
       {
@@ -327,6 +378,38 @@ namespace Harlowe.Tokens
       AdvanceN(marker.Length);
       Emit(TokenType.ListMarker, marker, startPos, startLine, startCol);
       return true;
+    }
+
+    /// <summary>True for reference's <c>align</c> arrows: <c>==+&gt;|&lt;=+|=+&gt;&lt;=+|&lt;==+&gt;</c>.</summary>
+    private bool IsAligner(int from, int to)
+    {
+      bool fromLeft = _src[from] == '<';
+      int start = fromLeft ? from + 1 : from;
+      int at = SkipRun('=', start, to);
+      int length = at - start;
+      if (length == 0) return false;
+      if (at == to) return fromLeft;
+      if (_src[at++] != '>') return false;
+      if (at == to) return length >= 2;
+      if (fromLeft || _src[at++] != '<') return false;
+      return at < to && SkipRun('=', at, to) == to;
+    }
+
+    /// <summary>True for reference's <c>column</c> markers: <c>=+\|+|\|+=+|=+\|+=+|\|=+\|</c>.</summary>
+    private bool IsColumnMarker(int from, int to)
+    {
+      int bars = SkipRun('=', from, to);
+      int right = SkipRun('|', bars, to);
+      if (right == bars) return false;
+      int at = SkipRun('=', right, to);
+      if (at == to) return bars > from || at > right;
+      return bars == from && right == from + 1 && at > right && _src[at] == '|' && at + 1 == to;
+    }
+
+    private int SkipRun(char c, int from, int to)
+    {
+      while (from < to && _src[from] == c) from++;
+      return from;
     }
 
     /// <summary>
@@ -1874,6 +1957,7 @@ namespace Harlowe.Tokens
       {
         char c = _src[_pos];
         if (IsBodySpecial(c)) break;
+        if (c == '\\' && Peek(1) == '\n') break;
         // A scheme://… URL mid-prose is swallowed whole so its slashes don't
         // pair into italics (the boundary case is handled by ScanBody before
         // ScanText runs; this catches a URL after some leading prose).

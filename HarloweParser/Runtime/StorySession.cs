@@ -1368,8 +1368,12 @@ namespace Harlowe.Runtime
         // and revisions only reach what's before them.
         Rendering.RenderNodes.StartBuilding(builder.Root, builder);
         ctx.RenderingPassage = true;
-        var startups = (depth == 0 || isRedirect) && ((_past.Count == 0 && ForgottenCount == 0) || !_startupHasRun) ? StartupPassages() : null;
-        renderer.RenderWithStartups(startups, passage.Ast, startupsReplay: _startupHasRun);
+        var parts = new PageParts { StartupsReplay = _startupHasRun, UnclosedMarkupRunsOn = _story.Profile.UnclosedMarkupRunsOn };
+        if ((depth == 0 || isRedirect) && ((_past.Count == 0 && ForgottenCount == 0) || !_startupHasRun)) AddTagged("startup", parts, isStartup: true);
+        AddTagged("header", parts);
+        parts.Add(passage.Ast, isIncluded: false);
+        AddTagged("footer", parts);
+        renderer.RenderPage(parts);
         _startupHasRun = true;
         ctx.RenderingPassage = false;
         builder.FinishBase();
@@ -1501,31 +1505,32 @@ namespace Harlowe.Runtime
     }
 
     /// <summary>
-    /// Every <c>startup</c>-tagged passage, which runs ahead of the first turn's
-    /// passage, in reference's natural name order (<see cref="NaturalOrder"/>),
-    /// as its <c>showPassage</c> does when no past turn exists; null when there
-    /// are none. They share the passage's frame, so their prose shows above it
-    /// and their temp variables stay readable in it. This is where stories
+    /// Adds every passage with the tag to the page, in reference's
+    /// natural name order (<see cref="NaturalOrder"/>), and then, in debug mode,
+    /// those with its <c>debug-</c> tag. They share the frame of the passage they
+    /// run around, so each can read the temp variables set before it. A
+    /// <c>startup</c> passage, which only runs in the first turn, is where stories
     /// usually define their custom macros.
     /// </summary>
-    private List<Ast.Body.PassageBody> StartupPassages()
+    private void AddTagged(string tag, PageParts parts, bool isStartup = false)
     {
-      List<HarlowePassage> startups = null;
+      List<HarlowePassage> tagged = null;
       foreach (var candidate in _story.Passages)
       {
-        if (candidate.Tags == null || !candidate.Tags.Contains("startup")) continue;
-        if (startups == null) startups = new List<HarlowePassage>();
-        startups.Add(candidate);
+        if (candidate.Tags == null || !candidate.Tags.Contains(tag)) continue;
+        if (tagged == null) tagged = new List<HarlowePassage>();
+        tagged.Add(candidate);
       }
-      if (startups == null) return null;
-      startups.Sort((a, b) =>
+      if (tagged != null)
       {
-        int order = NaturalOrder.Compare(a.Name, b.Name);
-        return order != 0 ? order : string.CompareOrdinal(a.Name, b.Name);
-      });
-      var bodies = new List<Ast.Body.PassageBody>(startups.Count);
-      for (int i = 0; i < startups.Count; i++) bodies.Add(startups[i].Ast);
-      return bodies;
+        tagged.Sort((a, b) =>
+        {
+          int order = NaturalOrder.Compare(a.Name, b.Name);
+          return order != 0 ? order : string.CompareOrdinal(a.Name, b.Name);
+        });
+        for (int i = 0; i < tagged.Count; i++) parts.Add(tagged[i].Ast, isIncluded: true, isStartup: isStartup);
+      }
+      if (_settingsInForce.DebugMode && !tag.StartsWith("debug-", StringComparison.Ordinal)) AddTagged("debug-" + tag, parts, isStartup);
     }
 
     /// <summary>
