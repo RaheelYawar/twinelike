@@ -419,7 +419,7 @@ namespace Harlowe.Tests.Runtime
 
     [Theory]
     [InlineData("(num-type $x to 1)", "x", "{I can't set $x to the string \"a\" because it's been restricted to num-type data.}")]
-    [InlineData("", "1x", "{'1x' isn't a variable name.}")]
+    [InlineData("", "1", "{'1' isn't a variable name.}")]
     [InlineData("", "$", "{'' isn't a variable name.}")]
     public void AVariableThatCantBeSet_IsAnErrorInTheProse(string setUp, string name, string expected)
     {
@@ -439,7 +439,7 @@ namespace Harlowe.Tests.Runtime
         call.SetVariable(call.Values[0].AsString, call.Values[1]) ? HarloweValue.OfString("Done") : HarloweValue.OfError("No such stat."));
       macros.AddCommand("embolden", "", call => { call.SetVariable("s", HarloweValue.OfChanger(Changer.FromStyle(new StyleSpec { Bold = true }))); });
       Assert.Equal("Done", Text(At(macros, "(set-stat: 'hp', 1)").Render()));
-      Assert.Equal("{No such stat.}", Text(At(macros, "(set-stat: '1x', 1)").Render()));
+      Assert.Equal("{No such stat.}", Text(At(macros, "(set-stat: 'h p', 1)").Render()));
       Assert.Equal("{A game can only store a changer that the story made.}", Text(At(macros, "(embolden:)").Render()));
       Assert.Equal("Done", Text(At(macros, "(set-stat: 's', (text-style: 'bold'))").Render()));
     }

@@ -1181,9 +1181,9 @@ namespace Harlowe.Tests
     [Fact]
     public void HookRef_BareQuestionMark_NotAHookRef()
     {
-      // `?` not followed by a letter inside an expression produces no token.
       AssertSequence(Tokenize("(print: ?)"),
         (TokenType.MacroOpen, "print"),
+        (TokenType.Error, "\"?\" isn't valid Harlowe syntax for the inside of a macro call."),
         (TokenType.MacroClose, ")"),
         (TokenType.EndOfFile, ""));
     }

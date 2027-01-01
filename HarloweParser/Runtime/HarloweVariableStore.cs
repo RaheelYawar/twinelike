@@ -359,13 +359,7 @@ namespace Harlowe.Runtime
     private const int MaxCopyDepth = 256;
 
     /// <summary>True for a name a story can write after <c>$</c>.</summary>
-    internal static bool IsVariableName(string name)
-    {
-      if (name.Length == 0 || !char.IsLetter(name[0])) return false;
-      for (int i = 1; i < name.Length; i++)
-        if (!char.IsLetterOrDigit(name[i]) && name[i] != '_') return false;
-      return true;
-    }
+    internal static bool IsVariableName(string name) => name.Length > 0 && NameLetters.NameLength(name, 0) == name.Length;
 
     // Internal (not private) so StorySession.TryGetVariable can hand the host a
     // copy that can't alias live store state.

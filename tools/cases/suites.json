@@ -15,6 +15,8 @@
     "about": "Unset variables under Harlowe 3, and (move:)." },
   { "suite": "operators", "probe": "markup", "sets": ["elision", "it", "determiners", "case"],
     "about": "Elided comparisons (`$a is 3 or 4`, `3 and 4 < 5`, `is <`), what `it` holds after each kind of expression, and determiners (`some of $a is 3`, `start of $s is \"ab\"`), and all of them in other letter cases (case)." },
+  { "suite": "syntax", "probe": "markup", "sets": ["names", "stray", "assign"],
+    "about": "Names of variables, data and macros with digits, emoji and other alphabets (names), characters and brackets that don't belong inside a macro (stray), and (set:), (put:), (move:) and (unpack:) with several assignments (assign)." },
   { "suite": "lists", "probe": "markup", "style": "lists", "sets": ["list", "list-edge", "list-edge2", "review-list"],
     "about": "Bulleted and numbered lists, structure included." },
   { "suite": "blocks", "probe": "markup", "style": "blocks", "sets": ["blocks"],

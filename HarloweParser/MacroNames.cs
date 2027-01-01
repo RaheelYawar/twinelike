@@ -94,7 +94,7 @@ namespace Harlowe
     {
       if (IsCustomCall(name) || Normalize(name).Length == 0) return false;
       for (int i = 0; i < name.Length; i++)
-        if (!char.IsLetterOrDigit(name[i]) && name[i] != '-' && name[i] != '_') return false;
+        if (!NameLetters.IsAny(name[i])) return false;
       return true;
     }
   }

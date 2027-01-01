@@ -67,6 +67,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- **Names follow Harlowe's own letters.** `$5a` and `_005_OF_999` are variables, and so are names with emoji. A letter of another alphabet ends a name, so a Russian ending can follow `$name`, and `(Примечание: …)` is prose instead of an unknown macro.
+- **Several assignments in one `(set:)`, `(put:)`, `(move:)` or `(unpack:)`** work out every value first, so in `(set: $a to 1, $b to $a + 1)` the sum uses the old `$a`, and an error in one leaves all the variables alone.
+- **Stray characters in a macro**, as in `(print: 1!)`, are an error that quotes them. They were skipped.
 - **Operators and keywords are in any letter case**, as in 3.3.9: `(if: $a IS 1 AND $b)`, `(print: TRUE)`, `(find: WHERE it > 1, $c)`. They were errors.
 - **A hook that a revision emptied is no longer a click area.** After `(replace: ?a)[]`, a `(click: ?a)` had a region with nothing in it.
 - **Two sessions made in the same millisecond drew the same random numbers.** Each session made without a seed now gets its own.

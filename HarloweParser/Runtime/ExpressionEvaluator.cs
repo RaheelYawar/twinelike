@@ -1234,7 +1234,7 @@ namespace Harlowe.Runtime
     /// path. Returns the error to surface, or null with the chain captured.
     /// </summary>
     private HarloweValue ResolveAssignmentTarget(IExpressionNode targetNode, string macroName,
-        out VariableRefNode root, out List<WriteStep> steps, out HarloweValue oldValue)
+        out VariableRefNode root, out List<WriteStep> steps, out HarloweValue oldValue, bool mayLeaveHole = false)
     {
       steps = null;
       oldValue = null;
@@ -1243,7 +1243,7 @@ namespace Harlowe.Runtime
       var rootValue = ReadVariable(root.Name, root.IsTemporary);
       if (rootValue == null) return UnsetError(root);
       steps = new List<WriteStep>(accessors.Count);
-      return ResolveWritePath(rootValue, accessors, steps, out oldValue);
+      return ResolveWritePath(rootValue, accessors, steps, out oldValue, mayLeaveHole);
     }
 
     /// <summary>
@@ -1542,9 +1542,11 @@ namespace Harlowe.Runtime
     /// (replace) plus Count+1 (append — reference's no-hole growth case) and
     /// errors beyond, where reference grows a sparse JS array whose holes
     /// error on read and break its own serialisation.
+    /// With <paramref name="mayLeaveHole"/>, for a check before the write, a
+    /// position further on passes, since an assignment before it may fill the gap.
     /// Returns the error to surface, or null on success.
     /// </summary>
-    private HarloweValue ResolveWritePath(HarloweValue rootValue, List<IExpressionNode> accessors, List<WriteStep> steps, out HarloweValue oldValue)
+    private HarloweValue ResolveWritePath(HarloweValue rootValue, List<IExpressionNode> accessors, List<WriteStep> steps, out HarloweValue oldValue, bool mayLeaveHole = false)
     {
       oldValue = null;
       var container = rootValue;
@@ -1607,7 +1609,7 @@ namespace Harlowe.Runtime
             {
               child = arr[index - 1];
             }
-            else
+            else if (!isLast || index < 1 || !mayLeaveHole)
             {
               int upper = isLast ? arr.Count + 1 : arr.Count;
               return HarloweValue.OfError($"array index {index} is out of range (1..{upper})");
@@ -1884,8 +1886,8 @@ namespace Harlowe.Runtime
     public HarloweValue ValidateAssignmentOperators(string macroName, List<IExpressionNode> args)
     {
       if (args == null || args.Count == 0) return null;
+      if (!IsAssignmentMacro(macroName)) return null;
       string name = MacroNames.Normalize(macroName);
-      if (name != "set" && name != "put" && name != "move" && name != "unpack") return null;
       for (int i = 0; i < args.Count; i++)
       {
         var bin = args[i] as BinaryOpNode;
@@ -1919,6 +1921,146 @@ namespace Harlowe.Runtime
         }
       }
       return null;
+    }
+
+    private static bool IsAssignmentMacro(string macroName)
+    {
+      if (macroName == null) return false;
+      string name = MacroNames.Normalize(macroName);
+      return name == "set" || name == "put" || name == "move" || name == "unpack";
+    }
+
+    /// <summary>One assignment of several, ready to be made.</summary>
+    private struct PendingAssignment
+    {
+      /// <summary>Where it goes, with its computed data names worked out.</summary>
+      public IExpressionNode Target;
+
+      /// <summary>The target's type and variable, when it has a <c>-type</c>.</summary>
+      public TypedVarValue Typed;
+
+      /// <summary>What to store, or null when <see cref="Source"/> says.</summary>
+      public HarloweValue Value;
+
+      /// <summary>A variable or data name that's only read when it's this one's turn.</summary>
+      public IExpressionNode Source;
+    }
+
+    /// <summary>
+    /// The arguments of a <c>(set:)</c>, <c>(put:)</c>, <c>(unpack:)</c> or
+    /// <c>(move:)</c> with more than one. Reference makes an
+    /// <c>AssignmentRequest</c> of each and then runs them in order, so
+    /// <c>(set: $a to 1, $b to $a + 1)</c> adds to the old <c>$a</c>, and an
+    /// error in any of them leaves every variable alone. A source that's only a
+    /// variable or data name stays a <c>VarRef</c>, read when it's its turn:
+    /// <c>(set: $a to 1, $b to $a)</c> gives both 1.
+    /// </summary>
+    private HarloweValue AssignInTurn(string name, List<IExpressionNode> arguments, List<HarloweValue> into)
+    {
+      var pending = new List<PendingAssignment>(arguments.Count);
+      for (int i = 0; i < arguments.Count; i++)
+      {
+        if (!(arguments[i] is BinaryOpNode node)) return HarloweValue.OfError($"({name}:) requires an assignment for each of its arguments.");
+        var error = PrepareAssignment(name, node, out var assignment);
+        if (error != null) return error;
+        pending.Add(assignment);
+      }
+
+      // Making them doesn't change what `it` is.
+      var it = _store.It;
+      HarloweValue failure = null;
+      for (int i = 0; i < pending.Count && failure == null; i++)
+      {
+        Assign(name, pending[i]);
+        if (_result.IsError) failure = _result;
+        else into.Add(_result);
+      }
+      _store.SetIt(it);
+      return failure;
+    }
+
+    private void Assign(string name, PendingAssignment assignment)
+    {
+      if (name == "move")
+      {
+        MoveAssign(new BinaryOpNode { Operator = "into", Left = assignment.Source, Right = assignment.Target });
+        return;
+      }
+      var value = assignment.Value ?? Evaluate(assignment.Source);
+      if (value.IsError) _result = value;
+      else if (name == "unpack") ExecutePattern(assignment.Target, value, null, null);
+      else if (assignment.Typed != null) _result = StoreTyped(assignment.Typed, value) ?? value;
+      else AssignEvaluatedTo(assignment.Target, value);
+    }
+
+    /// <summary>Works out one assignment without making it. Returns the error that stops them all, or null.</summary>
+    private HarloweValue PrepareAssignment(string name, BinaryOpNode node, out PendingAssignment assignment)
+    {
+      bool isSet = name == "set";
+      var targetNode = isSet ? node.Left : node.Right;
+      var sourceNode = isSet ? node.Right : node.Left;
+      assignment = new PendingAssignment { Target = targetNode };
+
+      HarloweValue old = null;
+      if (targetNode is BinaryOpNode typedTarget && typedTarget.Operator == "-type")
+      {
+        var typed = EvaluateTypedVar(typedTarget);
+        if (typed.IsError) return typed;
+        assignment.Typed = typed.AsTypedVar;
+        var variable = new VariableRefNode { Name = assignment.Typed.Name, IsTemporary = assignment.Typed.IsTemporary };
+        old = ReadVariable(variable.Name, variable.IsTemporary) ?? UnsetError(variable);
+      }
+      else if (targetNode is VariableRefNode variable) old = ReadVariable(variable.Name, variable.IsTemporary) ?? UnsetError(variable);
+      else if (!IsPatternShapedDest(targetNode))
+      {
+        assignment.Target = WithNamesWorkedOut(targetNode);
+        var error = ResolveAssignmentTarget(assignment.Target, "(" + name + ":)", out _, out _, out old, mayLeaveHole: true);
+        if (error != null) return error;
+      }
+
+      if (isSet) _store.SetIt(old ?? ItNotSetError());
+      sourceNode = WithNamesWorkedOut(sourceNode);
+      var value = ReadThroughRef(sourceNode, out bool madeRef);
+      if (!isSet && madeRef) _store.SetIt(value);
+      if (name == "move" || (madeRef && (sourceNode is VariableRefNode || TryDecomposeAssignmentTarget(sourceNode, out _, out _))))
+      {
+        assignment.Source = sourceNode;
+        return value.IsError && !madeRef ? value : null;
+      }
+      assignment.Value = value;
+      return value.IsError ? value : null;
+    }
+
+    /// <summary>
+    /// A variable's data name with each computed part, such as <c>($i)</c> or
+    /// <c>random</c>, replaced by what it comes to now. Any other node, and a
+    /// part that can't be read, comes back as it is.
+    /// </summary>
+    private IExpressionNode WithNamesWorkedOut(IExpressionNode node)
+    {
+      if (!TryDecomposeAssignmentTarget(node, out var root, out var accessors)) return node;
+      bool isComputed = false;
+      for (int i = 0; i < accessors.Count; i++)
+      {
+        string written = WrittenName(accessors[i]);
+        isComputed |= written == null || written == "random";
+      }
+      if (!isComputed) return node;
+
+      IExpressionNode workedOut = root;
+      var container = Evaluate(root);
+      for (int i = 0; i < accessors.Count; i++)
+      {
+        var name = accessors[i];
+        if (container != null && !container.IsError)
+        {
+          name = BoundName(name, container, out var error);
+          if (error != null) name = accessors[i];
+          container = i < accessors.Count - 1 ? ResolveProperty(container, name) : null;
+        }
+        workedOut = new BinaryOpNode { Operator = "'s", Left = workedOut, Right = name };
+      }
+      return workedOut;
     }
 
     /// <summary>
@@ -1970,6 +2112,7 @@ namespace Harlowe.Runtime
     {
       // So no assignment is made while a dialog is open.
       if (_registry?.Context?.Dialog != null) return MacroContext.Waiting;
+      if (arguments.Count > 1 && IsAssignmentMacro(macroName)) return AssignInTurn(MacroNames.Normalize(macroName), arguments, into);
       for (int i = 0; i < arguments.Count; i++)
       {
         if (arguments[i] is UnaryOpNode spread && spread.Operator == "...")

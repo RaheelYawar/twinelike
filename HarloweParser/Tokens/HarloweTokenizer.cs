@@ -834,6 +834,7 @@ namespace Harlowe.Tokens
           return;
       }
 
+      if (TryScanPropertyName(startPos, startLine, startCol)) return;
       if (IsAsciiDigit(c))
       {
         if (c == '2' && TryScanTwoBind(startPos, startLine, startCol)) return;
@@ -843,30 +844,42 @@ namespace Harlowe.Tokens
       }
       // A number can start at its decimal point, `.5`, as reference's number
       // and time rules allow. `...` is the spread operator, matched above.
-      if (c == '.' && IsAsciiDigit(Peek(1)) && (_pos == 0 || !IsWordChar(_src[_pos - 1])))
+      if (c == '.' && IsAsciiDigit(Peek(1)) && (_pos == 0 || !NameLetters.IsWord(_src[_pos - 1])))
       {
         ScanNumberLiteral(startPos, startLine, startCol);
         return;
       }
 
-      if (char.IsLetter(c))
+      if (c != '_' && IsIdContinue(c))
       {
         ScanIdentifierOrKeyword(startPos, startLine, startCol);
         return;
       }
 
       if (TryScanSymbolOperator(startPos, startLine, startCol)) return;
+      ScanStrayText(startPos, startLine, startCol);
+    }
 
-      // A dot that isn't part of a number or `...` matches no reference rule,
-      // so `(print: 1.)` is an error there rather than a 1.
-      if (c == '.')
+    /// <summary>
+    /// Consumes what none of reference's rules for the inside of a macro match,
+    /// such as the <c>!</c> of <c>(print: 1!)</c>, as one error. A backslash
+    /// takes the character after it along (the <c>escapedStringChar</c> rule,
+    /// which isn't only for strings), so <c>\)</c> doesn't end the macro.
+    /// </summary>
+    private void ScanStrayText(int startPos, int startLine, int startCol)
+    {
+      if (_src[_pos] == '\\' && _pos + 1 < _src.Length && _src[_pos + 1] != '\n') AdvanceN(2);
+      else
       {
         Advance();
-        Emit(TokenType.Error, "\".\" isn't valid Harlowe syntax for the inside of a macro call.", startPos, startLine, startCol);
-        return;
+        while (_pos < _src.Length && IsStray(_src[_pos]) && !(_src[_pos] == '!' && Peek(1) == '=')) Advance();
       }
-      Advance();
+      Emit(TokenType.Error, $"\"{_src.Substring(startPos, _pos - startPos)}\" isn't valid Harlowe syntax for the inside of a macro call.", startPos, startLine, startCol);
     }
+
+    /// <summary>True for a character that starts nothing inside a macro. <c>!</c> does before a <c>=</c>.</summary>
+    private static bool IsStray(char c)
+      => !IsIdContinue(c) && !char.IsWhiteSpace(c) && "()[],$?#.\"'<>=+-*/%\\".IndexOf(c) < 0;
 
     /// <summary>
     /// Opens a code hook. Its contents lex as markup, so the frame is a Body
@@ -928,7 +941,7 @@ namespace Harlowe.Tokens
       while (look < _src.Length)
       {
         char ch = _src[look];
-        if (char.IsLetterOrDigit(ch) || ch == '-' || ch == '_') look++;
+        if (NameLetters.IsAny(ch)) look++;
         else break;
       }
       if (look == nameStart) return false;
@@ -945,36 +958,28 @@ namespace Harlowe.Tokens
     /// <summary>
     /// Tries to consume a story-scoped variable reference of the form
     /// <c>$name</c>. The leading <c>$</c> is dropped from the emitted token's
-    /// <see cref="Token.Value"/>. Requires at least one letter immediately after
-    /// the sigil; <c>$5</c> or a bare <c>$</c> returns false so the caller can
-    /// treat the character as text.
+    /// <see cref="Token.Value"/>. <c>$5</c> or a bare <c>$</c> isn't one
+    /// (<see cref="NameLetters.NameLength"/>) and returns false.
     /// </summary>
     private bool TryScanVariable(int startPos, int startLine, int startCol)
+      => TryScanSigilName(TokenType.Variable, startPos, startLine, startCol);
+
+    private bool TryScanSigilName(TokenType type, int startPos, int startLine, int startCol)
     {
-      if (_pos + 1 >= _src.Length || !char.IsLetter(_src[_pos + 1])) return false;
-      Advance();
-      int nameStart = _pos;
-      while (_pos < _src.Length && IsIdContinue(_src[_pos])) Advance();
-      Emit(TokenType.Variable, _src.Substring(nameStart, _pos - nameStart), startPos, startLine, startCol);
+      int length = NameLetters.NameLength(_src, _pos + 1);
+      if (length == 0) return false;
+      string name = _src.Substring(_pos + 1, length);
+      AdvanceN(length + 1);
+      Emit(type, name, startPos, startLine, startCol);
       return true;
     }
 
     /// <summary>
     /// Tries to consume a passage-scoped (temporary) variable reference of the
-    /// form <c>_name</c>. The leading <c>_</c> is dropped from the emitted
-    /// token's <see cref="Token.Value"/>. Requires a letter immediately after
-    /// the underscore so a bare <c>_</c> in prose is not mistaken for a
-    /// variable.
+    /// form <c>_name</c>, by the same rule as <see cref="TryScanVariable"/>.
     /// </summary>
     private bool TryScanTempVariable(int startPos, int startLine, int startCol)
-    {
-      if (_pos + 1 >= _src.Length || !char.IsLetter(_src[_pos + 1])) return false;
-      Advance();
-      int nameStart = _pos;
-      while (_pos < _src.Length && IsIdContinue(_src[_pos])) Advance();
-      Emit(TokenType.TempVariable, _src.Substring(nameStart, _pos - nameStart), startPos, startLine, startCol);
-      return true;
-    }
+      => TryScanSigilName(TokenType.TempVariable, startPos, startLine, startCol);
 
     /// <summary>
     /// Tries to consume a left-anchored hook name, <c>&lt;name|</c> or the
@@ -989,7 +994,7 @@ namespace Harlowe.Tokens
       bool hidden = _src[_pos] == '(';
       int nameStart = _pos + 1;
       int look = nameStart;
-      while (IsHookNameChar(_src[look])) look++;
+      while (NameLetters.IsAny(_src[look])) look++;
       string name = _src.Substring(nameStart, look - nameStart);
       AdvanceN(look - _pos + 1);
       Emit(TokenType.HookNameLeft, name, startPos, startLine, startCol);
@@ -1002,7 +1007,7 @@ namespace Harlowe.Tokens
     {
       if (pos >= _src.Length || (_src[pos] != '<' && _src[pos] != '(')) return false;
       int look = pos + 1;
-      while (look < _src.Length && IsHookNameChar(_src[look])) look++;
+      while (look < _src.Length && NameLetters.IsAny(_src[look])) look++;
       return look > pos + 1 && look < _src.Length && _src[look] == '|';
     }
 
@@ -1018,7 +1023,7 @@ namespace Harlowe.Tokens
     {
       int nameStart = _pos + 1;
       int look = nameStart;
-      while (look < _src.Length && IsHookNameChar(_src[look])) look++;
+      while (look < _src.Length && NameLetters.IsAny(_src[look])) look++;
       if (look == nameStart || look >= _src.Length) return false;
       bool hidden = _src[look] == ')';
       if (!hidden && _src[look] != '>') return false;
@@ -1030,25 +1035,6 @@ namespace Harlowe.Tokens
       return true;
     }
 
-    /// <summary>
-    /// Reference's <c>anyLetter</c> class in <c>ts/markup/patterns.ts</c>, which
-    /// hook names are made of: ASCII word characters, <c>-</c>, the Latin-1
-    /// letters, four Hungarian letters and any surrogate. Written with numeric
-    /// code points so nothing in this file depends on its encoding.
-    /// </summary>
-    private static bool IsHookNameChar(char c)
-    {
-      int u = c;
-      return IsWordChar(c) || u == '-'
-        || (u >= 0x00C0 && u <= 0x00DE) || (u >= 0x00DF && u <= 0x00FF)
-        || u == 0x0150 || u == 0x0170 || u == 0x0151 || u == 0x0171
-        || (u >= 0xD800 && u <= 0xDFFF);
-    }
-
-    /// <summary>JavaScript's <c>\w</c>, which is ASCII only.</summary>
-    private static bool IsWordChar(char c)
-      => (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
-
     /// <summary>The length of an <c>s</c> or <c>ms</c> time unit at <paramref name="at"/> that ends at a word boundary, or 0.</summary>
     private int TimeUnitLength(int at)
     {
@@ -1056,7 +1042,7 @@ namespace Harlowe.Tokens
       if (at < _src.Length && (_src[at] == 'm' || _src[at] == 'M')) len = 1;
       if (at + len >= _src.Length || (_src[at + len] != 's' && _src[at + len] != 'S')) return 0;
       len++;
-      return at + len < _src.Length && IsWordChar(_src[at + len]) ? 0 : len;
+      return at + len < _src.Length && NameLetters.IsWord(_src[at + len]) ? 0 : len;
     }
 
     /// <summary>
@@ -1394,11 +1380,9 @@ namespace Harlowe.Tokens
     }
 
     /// <summary>
-    /// Consumes a run of identifier characters and classifies it, in this order:
-    /// a word in property-name position is always a data key
-    /// (<see cref="TokenType.Identifier"/>, see
-    /// <see cref="IsPropertyNamePosition"/>); otherwise the word may fuse with
-    /// those after it into one multi-word operator (<c>is not in</c>,
+    /// Consumes a run of identifier characters that isn't a data name
+    /// (<see cref="TryScanPropertyName"/>) and classifies it, in this order:
+    /// the word may fuse with those after it into one multi-word operator (<c>is not in</c>,
     /// <c>does not contain</c> — see <see cref="TryFuseMultiWordOperator"/>);
     /// otherwise it becomes a <see cref="TokenType.BoolLiteral"/>
     /// (<c>true</c>/<c>false</c>), an <see cref="TokenType.Operator"/> (see
@@ -1411,17 +1395,6 @@ namespace Harlowe.Tokens
       int start = _pos;
       while (_pos < _src.Length && IsIdContinue(_src[_pos])) Advance();
       string word = _src.Substring(start, _pos - start);
-
-      // A word in property-name position names a data key, whatever else it
-      // would otherwise mean — so this outranks every classification below it.
-      // Without it a key called `a` (a colour's alpha, or any datamap key) is
-      // stolen by the `a` word-operator, `red` by the colour rule, and `true`
-      // by the boolean rule.
-      if (IsPropertyNamePosition())
-      {
-        Emit(TokenType.Identifier, word, startPos, startLine, startCol);
-        return;
-      }
 
       // Keywords are in any letter case, as every pattern of reference's markup
       // is, and a token has them in small letters.
@@ -1519,7 +1492,19 @@ namespace Harlowe.Tokens
     /// <c>validPropertyName</c> is a bare run of letters, so all three are
     /// legal keys there.</para>
     /// </summary>
-    private bool IsPropertyNamePosition()
+    private bool TryScanPropertyName(int startPos, int startLine, int startCol)
+    {
+      // `$m's _a` is a temp variable: reference's `property` is never before a `_`.
+      int length = _src[_pos] == '_' ? 0 : NameLetters.NameLength(_src, _pos);
+      if (length == 0 || !IsPropertyNamePosition(_pos + length)) return false;
+      string name = _src.Substring(_pos, length);
+      AdvanceN(length);
+      Emit(TokenType.Identifier, name, startPos, startLine, startCol);
+      return true;
+    }
+
+    /// <summary>True when the word that ends at <paramref name="end"/>, with the cursor at its start, names data.</summary>
+    private bool IsPropertyNamePosition(int end)
     {
       if (_tokens.Count > 0)
       {
@@ -1528,7 +1513,7 @@ namespace Harlowe.Tokens
           return true;
       }
       // `red of $dm` — the name sits before `of` (reference's belongingProperty).
-      return NextWordIs(_pos, "of");
+      return NextWordIs(end, "of");
     }
 
     /// <summary>
@@ -1822,8 +1807,8 @@ namespace Harlowe.Tokens
     {
       int nameStart = _pos + 1;
       int end = nameStart;
-      while (end < _src.Length && IsHookNameChar(_src[end])) end++;
-      while (end > nameStart && IsWordChar(_src[end - 1]) == (end < _src.Length && IsWordChar(_src[end]))) end--;
+      while (end < _src.Length && NameLetters.IsAny(_src[end])) end++;
+      while (end > nameStart && NameLetters.IsWord(_src[end - 1]) == (end < _src.Length && NameLetters.IsWord(_src[end]))) end--;
       if (end == nameStart) return false;
       string name = _src.Substring(nameStart, end - nameStart);
       AdvanceN(end - _pos);
@@ -2036,11 +2021,9 @@ namespace Harlowe.Tokens
     }
 
     /// <summary>
-    /// Returns true if <paramref name="c"/> is valid as a non-leading character
-    /// in an identifier, variable name, or hook name (letters, digits, or
-    /// underscore).
+    /// True if <paramref name="c"/> goes on with the identifier before it.
     /// </summary>
-    private static bool IsIdContinue(char c) => char.IsLetterOrDigit(c) || c == '_';
+    private static bool IsIdContinue(char c) => NameLetters.IsStrict(c);
 
     /// <summary>
     /// ASCII digit test (<c>'0'</c>–<c>'9'</c>) for number-literal and ordinal

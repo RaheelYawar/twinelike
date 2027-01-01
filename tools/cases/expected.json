@@ -16,7 +16,7 @@
     "compared": 44
   },
   "unset": {
-    "matched": 301,
+    "matched": 303,
     "compared": 313
   },
   "lists": {
@@ -64,11 +64,11 @@
     "compared": 6
   },
   "specs:3.3.9": {
-    "matched": 5853,
+    "matched": 5858,
     "compared": 7001
   },
   "specs:4.0.0": {
-    "matched": 5865,
+    "matched": 5870,
     "compared": 7001
   },
   "walks:early-in-the-morning": {
@@ -104,7 +104,7 @@
     "compared": 345
   },
   "dialogs": {
-    "matched": 120,
+    "matched": 121,
     "compared": 149
   },
   "blocks": {
@@ -114,5 +114,9 @@
   "events": {
     "matched": 405,
     "compared": 420
+  },
+  "syntax": {
+    "matched": 1017,
+    "compared": 1075
   }
 }

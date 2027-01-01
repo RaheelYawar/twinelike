@@ -52,12 +52,10 @@ Hook references only narrow to one position by name, such as `?a's 1st`. `?a's c
 
 ## Known bugs
 
-Only the first is known to break a real story. Of the divergences, #43, #48 and #67 are the ones a player could notice that are worth fixing too.
+None is known to break a real story. Of the divergences, #43, #48 and #67 are the ones a player could notice that are worth fixing too.
 
 | Written | 3.3.9 | Here |
 |---|---|---|
-| `(set: _5a to "q")_5a` | `q`: a name may start with a digit if it has a letter (`validPropertyName` in `ts/markup/patterns.ts`) | Parse error. Breaks a Files-005 passage, through `_005_OF_999` |
-| `(set: $a to 5)(set: $a to 1, $b to $a + 1)$b` | `6`: every value is worked out before any is set | `2` |
 | `(for: each _a, 1, 2)+(for: each _b, 3, 4, 5)[_a _b;]` | `1 3;2 4;`: loops run side by side, as often as the shortest | The later loop replaces the earlier, so `_a` is an error |
 | `(for: each _i, 1, 2)\|a>[_i](append: ?a)[y]` | `12y`: one hook holds every pass | `1y2y` |
 | `(for: each _i, 1, 2)[(move: _i into $k)_i]` | `_i` is an error once moved | `12` |
@@ -71,9 +69,7 @@ Only the first is known to break a real story. Of the divergences, #43, #48 and 
 | `{[a ](print: "b")}` | `ab` | `a b`: a hook's last space survives before a printed value |
 | `a<br/>b` | Two line breaks | One |
 | `{`, a line break, `# A}B` | The heading and the `{…}` go on to the end of the passage or hook | Both end at the `}` |
-| `(print: 1!)`, `(print: {1})` | Error | `1`: characters that mean nothing in a macro are skipped |
-| `(set: $a to 1 \)$a` | Prints as text | `1` |
-| `(print: 1` with no `)` | Prints as text | Error, and inside a hook it takes the hook's `]` too |
+| `(print: 1` with no `)`, or `(set: $a to 1 \)` | Prints as text | Error, and inside a hook it takes the hook's `]` too |
 | `` `<!-- ` --> `` | `<!--  -->`: the verbatim wins | A stray grave: the comment wins |
 
 `HtmlRenderOutput`, which only web hosts use, has text styles that aren't 3.3.9's. The timing of `blink`, `sway`, `buoy` and `fidget` differs, shadows are fixed black and white instead of the text's colour, and `blur` and `blurrier` can hide their text.
