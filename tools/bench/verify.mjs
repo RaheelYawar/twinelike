@@ -2,6 +2,7 @@
 //
 // usage: node verify.mjs [--only suite,…] [--show N] [--fuzz] [--stack] [--walks] [--specs] [--all]
 //                        [--publish trimmed|aot] [--update] [--no-build]
+//                        [--player <program> [-- <its own arguments>]]
 //
 // Each suite prints how many cases match. A suite that matches or compares
 // fewer than tools/cases/expected.json records fails the run; --update records
@@ -9,14 +10,17 @@
 // run also says how many results changed, matching or not. --publish plays them
 // on a probe with unused code stripped, or compiled ahead of time as well, as
 // game engines ship, and fails if one result differs from the last normal run.
-import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+// --player does the same on a program you built, such as a game engine's player,
+// which is given its own arguments and then the probe's.
+import { spawn, spawnSync } from 'node:child_process';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { changedBetween, compareSet, describeCase } from './lib/compare.mjs';
 import { ratchet } from './lib/ratchet.mjs';
 import { CACHE, CASES, FEATURE_COVERAGE, PROBE_DLL, PROBE_PROJECT } from './lib/paths.mjs';
 
-const args = process.argv.slice(2);
+const ownArgs = process.argv.indexOf('--');
+const args = process.argv.slice(2, ownArgs < 0 ? undefined : ownArgs);
 const flag = name => args.includes(name) || (args.includes('--all') && ['--fuzz', '--stack', '--walks', '--specs'].includes(name));
 const valueOf = (name, fallback) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : fallback; };
 const only = valueOf('--only', null)?.split(',');
@@ -27,10 +31,14 @@ const section = title => console.log(`\n=== ${title} ===`);
 
 const published = valueOf('--publish', null);
 if (published && !['trimmed', 'aot'].includes(published)) { console.error('--publish takes trimmed or aot'); process.exit(2); }
+const player = valueOf('--player', null);
+// A build other than the normal one, which has to give the same results.
+const other = player ? 'player' : published;
 const publishDir = join(CACHE, 'publish', published ?? '');
 // Apart from a normal run's, so the three can run at once.
-const oursDir = join(CACHE, published ? `ours-${published}` : 'ours');
-const [host, ...hostArgs] = published ? [join(publishDir, process.platform === 'win32' ? 'Twinelike.Probe.exe' : 'Twinelike.Probe')] : ['dotnet', PROBE_DLL];
+const oursDir = join(CACHE, other ? `ours-${other}` : 'ours');
+const [host, ...hostArgs] = player ? [player, ...(ownArgs < 0 ? [] : process.argv.slice(ownArgs + 1))]
+  : published ? [join(publishDir, process.platform === 'win32' ? 'Twinelike.Probe.exe' : 'Twinelike.Probe')] : ['dotnet', PROBE_DLL];
 
 function probe(...probeArgs) {
   const r = spawnSync(host, [...hostArgs, ...probeArgs], { encoding: 'utf8', maxBuffer: 1 << 28 });
@@ -38,7 +46,22 @@ function probe(...probeArgs) {
   return r;
 }
 
-if (!args.includes('--no-build')) {
+/** Runs the probe without waiting for others, and gives how it ended and what it wrote to standard error. */
+const start = (probeArgs, timeout) => new Promise(done => {
+  const child = spawn(host, [...hostArgs, ...probeArgs], { stdio: ['ignore', 'ignore', 'pipe'], timeout });
+  let errors = '';
+  child.stderr.setEncoding('utf8').on('data', d => { errors += d; });
+  child.on('error', e => done({ end: e.message, errors }));
+  child.on('close', (code, signal) => done({ end: signal ? 'hung' : `exit ${code}`, errors }));
+});
+
+/** Runs `task` on every item, eight at a time. */
+async function atOnce(items, task) {
+  const waiting = [...items];
+  await Promise.all(Array.from({ length: 8 }, async () => { while (waiting.length) await task(waiting.shift()); }));
+}
+
+if (!player && !args.includes('--no-build')) {
   section('build');
   const how = !published ? ['build', PROBE_PROJECT, '-c', 'Release']
     // Its own folder for intermediate files, or the next normal build would start from these.
@@ -63,35 +86,39 @@ const counts = {};
 let failed = false;
 
 section('case suites vs real Harlowe 3.3.9');
-for (const suite of readJson(join(CASES, 'suites.json'))) {
-  if (only && !only.includes(suite.suite)) continue;
+const suites = readJson(join(CASES, 'suites.json')).filter(s => !only || only.includes(s.suite));
+const filesOf = (suite, set) => ({ cases: join(CASES, suite.suite, `${set}.cases.json`), ours: join(oursDir, suite.suite, `${set}.json`) });
+await atOnce(suites.flatMap(suite => suite.sets.map(set => ({ suite, set }))), async ({ suite, set }) => {
+  const { cases, ours } = filesOf(suite, set);
+  rmSync(ours, { force: true });
+  const { end, errors } = await start([suite.probe, cases, ours, ...(suite.style ? [suite.style] : [])]);
+  if (end !== 'exit 0') throw new Error(`${suite.suite} ${set} failed (${end}): ${errors}`);
+});
+for (const suite of suites) {
   let compared = 0, matched = 0, skipped = 0, changed = 0;
   const lines = [];
   for (const set of suite.sets) {
-    const casesFile = join(CASES, suite.suite, `${set}.cases.json`);
+    const { cases: casesFile, ours: outFile } = filesOf(suite, set);
     const lastOnly = existsSync(join(CASES, suite.suite, `${set}.real-last.json`));
     const realFile = join(CASES, suite.suite, `${set}.real${lastOnly ? '-last' : ''}.json`);
-    const outDir = join(oursDir, suite.suite), lastDir = join(CACHE, 'last', suite.suite);
-    mkdirSync(outDir, { recursive: true });
+    const lastDir = join(CACHE, 'last', suite.suite), lastFile = join(lastDir, `${set}.json`);
     mkdirSync(lastDir, { recursive: true });
-    const outFile = join(outDir, `${set}.json`), lastFile = join(lastDir, `${set}.json`);
-    probe(suite.probe, casesFile, outFile, ...(suite.style ? [suite.style] : []));
     const cases = readJson(casesFile), real = readJson(realFile), ours = readJson(outFile);
     const r = compareSet(cases, real, ours, { ...suite, lastOnly });
     compared += r.compared; matched += r.matched; skipped += r.skipped;
     const delta = existsSync(lastFile) ? changedBetween(readJson(lastFile), ours) : null;
     if (delta) changed += delta;
-    if (!published) copyFileSync(outFile, lastFile);
-    else if (delta === null) throw new Error(`nothing to compare ${suite.suite} ${set} with: run without --publish first`);
+    if (!other) copyFileSync(outFile, lastFile);
+    else if (delta === null) throw new Error(`nothing to compare ${suite.suite} ${set} with: run without --publish or --player first`);
     for (const i of r.differ) {
       if (lines.length >= show) break;
       lines.push(`   ${set} #${i} ${JSON.stringify(describeCase(cases[i])).slice(0, 160)}\n      real ${JSON.stringify(real[i]).slice(0, 200)}\n      ours ${JSON.stringify(ours[i]).slice(0, 200)}`);
     }
   }
   const verdict = ratchet(suite.suite, matched, compared, counts, expected);
-  if (verdict.failed || (published && changed)) failed = true;
+  if (verdict.failed || (other && changed)) failed = true;
   const pct = compared ? ` (${(100 * matched / compared).toFixed(2)}%)` : '';
-  console.log(`${suite.suite.padEnd(14)} ${matched} of ${compared} match${pct}${skipped ? `, ${skipped} not comparable` : ''}${changed ? `, ${changed} ${published ? 'DIFFERENT from a normal build' : 'changed since the last run'}` : ''}${verdict.note}`);
+  console.log(`${suite.suite.padEnd(14)} ${matched} of ${compared} match${pct}${skipped ? `, ${skipped} not comparable` : ''}${changed ? `, ${changed} ${other ? 'DIFFERENT from a normal build' : 'changed since the last run'}` : ''}${verdict.note}`);
   for (const l of lines) console.log(l);
 }
 
@@ -119,19 +146,26 @@ if (flag('--fuzz')) {
 
 if (flag('--stack')) {
   section('deep recursion on small stacks');
-  const shapes = probe('stack').stdout.split(/\r?\n/).filter(Boolean);
-  // Trimming drops .NET's precompiled framework code, and its unoptimised replacement takes more stack than 160 KB.
-  for (const kb of published ? [512, 256] : [512, 256, 160]) {
-    let ok = 0;
+  const stackDir = join(oursDir, 'stack');
+  mkdirSync(stackDir, { recursive: true });
+  const list = join(stackDir, 'shapes.txt');
+  probe('stack', list);
+  const shapes = readFileSync(list, 'utf8').split('\n').filter(Boolean);
+  // The limits are set for 512 KB, and the smaller sizes show how much is spare.
+  // A trimmed build has unoptimised framework code, and an IL2CPP player bigger
+  // frames, where the deepest shape needs between 256 and 288 KB.
+  for (const kb of player ? [512, 320] : published ? [512, 256] : [512, 256, 160]) {
     const bad = [];
-    for (const shape of shapes) {
-      const r = spawnSync(host, [...hostArgs, 'stack', shape, String(kb)], { encoding: 'utf8', timeout: 30000 });
-      const out = (r.stdout || '').trim().split('\n').pop() ?? '';
-      if (r.status === 0 && out.startsWith('ok')) ok++;
-      else bad.push(`${shape}: ${r.error ? 'hung over 30 s' : `exit ${r.status}`} ${out.slice(0, 80)}`);
-    }
+    // Each shape has a process of its own, since an overflow ends it.
+    await atOnce(shapes, async shape => {
+      const file = join(stackDir, `${shape}-${kb}.txt`);
+      rmSync(file, { force: true });
+      const { end } = await start(['stack', shape, String(kb), file], 30000);
+      const out = existsSync(file) ? readFileSync(file, 'utf8') : '';
+      if (end !== 'exit 0' || !out.startsWith('ok')) bad.push(`${shape}: ${end} ${out.slice(0, 80)}`);
+    });
     if (bad.length) failed = true;
-    console.log(`${kb} KB: ${ok} of ${shapes.length} shapes finish with an in-prose error or none${bad.length ? '\n   ' + bad.join('\n   ') : ''}`);
+    console.log(`${kb} KB: ${shapes.length - bad.length} of ${shapes.length} shapes finish with an in-prose error or none${bad.length ? '\n   ' + bad.sort().join('\n   ') : ''}`);
   }
 }
 

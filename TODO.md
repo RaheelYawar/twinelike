@@ -13,8 +13,8 @@ What 3.3.9 does was measured on the real build, on 2026-12-28 unless another dat
 The tests and the bench run on desktop .NET, and `TEST-BENCH-PLAN.md` has the steps for playing them inside each engine.
 
 - **Godot:** [C# in Godot 4.7](https://docs.godotengine.org/en/4.7/tutorials/scripting/c_sharp/index.html#c-platform-support) runs on Windows, macOS and Linux, is experimental on Android and iOS, and can't export to the web.
-- **Unity:** nothing has run there yet, so [that comes first](#unity), then the gaps below.
-- **Stripped builds:** Unity's IL2CPP and Godot's iOS export remove unused code and compile ahead of time. The nearest evidence for both is good: the Release `twinelike.dll`, fully trimmed or compiled with .NET's Native AOT, gives the same output as a normal build on every bench case and walk, with no warnings from the library.
+- **Unity:** a Windows IL2CPP player built with Unity 6000.5, managed stripping at High, gives the same output as .NET on every bench case and walk. No adapter exists [yet](#unity).
+- **Stripped builds:** Unity's IL2CPP and Godot's iOS export remove unused code and compile ahead of time. The Unity result above covers the first. For the second, the nearest evidence is good: the Release `twinelike.dll`, fully trimmed or compiled with .NET's Native AOT, gives the same output as a normal build on every bench case and walk, with no warnings from the library.
 
 ## Library gaps any host hits
 
@@ -59,12 +59,11 @@ A story's stylesheet is kept in `StoryStylesheet` but not applied, so a story th
 
 ## Unity
 
-Nothing has run in Unity yet. In order:
+The runtime works in an IL2CPP player, with no `link.xml`. What's left, in order:
 
-1. **Prove the runtime in an IL2CPP player**, its stack use on a phone included: step 2 of `TEST-BENCH-PLAN.md`. The library has no reflection, `dynamic`, threads or `unsafe` code of its own, so it shouldn't need a `link.xml`. Add one only if this fails.
-2. **Write the text adapter.** [TextMeshPro has tags](https://docs.unity3d.com/Packages/com.unity.ugui@2.0/manual/TextMeshPro/RichTextSupportedTags.html) for bold, italic, underline, strikethrough, superscript, colour, opacity, size, font, alignment, highlight and links. It has none for shadows, outlines, blurs, borders, boxes or lists, so those need objects of their own. It reads tags in prose too, so story text goes inside `<noparse>`.
-3. **Write the host around it:** `Tick` from `Update`, in milliseconds; an `ISaveStorage` over `Application.persistentDataPath`; an importer for `.html` and `.twee`; and link ids that say whether a click goes to `Goto` or `DispatchEvent`.
-4. **Package it** for the Package Manager, with `twinelike.dll`, `twinelike.xml` and `THIRD-PARTY-NOTICES.txt`.
+1. **Write the text adapter.** [TextMeshPro has tags](https://docs.unity3d.com/Packages/com.unity.ugui@2.0/manual/TextMeshPro/RichTextSupportedTags.html) for bold, italic, underline, strikethrough, superscript, colour, opacity, size, font, alignment, highlight and links. It has none for shadows, outlines, blurs, borders, boxes or lists, so those need objects of their own. It reads tags in prose too, so story text goes inside `<noparse>`.
+2. **Write the host around it:** `Tick` from `Update`, in milliseconds; an `ISaveStorage` over `Application.persistentDataPath`; an importer for `.html` and `.twee`; and link ids that say whether a click goes to `Goto` or `DispatchEvent`.
+3. **Package it** for the Package Manager, with `twinelike.dll`, `twinelike.xml` and `THIRD-PARTY-NOTICES.txt`.
 
 Much of a host isn't engine code: which style wins, CSS colours, animation keyframes, box layout. Keep that part in plain C#, so that hosts for other engines can share it.
 

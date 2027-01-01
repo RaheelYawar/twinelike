@@ -27,7 +27,7 @@ namespace Twinelike.Probe
       "  specs <specs.json> <version> <out-dir> <label>  replay the reference spec checks\n" +
       "  fuzz <feature-coverage.twee> <report.txt> <count> <seed> [cases.json ...]\n" +
       "  timecase <case.txt>                          run one fuzz case and time it\n" +
-      "  stack [<shape> <stack-kb>]                   list the shapes, or run one on a small stack";
+      "  stack [<shape> <stack-kb>] <out.txt>         list the shapes, or run one on a small stack";
 
     private static int Main(string[] args)
     {
@@ -53,8 +53,13 @@ namespace Twinelike.Probe
           return Fuzz.Run(args[1], args[2], int.Parse(args[3]), int.Parse(args[4]), extra);
         case "timecase" when args.Length == 2:
           return Fuzz.TimeCase(args[1]);
-        case "stack" when args.Length == 1 || args.Length == 3:
-          return args.Length == 1 ? ListShapes() : RunShape(args[1], int.Parse(args[2]));
+        case "stack" when args.Length == 2:
+          Write(args[1], string.Join("\n", Stack.Names));
+          return 0;
+        case "stack" when args.Length == 4:
+          string result = Stack.Run(args[1], int.Parse(args[2]));
+          Write(args[3], result ?? "no shape " + args[1]);
+          return result == null ? 2 : 0;
         default:
           if ((args.Length == 3 || args.Length == 4) && Play(command, args[1], args[2], args.Length == 4 ? args[3] : null)) return 0;
           Console.Error.WriteLine(Usage);
@@ -68,20 +73,6 @@ namespace Twinelike.Probe
       string output = CasePlayer.Play(command, File.ReadAllText(casesFile), style, file => File.ReadAllText(Path.Combine(folder, file)));
       if (output != null) Write(outFile, output);
       return output != null;
-    }
-
-    private static int ListShapes()
-    {
-      foreach (string name in Stack.Names) Console.WriteLine(name);
-      return 0;
-    }
-
-    private static int RunShape(string shape, int stackKb)
-    {
-      string result = Stack.Run(shape, stackKb);
-      if (result == null) Console.Error.WriteLine("no shape " + shape);
-      else Console.WriteLine(result);
-      return result == null ? 2 : 0;
     }
 
     private static void Write(string path, string text)

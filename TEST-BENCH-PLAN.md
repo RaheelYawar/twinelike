@@ -6,13 +6,14 @@ What's left to test, game engines first. The bench compares Twinelike on desktop
 
 | Measure | Result |
 |---|---|
-| Unit tests | 7,165 pass on .NET 8 and on .NET Framework 4.8 |
+| Unit tests | 7,200 pass on .NET 8 and on .NET Framework 4.8 |
 | Generated markup | 103,463 of 103,470 comparable snippets match 3.3.9 |
 | Style layers | 6,566 of 6,753 match, and 185 of the misses are divergence #68 |
 | Passage transitions | 1,187 of 1,200 match on links, and all 228 from commands |
 | Recorded walks | Service Suspended, harlowe-demo and Early in the Morning match on all 1,449 steps. Files-005 matches 22 of 28, parting where it asks for `(input:)` |
 | Reference's own specs | 5,737 of the 7,001 checks that need no browser pass. Real 3.3.9 passes 6,732 |
 | `twinelike.dll`, fully trimmed or compiled with Native AOT | The same output as a normal build on every bench case and walk. `verify.mjs --publish trimmed` and `aot` check it |
+| Unity 6000.5 on Windows, IL2CPP with stripping at High | The same output as .NET on every bench case and walk, and every kind of deep recursion ends cleanly on 320 KB and 512 KB stacks. Measured on 2027-01-01 through `verify.mjs --player` |
 
 The other suites' counts are in `tools/cases/expected.json`.
 
@@ -24,15 +25,12 @@ CI builds and runs the unit tests, so a push can lose matches without failing. `
 
 The ratchet counts matches per suite, so one gain can hide one loss. Recording each case's result would catch that, with a reason beside each deliberate mismatch.
 
-### 2. A Unity bench (M)
+### 2. The rest of Unity (S)
 
-This is the proof the library needs before a Unity host is worth writing.
+A Windows IL2CPP player with managed stripping at High matches .NET (above). Two things are left:
 
-1. Make a Unity project with the Release `twinelike.dll` and `Twinelike.Cases.dll` in `Assets/Plugins`, copied by a script that checks its hash.
-2. Build a Windows IL2CPP player with managed stripping at High. Run it with `-batchmode`, reading cases from `StreamingAssets` and writing results to a file. Edit-mode tests run on Mono, so they prove nothing about IL2CPP.
-3. Compare its results with .NET's on the `clicks`, `nav`, `live`, `after`, `collapse`, `revisions` and `styles` suites, and on a Service Suspended walk.
-4. Run the `--stack` shapes in the player and on a phone. The limits are measured on .NET against 512 KB, and IL2CPP's frames may be bigger.
-5. Once there's a TextMeshPro adapter, set the text, find a link with `TMP_TextUtilities.FindIntersectingLink`, and click it.
+1. Run the `--stack` shapes on a phone.
+2. Once there's a TextMeshPro adapter, set the text, find a link with `TMP_TextUtilities.FindIntersectingLink`, and click it.
 
 ### 3. A Godot export (S)
 

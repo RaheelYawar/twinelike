@@ -25,11 +25,12 @@ This builds the probe, runs every case set in `cases/suites.json` and prints how
 | Flag | Adds |
 |---|---|
 | `--fuzz` | 4 seeds × 150 s of mutated stories through the whole host surface, and the case that once hung. Nothing may throw or hang |
-| `--stack` | Every kind of deep recursion on 512, 256 and 160 KB stacks. Each must end in an in-prose error, not a crash |
+| `--stack` | Every kind of deep recursion on small stacks, 512 KB and below. Each must end in an in-prose error, not a crash |
 | `--walks` | Seeded random walks of the pinned stories, recorded on real Harlowe |
 | `--specs` | Reference Harlowe's own specs, under both profiles, beside real 3.3.9's results |
 | `--all` | All of the above |
 | `--publish trimmed` or `aot` | Nothing: it plays the suites on a probe with unused code stripped, or compiled ahead of time as well, as Unity's IL2CPP and Godot's iOS export do. Run it after a normal run, which it must match result for result. `aot` needs a C++ toolchain |
+| `--player <program> -- <its arguments>` | Nothing: the same on a program you built, such as a game engine's player. It gets its own arguments, then the probe's, and can use `Twinelike.Cases` to answer them |
 
 `--only snippets,lists` runs some suites, and `--show N` prints more differences.
 
