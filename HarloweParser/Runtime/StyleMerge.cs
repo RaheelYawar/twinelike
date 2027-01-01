@@ -73,6 +73,7 @@ namespace Harlowe.Runtime
 
       AddShape(layer);
       for (int i = 0; i < layer.HostStyles.Count; i++) AddHostStyle(layer.HostStyles[i]);
+      if (layer.Css != null) _into.Css += layer.Css;
 
       // Twinelike's own macros never put these on a layer that's merged. A
       // composition's transition is kept apart, on HookDescriptor.Transition,

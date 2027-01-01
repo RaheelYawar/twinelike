@@ -18,11 +18,7 @@ The tests and the bench run on desktop .NET, and `TEST-BENCH-PLAN.md` has the st
 
 ## Library gaps any host hits
 
-| Gap | 3.3.9 | Here | Size |
-|---|---|---|---|
-| `(css:)` | Applies raw CSS | Error, in 11 of 156 surveyed stories. A raw string on `StyleSpec` would let web hosts use it and others ignore it | S |
-
-A story's stylesheet is kept in `StoryStylesheet` but not applied, so a story that relies on it looks plain in any host.
+Nothing but macros is missing. A story's stylesheet is kept in `StoryStylesheet` but not applied, so a story that relies on it looks plain in any host.
 
 ## Unity
 
@@ -36,7 +32,7 @@ Much of a host isn't engine code: which style wins, CSS colours, animation keyfr
 
 ## Macros still missing
 
-With those above, these are the 101 names 3.3.9 has and Twinelike lacks, aliases included. Each is an in-prose error today.
+These are the 99 names 3.3.9 has and Twinelike lacks, aliases included. Each is an in-prose error today.
 
 | Family | Macros | What it takes |
 |---|---|---|

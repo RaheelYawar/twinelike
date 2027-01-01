@@ -166,6 +166,7 @@ namespace Harlowe.Runtime.Macros
       registry.Register(new TextSizeMacro("text-size"));
       registry.Register(new TextSizeMacro("size"));
       registry.Register(new OpacityMacro());
+      registry.Register(new CssMacro());
       registry.Register(new AlignMacro());
       registry.Register(new BoxMacro());
       registry.Register(new FloatBoxMacro());

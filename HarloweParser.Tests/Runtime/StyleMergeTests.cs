@@ -379,6 +379,7 @@ namespace Harlowe.Tests.Runtime
       if (s.FontFamily != null) parts.Add("font " + s.FontFamily);
       if (s.FontSize != null) parts.Add("size " + s.FontSize);
       if (s.Opacity != null) parts.Add("opacity " + Number(s.Opacity.Value));
+      if (s.Css != null) parts.Add("css " + s.Css);
       if (s.Transition != null) parts.Add("transition " + s.Transition + (s.TransitionTime != null ? " " + Number(s.TransitionTime.Value) : ""));
       return string.Join("; ", parts);
     }

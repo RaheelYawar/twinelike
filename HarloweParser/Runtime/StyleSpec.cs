@@ -197,6 +197,15 @@ namespace Harlowe.Runtime
     public readonly List<HostStyle> HostStyles = new List<HostStyle>();
 
     /// <summary>
+    /// The CSS of <c>(css:)</c>, as the author wrote it, each call's ended with
+    /// a semicolon and joined to the one before. Null without one. In Harlowe it
+    /// wins over every other field of its layer, wherever it was written. It may
+    /// hold anything, so a host that isn't a web page can ignore it or look for
+    /// the few properties it cares about.
+    /// </summary>
+    public string Css;
+
+    /// <summary>
     /// True on a layer around the whole page: one that <c>(enchant:)</c> or
     /// <c>(change:)</c> aimed at <c>?page</c> or <c>?passage</c>, or the styling
     /// of a click or hover region there, as in <c>(click: ?page, (bg: black))</c>.
@@ -215,7 +224,7 @@ namespace Harlowe.Runtime
       Transition == null && TransitionTime == null && TransitionDelay == null && TransitionSkip == null &&
       TransitionDepart == null && TransitionArrive == null && TransitionId == 0 &&
       Box == null && FloatBox == null && Button == null &&
-      (Effects == null || Effects.Count == 0) && HostStyles.Count == 0;
+      Css == null && (Effects == null || Effects.Count == 0) && HostStyles.Count == 0;
 
     public override bool Equals(object obj)
     {
@@ -245,6 +254,7 @@ namespace Harlowe.Runtime
           || !Equals(Box, other.Box)
           || !Equals(FloatBox, other.FloatBox)
           || !Equals(Button, other.Button)
+          || Css != other.Css
           || WholePage != other.WholePage
           || PassageLink != other.PassageLink
           || HostStyles.Count != other.HostStyles.Count)
@@ -282,6 +292,7 @@ namespace Harlowe.Runtime
       h = (h * 397) ^ (Box?.GetHashCode() ?? 0);
       h = (h * 397) ^ (FloatBox?.GetHashCode() ?? 0);
       h = (h * 397) ^ (Button?.GetHashCode() ?? 0);
+      h = (h * 397) ^ (Css?.GetHashCode() ?? 0);
       h = (h * 397) ^ WholePage.GetHashCode();
       h = (h * 397) ^ PassageLink.GetHashCode();
       if (Effects != null)
@@ -341,6 +352,7 @@ namespace Harlowe.Runtime
         Box = Box,
         FloatBox = FloatBox,
         Button = Button,
+        Css = Css,
         WholePage = WholePage,
         PassageLink = PassageLink,
       };

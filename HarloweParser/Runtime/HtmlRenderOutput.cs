@@ -328,7 +328,7 @@ namespace Harlowe.Runtime
         || style.FontSize != null || style.Opacity != null
         || style.Alignment != null || style.AlignBlock != null || HasTransition(style)
         || style.ColumnCount != 0 || style.Column != null
-        || style.Box != null || style.FloatBox != null || style.Button != null
+        || style.Box != null || style.FloatBox != null || style.Button != null || style.Css != null
         || (style.Effects != null && style.Effects.Count > 0);
 
       if (!hasNonFlag)
@@ -415,6 +415,12 @@ namespace Harlowe.Runtime
       {
         for (int i = 0; i < style.Effects.Count; i++)
           AppendEffect(sb, ref first, style.Effects[i], style);
+      }
+      // Last, where it wins over the rest, as in Harlowe.
+      if (style.Css != null)
+      {
+        sb.Append(first ? "" : " ").Append(EscapeAttribute(style.Css));
+        first = false;
       }
       // A button's look belongs to the links in it, which a page styles through
       // Harlowe's class: see AppendButton.

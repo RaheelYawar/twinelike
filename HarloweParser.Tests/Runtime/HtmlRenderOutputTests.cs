@@ -422,6 +422,23 @@ namespace Harlowe.Tests.Runtime
       Assert.Contains("&quot;", buf.Text);
     }
 
+    /// <summary>The CSS of <c>(css:)</c> comes last, where it wins over the layer's other styles, and can't end the attribute.</summary>
+    [Theory]
+    [InlineData("(css: 'color: red')[x]", "<span style=\"color: red;\">x</span>")]
+    [InlineData("(css: 'opacity:1')+(opacity: 0.5)[x]", "<span style=\"opacity: 0.5; opacity:1;\">x</span>")]
+    [InlineData("(css: 'color: red')+(text-style: 'bold')[x]", "<span style=\"font-weight: bold; color: red;\">x</span>")]
+    [InlineData("(css: 'font-family:\"A\"')[x]", "<span style=\"font-family:&quot;A&quot;;\">x</span>")]
+    [InlineData("|a>[x](enchant: ?a, (css: 'color: red'))", "<span style=\"color: red;\">x</span>")]
+    public void Css_GoesAfterEveryOtherDeclaration(string body, string html)
+    {
+      var story = new HarloweStory { FormatVersion = "3.3.9" };
+      story.AddPassage(new HarlowePassage { Name = "test", RawBody = body });
+      story.StartNode = story.GetPassage("test").Pid;
+      var (buf, sink) = NewSink();
+      new StorySession(story).Render().ReplayTo(sink);
+      Assert.Equal(html, buf.Text);
+    }
+
     [Fact]
     public void Opacity_EmitsOpacityDeclaration()
     {

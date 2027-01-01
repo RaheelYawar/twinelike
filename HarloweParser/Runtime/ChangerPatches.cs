@@ -42,16 +42,22 @@ namespace Harlowe.Runtime
   ///
   /// <para>A button stays one. Reference's <c>(button:)</c> makes it with a
   /// class, through <c>d.attr</c>, so all it loses is its width and margin,
-  /// which leaves it as wide as its container.</para>
+  /// which leaves it as wide as its container. The CSS of <c>(css:)</c> is in
+  /// <c>d.attr</c> too, and stays.</para>
   /// </summary>
   public class ClearStylesPatch : IChangerPatch
   {
     public void Apply(HookDescriptor descriptor)
     {
-      bool button = false;
-      for (int i = 0; i < descriptor.Styles.Count; i++) button |= descriptor.Styles[i]?.Button != null;
+      var kept = new StyleSpec();
+      for (int i = 0; i < descriptor.Styles.Count; i++)
+      {
+        var style = descriptor.Styles[i];
+        if (style?.Button != null) kept.Button = new ButtonSpec(100, null);
+        if (style?.Css != null) kept.Css += style.Css;
+      }
       descriptor.Styles.Clear();
-      if (button) descriptor.Styles.Add(new StyleSpec { Button = new ButtonSpec(100, null) });
+      if (!kept.IsEmpty) descriptor.Styles.Add(kept);
     }
 
     public override bool Equals(object obj) => obj is ClearStylesPatch;

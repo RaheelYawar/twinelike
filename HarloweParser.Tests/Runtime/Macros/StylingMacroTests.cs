@@ -254,6 +254,31 @@ namespace Harlowe.Tests.Runtime.Macros
       Assert.Contains(buf.Entries, e => e.Kind == BufferedRenderOutput.Kind.Text && e.Content == "hi");
     }
 
+    // --- (css:) ---
+
+    /// <summary>The strings are what 3.3.9 puts in the hook's <c>style</c> attribute.</summary>
+    [Theory]
+    [InlineData("(css: 'color:red')[x]", "color:red;")]
+    [InlineData("(css: 'color:red; ')[x]", "color:red; ")]
+    [InlineData("(css: '')[x]", ";")]
+    [InlineData("(css: 'garbage')[x]", "garbage;")]
+    [InlineData("(css: 'color:red')+(css: 'opacity:0.5;')[x]", "color:red;opacity:0.5;")]
+    [InlineData("(css: 'color:red')+(text-style: 'none')+(css: 'opacity:0.5')[x]", "color:red;opacity:0.5;")]
+    [InlineData("(css: 'color:red')(print: 'x')", "color:red;")]
+    public void Css_IsKeptAsWritten(string body, string css)
+      => Assert.Equal(css, FirstPushedStyle(RenderRaw(body)).Css);
+
+    [Theory]
+    [InlineData("(css: 1)[x]", "requires a String")]
+    [InlineData("(css: )[x]", "css")]
+    [InlineData("(css: 'a', 'b')[x]", "css")]
+    public void Css_TakesOneString(string body, string error)
+      => AssertError(RenderRaw(body), error);
+
+    [Fact]
+    public void Css_EqualsOneThatOnlyLacksItsSemicolon()
+      => Assert.Equal("true", RenderRaw("(print: (css: 'color:red') is (css: 'color:red;'))").Text);
+
     // --- (opacity:) ---
 
     [Fact]

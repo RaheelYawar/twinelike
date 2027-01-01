@@ -6,7 +6,7 @@ What's left to test, game engines first. The bench compares Twinelike on desktop
 
 | Measure | Result |
 |---|---|
-| Unit tests | 7,694 pass on .NET 8 and on .NET Framework 4.8 |
+| Unit tests | 7,710 pass on .NET 8 and on .NET Framework 4.8 |
 | Generated markup | 103,463 of 103,470 comparable snippets match 3.3.9 |
 | Style layers | 6,566 of 6,753 match, and 185 of the misses are divergence #68 |
 | Passage transitions | 1,187 of 1,200 match on links, and all 228 from commands |
@@ -61,7 +61,7 @@ A web host, such as Phaser over .NET WebAssembly, comes after both engines. Godo
 
 ## The story survey
 
-`TODO.md` ranks missing macros by a count of macro calls in 156 public Harlowe 3.3 stories on GitHub, taken by pattern on 2026-11-21. The most used that are still missing: `(css:)` in 11 stories and `(track:)` in 10.
+`TODO.md` ranks missing macros by a count of macro calls in 156 public Harlowe 3.3 stories on GitHub, taken by pattern on 2026-11-21. The most used that's still missing is `(track:)`, in 10.
 
 ## Decisions needed
 
