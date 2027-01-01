@@ -14,6 +14,7 @@
 //   live          { source, steps: [ms, …], clicks?, holds? }: the page after each stretch of time
 //   live-errors   the same, keeping each error's message
 //   styles        the elements around each snippet's first x, outermost first, each as the style layer it amounts to
+//   spans         the same for every run of text in the snippet, its whitespace left out
 //   link-t8n      the passage transition each snippet's first link plays: depart, arrive and milliseconds
 //   controls      { source, do: [step, …] }: the page after each step, with each control's state
 //   moves         how the page leaves and the next one arrives when a step, or a command in it, changes passage
@@ -163,6 +164,7 @@ async function clicks() {
         const clone = passage().cloneNode(true);
         clone.querySelectorAll('tw-sidebar,script,style').forEach(e => e.remove());
         clone.querySelectorAll('tw-error').forEach(e => e.replaceWith('⟦error⟧'));
+        clone.querySelectorAll('br,tw-consecutive-br').forEach(e => e.replaceWith('\n'));
         return clone.textContent;
       };
       await frame();
@@ -300,8 +302,8 @@ async function afterB(look) {
     await settle(page);
     await page.clock.pauseAt(1_000_000);
     for (let i; (i = next++) < cases.length;) {
-      await page.evaluate(showAfterB, cases[i]);
-      out[i] = await look(page);
+      const threw = await page.evaluate(showAfterB, cases[i]);
+      out[i] = threw ? `⟦threw:${threw}⟧` : await look(page);
     }
   }));
   await browser.close();
@@ -318,13 +320,16 @@ function showAfterB(source) {
   put('b', 'B');
   put('test', source);
   Engine.goToPassage('b');
-  Engine.goToPassage('test');
+  try { Engine.goToPassage('test'); }
+  catch (e) { return String(e.message || e).slice(0, 60); }
   // The colours the changers set. Harlowe's next tick turns blurred text transparent, and gives a bare float box a background.
   window.__colours = new Map([...document.querySelectorAll('tw-passage [style]')].map(e => [e, [e.style.color, e.style.backgroundColor]]));
 }
 
 // Runs in the page. An element's own CSS is what its changers set. The browser says where a shape ends up.
-function elementsAroundX() {
+// Gives the elements around the first x, or, with `all`, each run of text and the elements around it, those of
+// formatting markup included.
+function elementsAround(all) {
   // Each shadow style's CSS, its colour left out.
   const SHADOWS = {
     '-1px -1px 0px, 1px -1px 0px, -1px 1px 0px, 1px 1px 0px': 'outline',
@@ -387,14 +392,23 @@ function elementsAroundX() {
     ].filter(Boolean).join('; ');
   };
   const passage = [...document.querySelectorAll('tw-passage')].pop();
-  const texts = document.createTreeWalker(passage, NodeFilter.SHOW_TEXT);
-  let text = texts.nextNode();
-  while (text && !text.data.includes('x')) text = texts.nextNode();
-  if (!text) return '(no x)';
-  const elements = [];
-  // The passage's own transition container is outermost, and no changer's.
-  for (let el = text.parentElement; el.parentElement !== passage; el = el.parentElement) elements.unshift(describe(el));
-  return elements.filter(Boolean);
+  const around = text => {
+    const elements = [];
+    // The passage's own transition container is outermost, and no changer's.
+    for (let el = text.parentElement; el.parentElement !== passage; el = el.parentElement)
+      elements.unshift(describe(el) || (all && { B: 'bold', STRONG: 'bold', I: 'italic', EM: 'italic', S: 'strike', SUP: 'superscript' }[el.tagName]));
+    return elements.filter(Boolean);
+  };
+  const texts = document.createTreeWalker(passage, NodeFilter.SHOW_TEXT), runs = [];
+  for (let text; (text = texts.nextNode());) {
+    if (!all) { if (text.data.includes('x')) return around(text); continue; }
+    const words = text.data.replace(/\s/g, '');
+    if (!words || text.parentElement.closest('tw-error, tw-sidebar')) continue;
+    const layers = around(text).join(' | '), last = runs[runs.length - 1];
+    if (last && last[1] === layers) last[0] += words;
+    else runs.push([words, layers]);
+  }
+  return all ? runs : '(no x)';
 }
 
 // Runs in the page. Follows the passage's first link, noting the transition containers whole passages leave and arrive in.
@@ -414,7 +428,13 @@ function followFirstLink() {
 const styles = () => afterB(async page => {
   // Past the tick that applies the last styles, and well inside every transition.
   await page.clock.runFor(48);
-  return page.evaluate(elementsAroundX);
+  return page.evaluate(elementsAround, false);
+});
+
+// The elements around each run of text.
+const spans = () => afterB(async page => {
+  await page.clock.runFor(48);
+  return page.evaluate(elementsAround, true);
 });
 
 // The same elements with the pointer over the x, which is what (hover-style:) waits for.
@@ -426,7 +446,7 @@ const hover = () => afterB(async page => {
     window.__colours.set(e, colours().map((c, i) => c === before[i] ? window.__colours.get(e)?.[i] : c));
   }));
   await page.clock.runFor(48);
-  return page.evaluate(elementsAroundX);
+  return page.evaluate(elementsAround, false);
 });
 
 const linkTransitions = () => afterB(async page => {
@@ -679,7 +699,7 @@ async function walks(only) {
 
 const kinds = {
   markup: () => snippets('markup'), lists: () => snippets('lists'), blocks: () => snippets('blocks'), errors: () => snippets('errors'),
-  clicks, nav, live: () => live(false), 'live-errors': () => live(true), styles, hover, 'link-t8n': linkTransitions, moves, controls,
+  clicks, nav, live: () => live(false), 'live-errors': () => live(true), styles, hover, spans, 'link-t8n': linkTransitions, moves, controls,
 };
 if (kind === 'walks') await walks(casesFile ? casesFile.split(',') : null);
 else if (kinds[kind] && casesFile && outFile) {
@@ -692,7 +712,8 @@ else if (kinds[kind] && casesFile && outFile) {
        node record.mjs walks [story-id,…]
 
   markup, lists, errors   cases: ["snippet", …]
-  styles, hover, link-t8n cases: ["snippet", …]
+  styles, hover, spans, link-t8n
+                          cases: ["snippet", …]
   clicks                  cases: [{ "source": "…", "clicks": [linkIndex, …] }, …]
   controls                cases: [{ "source": "…", "do": ["click N" | "type N text" | "check N" | "choose N option" | "wait <ms>", …] }, …]
   moves                   cases: [{ "source": "…", "passages": { "name": "text" }?, "step": "load" | "click" | "hover" | "leave" | "wait <ms>" }, …]

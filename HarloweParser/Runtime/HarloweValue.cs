@@ -432,7 +432,7 @@ namespace Harlowe.Runtime
         case HarloweValueKind.Lambda:
           return new Twee.MarkupPrinter().Print(((LambdaValue)Raw).Node);
         case HarloweValueKind.HookName:
-          return HookNameToSource((HookNameValue)Raw);
+          return ((HookNameValue)Raw).ToSource();
         case HarloweValueKind.Colour:
           return ((ColourValue)Raw).ToSource();
         case HarloweValueKind.Datatype:
@@ -509,14 +509,6 @@ namespace Harlowe.Runtime
       foreach (var kv in map) keys.Add(kv.Key);
       keys.Sort(DataName.Compare);
       return keys;
-    }
-
-    private static string HookNameToSource(HookNameValue hn)
-    {
-      var node = new Ast.Expression.HookRefNode { Name = hn.Name };
-      if (hn.Steps != null)
-        foreach (var step in hn.Steps) node.Steps.Add(step);
-      return new Twee.MarkupPrinter().Print(node);
     }
 
     /// <summary>
@@ -615,7 +607,7 @@ namespace Harlowe.Runtime
             string front = ((Changer)Raw).DisplayName;
             return front != null ? "a (" + front + ":) changer" : "a changer";
           case HarloweValueKind.Lambda: return "a lambda";
-          case HarloweValueKind.HookName: return "the hook name ?" + ((HookNameValue)Raw).Name;
+          case HarloweValueKind.HookName: return "the hook name " + ((HookNameValue)Raw).ToSource();
           case HarloweValueKind.Colour: return "a colour";
           case HarloweValueKind.Datatype: return "the " + ((DatatypeValue)Raw).Name + " datatype";
           case HarloweValueKind.CodeHook: return "a code hook";

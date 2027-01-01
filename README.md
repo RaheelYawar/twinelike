@@ -243,7 +243,7 @@ A story keeps the semantics of the Harlowe major it declares. `format-version` s
 | Bulleted and numbered lists (`* item`, `0. item`), sent as `Html` events | ✓ |
 | Headings (`# Heading`), alignment (`==>`, `=><=`), columns (`=\|=`), and `\` at a line's end to join lines | ✓ |
 | Lambdas: `where`, `via`, `making`, `each` (incl. implicit `it`), also stored in a variable (`(set: $f to via it + 1)`) | ✓ |
-| Hook references: `?name`, `?passage`, `?page`, `?link`, and one position of each, such as `?name's 1st` (`?a's chars`, `?a + ?b`, `2nd of ?a` and the rest pending) | ⚠ |
+| Hook references: `?name`, `?passage`, `?page`, `?link`, `?a + ?b`, `(hooks-named:)`, positions and ranges of them (`?a's 1st`, `?a's 2ndtolast`, `?a's (a: 1, 3)`), and their `chars`, `lines`, `links` and `visited` (`?sidebar` pending) | ✅ |
 | `(goto:)` with multi-step undo & redo | ✓ |
 | Inline `<html>` passthrough in passage bodies | ✓ |
 | Collapsing whitespace: `{…}`, `{=` | ✓ |

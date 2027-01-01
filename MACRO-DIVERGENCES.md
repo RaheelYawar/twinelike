@@ -2,7 +2,7 @@
 
 What an author or player can see differ between Twinelike and real Harlowe 3.3.9, in macros and syntax that work in both. Missing macros and bugs worth fixing are in `TODO.md`. Differences between Harlowe's own majors are in `COMPATIBILITY.md`, so ask which major a behaviour belongs to before adding it here.
 
-**43 active, all low severity: 21 deliberate, one partly (#55).** Numbers are permanent, because code, tests and other docs cite them. A fixed entry moves to the [table at the end](#fixed), and #27 was never used.
+**44 active, all low severity: 22 deliberate, one partly (#55).** Numbers are permanent, because code, tests and other docs cite them. A fixed entry moves to the [table at the end](#fixed), and #27 was never used.
 
 ## What a host will notice
 
@@ -262,6 +262,15 @@ It matches 3.3.9 in `(event:)` and `(more:)`, and differs in three corners:
 | `|a>[(set: $x to 1)](click: ?a)[y]`, a click area with nothing in it to see | 1, so a `(more:)` never shows | 0 |
 | `(click: ?a)[y](print: exits)|a>[x]`, read while the passage renders | 1: the hook after it is there already, and areas on text or links aren't yet | 0: what's before it, as for links |
 | `xx(click: "x")[y](click: "xx")[z]`, an area across others | 4, counting each piece | 3 |
+
+### 73. Lines, characters and ranges of hooks (deliberate)
+
+- **What counts.** 3.3.9 counts the sidebar's arrows in `?page's chars` and `?passage's chars`, and a macro that shows nothing, such as a `(set:)` alone on its line, as a line. So its `pos`, and positions after them, are higher. 4.0-unstable leaves the sidebar out of `lines`.
+- **Moved text.** A line that runs across hooks is gathered into the first of them, as in 3.3.9. There it happens even to lines a later step leaves out: `|a>[x]`, a line break, `|a>[y…](append: ?a's lines's 2nd)[*]` moves the `y` too.
+- **Ranges past the end**, such as `?a's 2ndto5th` with two hooks, pick what's there. 3.3.9 often does, but `(append:)` to one crashes the passage and a further step can come up empty.
+- **The same line twice**, as in `?a's lines + ?a's lines`, counts once. 3.3.9 wraps it twice. Lines of a hook inside another of the same name can also divide differently.
+- **`(rerun:)`** leaves lines, characters and links alone, where 3.3.9 empties them.
+- **`(source:)`** writes `(?a + ?b)'s 1st` with its brackets, and `?a's (a: 1, 2)` and `?a's (1.5)` with their numbers. 3.3.9 writes `?a + ?b's 1st`, `(a:0,1)` and `1.5th`, which read back as something else.
 
 ## Fixed
 

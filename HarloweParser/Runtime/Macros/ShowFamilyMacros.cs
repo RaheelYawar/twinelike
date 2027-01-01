@@ -165,7 +165,9 @@ namespace Harlowe.Runtime.Macros
       {
         if (context.RenderBlocked) return;
         if (!HookArgs.SpendOnWalk(roots, context, output)) return;
-        var targets = HookResolver.Resolve(roots, args[a].AsHookName);
+        var targets = HookResolver.Resolve(roots, args[a].AsHookName, context);
+        // A line has no code of its own to run again.
+        HookWraps.TakeOff(roots, targets);
         for (int t = 0; t < targets.Count; t++)
         {
           // A (goto:) or a custom macro's output in an earlier rerun ends it.

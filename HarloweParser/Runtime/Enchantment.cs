@@ -145,7 +145,7 @@ namespace Harlowe.Runtime
         // which also covers a link whose label a revision emptied). The page's
         // element always holds the passage's, so it's never empty.
         bool page = ReferenceEquals(target, root);
-        if (!page && target is IRenderContainer c && RenderNodes.IsEmpty(c)) continue;
+        if (!page && target is IRenderContainer c && !IsMatchedText(target) && RenderNodes.IsEmpty(c)) continue;
         pos++;
 
         Changer changer;
@@ -155,7 +155,7 @@ namespace Harlowe.Runtime
           // the lambda for the remaining matches (reference nulls it out).
           if (lambdaFailed || ctx == null) continue;
           changer = EvaluateViaLambda(root, enchantment.Lambda, enchantment.Target, enchantment.StringTarget,
-                                      pos, ctx, target, out lambdaFailed);
+                                      i + 1, pos, ctx, target, out lambdaFailed);
           if (changer == null) continue;
         }
         else
@@ -173,6 +173,8 @@ namespace Harlowe.Runtime
         GiveTransitionId(root, enchantment, target, wrap, parents, ref matchesIn);
         TargetWraps.Place(root, parents, target, wrap, wrap, order);
       }
+      // A (change:) is over now, and its styles stay without the wraps.
+      if (source == null) HookWraps.TakeOff(root, targets);
     }
 
     // 3.3.9 plays an enchantment's transition each time it applies, expedited
@@ -236,8 +238,9 @@ namespace Harlowe.Runtime
     /// Evaluate a per-match <c>via</c> lambda that must produce an enchantable
     /// changer — the shared core of the enchantment pass's lambda form and the
     /// interaction macros' second-argument lambda (reference runs both through
-    /// the same <c>enchantScope</c> loop). The target value binds to <c>it</c>
-    /// and <paramref name="pos"/> to <c>pos</c>; sandboxed by
+    /// the same <c>enchantScope</c> loop). <c>it</c> is the target's
+    /// <paramref name="match"/>th match, or the string, and <paramref name="pos"/>,
+    /// which leaves out empty hooks, is <c>pos</c>; sandboxed by
     /// <see cref="MacroContext.PushSideEffectGuard"/> so pass-time evaluation
     /// can't clobber queued navigation, the registration lists, or the RNG. A
     /// non-changer result, an error, or a changer that can't enchant replaces
@@ -247,16 +250,13 @@ namespace Harlowe.Runtime
     /// </summary>
     internal static Changer EvaluateViaLambda(RenderRoot root, LambdaValue lambda,
                                               HookNameValue hookTarget, string stringTarget,
-                                              int pos, MacroContext ctx, RenderNode target, out bool failed)
+                                              int match, int pos, MacroContext ctx, RenderNode target, out bool failed)
     {
       failed = false;
 
-      // Reference binds the lambda's `it` to the i-th match of the scope
-      // (`scope.getProperty(i)`, a narrowed HookSet). No shipped macro that may
-      // appear in an enchant lambda consumes a hook name, so the un-narrowed
-      // query (or the matched string) is indistinguishable in practice.
+      // Reference's `it` is the one match, `?a's 1st` (`scope.getProperty(i)`).
       var item = hookTarget != null
-        ? HarloweValue.OfHookName(hookTarget)
+        ? HarloweValue.OfHookName(hookTarget.Narrowed(HookStep.At(match)))
         : HarloweValue.OfString(stringTarget);
 
       HarloweValue result;
@@ -267,7 +267,7 @@ namespace Harlowe.Runtime
       if (result.IsError)
         message = result.ErrorMessage;
       else if (result.Kind != HarloweValueKind.Changer)
-        message = $"The 'via' lambda must return a changer, not {result.Kind}";
+        message = $"The 'via' lambda must return a changer, not {result.ObjectName}";
       else if (!result.AsChanger.CanEnchant)
         message = "The changer produced by the 'via' lambda can't include a revision, enchantment, or interaction changer like (replace:), (click:), or (link:)";
       else
@@ -281,9 +281,9 @@ namespace Harlowe.Runtime
     /// <summary>
     /// Resolve a hook-name-or-string target against the tree — the shared
     /// front of the enchant and interaction passes (and their per-pass
-    /// re-resolution contract: a hook name is a fresh query, a string target's
-    /// occurrences are wrapped fresh via <see cref="TextOccurrenceFinder"/>).
-    /// Each new occurrence wrap is handed to <paramref name="tagWrap"/> so the
+    /// re-resolution contract: a hook name is a fresh query, and a string
+    /// target's occurrences, or a hook name's characters and lines, are wrapped
+    /// fresh). Each new wrap is handed to <paramref name="tagWrap"/> so the
     /// caller stamps its own strip/disenchant tag. Returns <c>null</c> when the
     /// entry has no target at all, or when <paramref name="ctx"/>'s walk budget
     /// is used up, in which case the page shows the budget error.
@@ -299,7 +299,7 @@ namespace Harlowe.Runtime
         return null;
       }
 
-      if (hookTarget != null) return HookResolver.Resolve(root, hookTarget);
+      if (hookTarget != null) return HookResolver.Resolve(root, hookTarget, ctx, tagWrap);
 
       var wraps = TextOccurrenceFinder.FindAndWrap(root, stringTarget);
       var list = new List<RenderNode>(wraps.Count);
@@ -310,6 +310,9 @@ namespace Harlowe.Runtime
       }
       return list;
     }
+
+    /// <summary>True for a wrap around matched text, which is never empty: a line with only an empty hook on it still counts, as in reference.</summary>
+    internal static bool IsMatchedText(RenderNode node) => node is RenderHookNode hook && hook.IsMatch;
 
     /// <summary>
     /// Swap a failed lambda's match for an in-prose error — reference's

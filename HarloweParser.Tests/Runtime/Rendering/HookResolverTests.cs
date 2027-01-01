@@ -22,8 +22,8 @@ namespace Harlowe.Tests.Runtime.Rendering
 
     private static RenderTextNode Text(string s) => new RenderTextNode { Content = s };
 
-    private static HookNameValue Name(string name, params HookRefStep[] steps)
-      => new HookNameValue { Name = name, Steps = new List<HookRefStep>(steps) };
+    private static HookNameValue Name(string name, params HookStep[] steps)
+      => new HookNameValue { Name = name, Steps = steps };
 
     // --- Named hooks ---
 
@@ -135,7 +135,7 @@ namespace Harlowe.Tests.Runtime.Rendering
       root.Children.Add(b);
       root.Children.Add(c);
 
-      var matches = HookResolver.Resolve(root, Name("item", new HookRefStep { Index = 2 }));
+      var matches = HookResolver.Resolve(root, Name("item", HookStep.At(2)));
       Assert.Same(b, Assert.Single(matches));
     }
 
@@ -148,7 +148,7 @@ namespace Harlowe.Tests.Runtime.Rendering
       root.Children.Add(a);
       root.Children.Add(b);
 
-      var matches = HookResolver.Resolve(root, Name("item", new HookRefStep { Index = 1, FromEnd = true }));
+      var matches = HookResolver.Resolve(root, Name("item", HookStep.At(-1)));
       Assert.Same(b, Assert.Single(matches));
     }
 
@@ -157,7 +157,7 @@ namespace Harlowe.Tests.Runtime.Rendering
     {
       var root = new RenderRoot();
       root.Children.Add(Hook("item"));
-      Assert.Empty(HookResolver.Resolve(root, Name("item", new HookRefStep { Index = 5 })));
+      Assert.Empty(HookResolver.Resolve(root, Name("item", HookStep.At(5))));
     }
 
     [Fact]

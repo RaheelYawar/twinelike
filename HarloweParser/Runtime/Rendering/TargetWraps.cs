@@ -71,8 +71,9 @@ namespace Harlowe.Runtime.Rendering
       if (parents == null) parents = new NodeParents(root);
       RenderNode below = target;
       // A hook's own changer stays on the hook, inside everything else. A
-      // link's label is a hook here, but in reference it's a link.
-      if (target is RenderHookNode hook && hook.LabelRegionId == null
+      // link's label is a hook here, but in reference it's a link, and matched
+      // text is only text in a hook.
+      if (target is RenderHookNode hook && hook.LabelRegionId == null && !hook.IsMatch
           && parents.TryGetParent(target, out var owner)
           && owner is RenderStyleNode own && own.IsAttachedChanger && own.Children.Count == 1)
         below = own;

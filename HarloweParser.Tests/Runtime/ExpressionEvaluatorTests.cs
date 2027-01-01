@@ -965,7 +965,7 @@ namespace Harlowe.Tests.Runtime
       var v = Eval("?cake");
       Assert.Equal(HarloweValueKind.HookName, v.Kind);
       Assert.Equal("cake", v.AsHookName.Name);
-      Assert.Empty(v.AsHookName.Steps);
+      Assert.Null(v.AsHookName.Steps);
     }
 
     [Fact]
@@ -973,9 +973,7 @@ namespace Harlowe.Tests.Runtime
     {
       var v = Eval("?cake's last");
       Assert.Equal(HarloweValueKind.HookName, v.Kind);
-      var step = Assert.Single(v.AsHookName.Steps);
-      Assert.Equal(1, step.Index);
-      Assert.True(step.FromEnd);
+      Assert.Equal(HookStep.At(-1), Assert.Single(v.AsHookName.Steps));
     }
 
     [Fact]
@@ -1061,9 +1059,7 @@ namespace Harlowe.Tests.Runtime
     [Fact]
     public void Plus_UnsupportedKinds_Errors()
     {
-      // Same-kind but not a kind + supports: HookName + HookName falls through
-      // to the type error (Bool + Bool is logical OR, so it can't be used here).
-      var v = Eval("?a + ?b");
+      var v = Eval("number + string");
       Assert.True(v.IsError);
       Assert.Contains("+ does not apply", v.ErrorMessage);
     }
@@ -1135,16 +1131,6 @@ namespace Harlowe.Tests.Runtime
 
       store.Set("c", false, Eval("where it > 1"));
       Assert.False(Eval("$a is $c", store).AsBool);
-    }
-
-    [Fact]
-    public void HookRefStep_HashMatchesEquality()
-    {
-      var a = new HookRefStep { Index = 2, FromEnd = true };
-      var b = new HookRefStep { Index = 2, FromEnd = true };
-      Assert.Equal(a, b);
-      Assert.Equal(a.GetHashCode(), b.GetHashCode());
-      Assert.NotEqual(a, new HookRefStep { Index = 2, FromEnd = false });
     }
 
     [Fact]

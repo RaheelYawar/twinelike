@@ -3258,11 +3258,10 @@ namespace Harlowe.Runtime
     /// A hook reference (<c>?name</c>) evaluates to an opaque
     /// <see cref="HarloweValueKind.HookName"/> value — a selector spec, not a
     /// resolved node. Resolution against the render tree happens lazily inside
-    /// the consuming revision/enchantment macros. The AST's ordinal
-    /// <see cref="HookRefStep"/> list is carried straight through.
+    /// the consuming revision/enchantment macros.
     /// </summary>
     public void Visit(HookRefNode node)
-      => _result = HarloweValue.OfHookName(new HookNameValue { Name = node.Name, Steps = node.Steps });
+      => _result = HarloweValue.OfHookName(new HookNameValue { Name = node.Name });
 
     /// <summary>
     /// True while a save is being read back. Code hooks then keep only their
@@ -3282,7 +3281,7 @@ namespace Harlowe.Runtime
     /// arithmetic for numbers, concatenation for strings and arrays, RHS-wins
     /// merge for datamaps, union for datasets, logical OR for booleans, changer
     /// composition for changers, additive blending for colours. The combinations
-    /// we don't support yet (Gradient, HookName) fall through to the
+    /// we don't support yet (Gradient) fall through to the
     /// type-mismatch error.
     /// </summary>
     private static HarloweValue OpAdd(HarloweValue left, HarloweValue right)
@@ -3323,6 +3322,8 @@ namespace Harlowe.Runtime
           return Datasets.Union(left, right);
         case HarloweValueKind.Changer:
           return ComposeChangers(left.AsChanger, right.AsChanger);
+        case HarloweValueKind.HookName:
+          return HookNameValue.Add(left.AsHookName, right.AsHookName).OrError();
         default:
           return HarloweValue.OfError($"+ does not apply to {left.Kind} and {right.Kind}");
       }
@@ -3741,6 +3742,11 @@ namespace Harlowe.Runtime
     {
       key = null;
       if (container.IsError) return container;
+      if (container.Kind == HarloweValueKind.HookName)
+      {
+        var step = WrittenName(accessor) is string stepName ? HarloweValue.OfString(stepName) : Evaluate(accessor);
+        return step.IsError ? step : NarrowHookName(container, step);
+      }
 
       if (WrittenName(accessor) is string written)
         return ResolveIdentifierAccessor(container, written);
@@ -3758,6 +3764,63 @@ namespace Harlowe.Runtime
       if (key.Kind == HarloweValueKind.Array && TakesPropertyArray(container.Kind))
         return ResolvePositions(container, key.AsArray);
       return ResolveValueAccessor(container, key);
+    }
+
+    /// <summary>
+    /// What a property of a hook name selects: positions, ranges of them,
+    /// <c>chars</c>, <c>lines</c>, <c>links</c> or <c>visited</c>. Anything but
+    /// a position in an array of them is left out, as 3.3.9's jQuery finds no
+    /// element for it, and only then is an unknown one an error.
+    /// </summary>
+    private static HarloweValue NarrowHookName(HarloweValue container, HarloweValue key)
+    {
+      if (key.Kind == HarloweValueKind.Array)
+      {
+        var positions = new List<double>(key.AsArray.Count);
+        for (int i = 0; i < key.AsArray.Count; i++)
+        {
+          var error = StepOf(container, key.AsArray[i], out var one);
+          if (error != null) return error;
+          if (one.Kind == HookStepKind.Positions) positions.Add(one.Positions[0]);
+        }
+        return container.AsHookName.Narrowed(HookStep.AtEach(positions)).OrError();
+      }
+      return StepOf(container, key, out var step) ?? container.AsHookName.Narrowed(step).OrError();
+    }
+
+    private static HarloweValue StepOf(HarloweValue container, HarloweValue key, out HookStep step)
+    {
+      step = null;
+      if (key.Kind == HarloweValueKind.Number)
+      {
+        if (key.AsNumber == 0) return ZerothError(container);
+        step = HookStep.At(key.AsNumber);
+        return null;
+      }
+      if (key.Kind == HarloweValueKind.String)
+      {
+        string name = key.AsString;
+        switch (name)
+        {
+          case "chars": step = HookStep.Chars; return null;
+          case "lines": step = HookStep.Lines; return null;
+          case "links": step = HookStep.Links; return null;
+          case "visited": step = HookStep.Visited; return null;
+        }
+        if (Ordinals.TryParse(name, out int index, out bool fromEnd))
+        {
+          if (index == 0) return NoZerothError(container);
+          step = HookStep.At(fromEnd ? -(double)index : index);
+          return null;
+        }
+        if (Ordinals.TryParseRange(name, out double from, out double to))
+        {
+          step = HookStep.Between(from, to);
+          return null;
+        }
+      }
+      string what = key.Kind == HarloweValueKind.String ? key.ToSource() : key.ObjectName;
+      return HarloweValue.OfError($"You can only access position strings/numbers ('4th', 'last', '2ndlast', (2), etc.), slices ('1stTo2ndlast', '3rdTo5th'), 'chars', 'links', 'lines' and 'visited' of {container.ObjectName}, not {what}.");
     }
 
     private static bool TakesPropertyArray(HarloweValueKind kind)

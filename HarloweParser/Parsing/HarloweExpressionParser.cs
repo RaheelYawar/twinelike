@@ -653,21 +653,7 @@ namespace Harlowe.Parsing
 
         case TokenType.HookRef:
           cursor.Advance();
-          var hookRef = new HookRefNode { Name = t.Value };
-          // Fold `'s <ordinal>` chains into ordinal narrowing steps right here,
-          // ahead of the precedence climber: `?cake's 1st` is one narrowed
-          // reference, not a `'s` BinaryOpNode. A `'s` followed by a
-          // non-ordinal name is left for ParseBinary to claim as ordinary
-          // property access (which the evaluator then rejects for a hook name).
-          while (cursor.Current.Type == TokenType.Operator && cursor.Current.Value == "'s"
-                 && cursor.Peek().Type == TokenType.Identifier
-                 && Ordinals.TryParse(cursor.Peek().Value, out int ordIndex, out bool ordFromEnd))
-          {
-            cursor.Advance(); // 's
-            cursor.Advance(); // ordinal identifier
-            hookRef.Steps.Add(new HookRefStep { Index = ordIndex, FromEnd = ordFromEnd });
-          }
-          return hookRef;
+          return new HookRefNode { Name = t.Value };
 
         case TokenType.MacroOpen:
           string name = t.Value;

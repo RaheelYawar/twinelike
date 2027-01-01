@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- **More hook references.** `?a + ?b`, `?a's chars`, `?a's lines`, `?a's links`, `?a's visited`, `?a's (2)`, `?a's 2ndtolast`, `?a's (a: 1, 3)`, `1st of ?a` and `(hooks-named: "a")`, as in 3.3.9, in every macro that takes a hook name. They were errors. In a lambda, `it` is the one match. In C#, `HookNameValue.Steps` holds `HookStep`s, and `HookRefNode` is only the name.
 - **Maths and colour macros.** `(sqrt:)`, `(pow:)`, `(exp:)`, `(log:)`, `(log2:)`, `(log10:)`, `(sin:)`, `(cos:)`, `(tan:)`, `(lch:)`, `(lcha:)`, `(mix:)`, `(complement:)` and `(palette:)`, and a colour's `lch`, as in 3.3.9. The last digit of a result can differ from a browser's.
 - **`(hover-style:)`**, as in 3.3.9, for changers that only style. **For hosts:** a layer's `StyleSpec.Hover` has what changes, and `Hovered()` gives the whole layer to show while the pointer is over its text. `HtmlRenderOutput` leaves it out.
 - **Borders, round corners, indents and rotation.** `(border:)`, `(border-size:)`, `(border-colour:)` and their `b4r` names, `(corner-radius:)`, `(text-indent:)`, and `(text-rotate:)` with its `-x`, `-y` and `-z`, as in 3.3.9. **For hosts:** they arrive on `StyleSpec` as `BorderLines`, `BorderWidths` and `BorderColors`, one value per side, `CornerRadius` with the `Padding` it brings, `TextIndent`, and `Rotations` in the order written. Sizes are in CSS pixels.
@@ -70,6 +71,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- **A repeated `(replace:)` keeps working.** Each run nested the page a level deeper, so a clock such as `(live: 1s)[(replace: "0:59")[…]]` stopped with an error after about four minutes.
 - **Names follow Harlowe's own letters.** `$5a` and `_005_OF_999` are variables, and so are names with emoji. A letter of another alphabet ends a name, so a Russian ending can follow `$name`, and `(Примечание: …)` is prose instead of an unknown macro.
 - **Several assignments in one `(set:)`, `(put:)`, `(move:)` or `(unpack:)`** work out every value first, so in `(set: $a to 1, $b to $a + 1)` the sum uses the old `$a`, and an error in one leaves all the variables alone.
 - **Stray characters in a macro**, as in `(print: 1!)`, are an error that quotes them. They were skipped.

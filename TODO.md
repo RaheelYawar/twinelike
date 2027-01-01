@@ -32,21 +32,19 @@ Much of a host isn't engine code: which style wins, CSS colours, animation keyfr
 
 ## Macros still missing
 
-These are the 70 names 3.3.9 has and Twinelike lacks, aliases included. Each is an in-prose error today.
+These are the 69 names 3.3.9 has and Twinelike lacks, aliases included. Each is an in-prose error today.
 
 | Family | Macros | What it takes |
 |---|---|---|
-| Part of a hook | `(line-style:)`, `(char-style:)`, `(link-style:)`, `(animate:)` | A way to walk lines, characters and links |
+| Part of a hook | `(line-style:)`, `(char-style:)`, `(link-style:)`, `(animate:)` | Enchantments that stay in their own hook |
 | Colour | `(gradient:)`, `(stripes:)` | Gradients need a value of their own and a background that isn't a URL, which would also let `(bg:)` take a CSS gradient string |
 | String patterns | The `(p:)` family, `(str-find:)`, `(digit-format:)` | A `Pattern` value, which `(unpack:)` patterns and datatypes in `(split:)`, `(trimmed:)` and `(str-replaced:)` also wait for |
 | Dates | `(current-date:)`, `(current-time:)`, `(monthday:)`, `(weekday:)` | A date the host can set, so replays and tests repeat |
-| Links and pages | `(link-reveal-goto:)`, `(link-fullscreen:)`, `(checkbox-fullscreen:)`, `(goto-url:)`, `(open-url:)`, `(page-url:)`, `(scroll:)`, `(action:)`, `(hooks-named:)`, and `(doubleclick-replace:)`, `-append`, `-prepend`, `-goto`, `-undo` | Mostly small. URLs, scrolling and full screen are requests to the host |
-| Sidebar | `(icon-undo:)`, `(icon-redo:)`, `(icon-restart:)`, `(icon-counter:)`, `(icon-fullscreen:)` | Low priority: a host draws its own buttons from `CanUndo` and `CanRedo` |
+| Links and pages | `(link-reveal-goto:)`, `(link-fullscreen:)`, `(checkbox-fullscreen:)`, `(goto-url:)`, `(open-url:)`, `(page-url:)`, `(scroll:)`, `(action:)`, and `(doubleclick-replace:)`, `-append`, `-prepend`, `-goto`, `-undo` | Mostly small. URLs, scrolling and full screen are requests to the host |
+| Sidebar | `(icon-undo:)`, `(icon-redo:)`, `(icon-restart:)`, `(icon-counter:)`, `(icon-fullscreen:)` | Low priority: a host draws its own buttons from `CanUndo` and `CanRedo`. `?sidebar` picks nothing |
 | Storylets | `(storylet:)`, `(open-storylets:)`, `(link-storylet:)`, `(exclusivity:)`, `(urgency:)`, `(metadata:)` | Reading each passage's declarations before the story starts |
 | Revision | `(append-with:)`, `(prepend-with:)`, `(replace-with:)`, `(enchant-in:)` | The existing revision and enchantment passes |
 | Testing | `(assert:)`, `(assert-exists:)`, `(debug:)`, `(after-error:)`, `(ignore:)`, `(test-true:)`, `(test-false:)`, `(pass:)` | Small, except `(debug:)`, which opens reference's debug panel |
-
-Hook references only narrow to one position by name, such as `?a's 1st`. `?a's chars`, `?a's lines`, `?a's links`, `?a + ?b`, `2nd of ?a` and `?a's (2)` are errors. Reference's `ts/datatypes/hookset.ts` has the rest.
 
 ## Known bugs
 
@@ -78,6 +76,7 @@ The timings and stack sizes are from 2026-11-26 unless dated.
 
 - Values that keep doubling aren't capped. Thirty doublings of a string throw `OutOfMemoryException` out of `Render`, the one way a story can still make it throw that we know of. Thirty of an array take eight seconds.
 - About 110 nested hooks with a changer each overflow a 160 KB stack. The margin under the 512 KB target is thin too: 120 nested `(for:)` hooks around a printed string need about 390 KB in Release and 450 KB in Debug.
+- A `(live:)` hook that runs `(change:)` or `(enchant:)` adds a style layer each time, as in 3.3.9. After about 500 the macros stop with an error, where 3.3.9 only slows down.
 - Live hooks that print the passage's own source multiply. The fuzzer's `(range: 1, 200000)(live: 100ms)|a>[x(s(print: (passage:)'s source)top:)](show: ?a)` takes 15 seconds over its ticks (2026-12-01).
 - Answering a dialog plays the turn again, so it takes as long as the turn has so far. A page that takes 0.4 seconds to draw after each click takes 4 seconds to answer a dialog after ten (2027-01-01).
 - An `IExpressionVisitor` outside the library, or a hand-built tree of left-nested `of`, recurses once per operator.

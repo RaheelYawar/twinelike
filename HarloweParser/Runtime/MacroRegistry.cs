@@ -166,17 +166,6 @@ namespace Harlowe.Runtime
       => normalizedName == "macro" || normalizedName == "partial" || normalizedName == "a"
         || normalizedName == "array" || normalizedName == "dm" || normalizedName == "datamap";
 
-    internal static string OrdinalSuffix(int n)
-    {
-      int hundreds = n % 100;
-      if (hundreds >= 11 && hundreds <= 13) return "th";
-      switch (n % 10)
-      {
-        case 1: return "st";
-        case 2: return "nd";
-        case 3: return "rd";
-        default: return "th";
-      }
-    }
+    internal static string OrdinalSuffix(int n) => Ordinals.SuffixOf(n);
   }
 }

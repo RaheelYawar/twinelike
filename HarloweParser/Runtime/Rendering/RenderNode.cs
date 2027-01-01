@@ -299,6 +299,12 @@ namespace Harlowe.Runtime.Rendering
     /// </summary>
     public string LabelRegionId;
 
+    /// <summary>True for a wrap around text a macro matched: a string, or a character or line of a hook reference.</summary>
+    internal bool IsMatch;
+
+    /// <summary>True for a hook around a revision's content, which has no element in reference.</summary>
+    internal bool IsLayer;
+
     /// <summary>True on a <c>(link-undo:)</c>'s label. Changers on it and in it set a passage transition, as a passage link's do (<see cref="TargetWraps.InPassageLink"/>).</summary>
     internal bool IsUndoLabel;
 
@@ -753,6 +759,30 @@ namespace Harlowe.Runtime.Rendering
     /// <summary>As <see cref="IsInsideCollapse(List{RenderNode}, RenderNode, out RenderRoot)"/>, and finds a node inside a hook that has been hidden since.</summary>
     internal static bool IsInsideCollapse(RenderRoot root, RenderNode target)
       => FindInCollapse(root.Children, target, false, true, out bool inside) && inside;
+
+    /// <summary>Those of <paramref name="targets"/> that <see cref="IsInsideCollapse(RenderRoot, RenderNode)"/> holds for, found in one walk.</summary>
+    internal static HashSet<RenderNode> InsideCollapse(RenderRoot root, List<RenderNode> targets)
+    {
+      var wanted = new HashSet<RenderNode>(targets);
+      var inside = new HashSet<RenderNode>();
+      var next = new Stack<KeyValuePair<List<RenderNode>, bool>>();
+      next.Push(new KeyValuePair<List<RenderNode>, bool>(root.Children, false));
+      while (next.Count > 0)
+      {
+        var at = next.Pop();
+        for (int i = 0; i < at.Key.Count; i++)
+        {
+          if (at.Value && wanted.Contains(at.Key[i])) inside.Add(at.Key[i]);
+          if (!(at.Key[i] is IRenderContainer nested)) continue;
+          bool collapses = at.Value;
+          var hook = at.Key[i] as RenderHookNode;
+          if (hook != null && hook.Whitespace != WhitespaceMode.Inherit) collapses = hook.Whitespace == WhitespaceMode.Collapse;
+          next.Push(new KeyValuePair<List<RenderNode>, bool>(nested.Children, collapses));
+          if (hook?.Hidden?.Detached != null) next.Push(new KeyValuePair<List<RenderNode>, bool>(hook.Hidden.Detached, collapses));
+        }
+      }
+      return inside;
+    }
 
     private static bool FindInCollapse(List<RenderNode> children, RenderNode target, bool inCollapse, bool inHidden, out bool inside)
     {

@@ -642,6 +642,9 @@ namespace Harlowe.Runtime
     /// <summary>Walk budget spent so far in this render or dispatch.</summary>
     internal long TargetWalkCost;
 
+    /// <summary>How many lines have gathered several nodes, which can take a hook into or out of a <c>{…}</c> span.</summary>
+    internal int LinesMoved;
+
     private Rendering.RenderErrorNode _targetWalkRefusal;
 
     /// <summary>
@@ -658,15 +661,23 @@ namespace Harlowe.Runtime
     /// budget is used up or the page is at <see cref="MaxTargetedTreeDepth"/>.
     /// Measuring is bounded by both, because a refused macro adds nothing.
     /// <c>?page</c> is measured too even though finding it is instant, since
-    /// wrapping the whole page is the easiest way to add depth.
+    /// wrapping the whole page is the easiest way to add depth. With
+    /// <paramref name="also"/>, it's another tree in the same search as the last one.
     /// </summary>
-    internal bool TrySpendOnTargetWalk(Rendering.RenderNode root)
+    internal bool TrySpendOnTargetWalk(Rendering.RenderNode root, bool also = false)
     {
       if (TargetWalkCost >= TargetWalkBudget) return false;
       int height = 0;
-      TargetWalkCost += Rendering.RenderNodes.WalkCost(root, 0, ref height);
+      long cost = Rendering.RenderNodes.WalkCost(root, 0, ref height);
+      _lastTargetWalkCost = also ? _lastTargetWalkCost + cost : cost;
+      TargetWalkCost += cost;
       return height < MaxTargetedTreeDepth;
     }
+
+    private long _lastTargetWalkCost;
+
+    /// <summary>Charges <paramref name="count"/> more walks like the last one, for a hook name that takes several.</summary>
+    internal void SpendOnMoreTargetWalks(int count) => TargetWalkCost += count * _lastTargetWalkCost;
 
     /// <summary>Shows the budget error once at the end of the page, for a pass with no position of its own to report at.</summary>
     internal void ShowTargetWalkRefusal(Rendering.IRenderContainer root)

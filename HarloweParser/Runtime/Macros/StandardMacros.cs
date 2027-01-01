@@ -223,6 +223,7 @@ namespace Harlowe.Runtime.Macros
       registry.Register(new PrependMacro());
       registry.Register(new ChangeMacro());
       registry.Register(new EnchantMacro());
+      registry.Register(new HooksNamedMacro());
       // Plain interaction macros (combo mode null) reveal their attached hook
       // at the macro's own position; (click-rerun:) — click only, as in
       // reference — survives dispatch and re-renders per activation; the

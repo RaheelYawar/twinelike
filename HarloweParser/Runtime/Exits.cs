@@ -41,14 +41,16 @@ namespace Harlowe.Runtime
           areas += TextOccurrenceFinder.Count(root, interaction.StringTarget);
           continue;
         }
-        var targets = HookResolver.Resolve(root, interaction.Target);
+        var targets = HookResolver.Matches(root, interaction.Target, context);
         for (int j = 0; j < targets.Count; j++)
         {
+          var node = targets[j].Node;
           // Nothing arms an empty hook, other than the page itself.
-          if (!(targets[j] is IRenderContainer container) || RenderNodes.IsEmpty(container) && !ReferenceEquals(targets[j], root)) continue;
+          if (node != null && !ReferenceEquals(node, root) && !(node is IRenderContainer container && !RenderNodes.IsEmpty(container))) continue;
           areas++;
+          if (node == null) continue;
           if (wrapped == null) wrapped = new HashSet<RenderNode>();
-          wrapped.Add(targets[j]);
+          wrapped.Add(node);
         }
       }
 

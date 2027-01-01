@@ -1651,7 +1651,7 @@ namespace Harlowe.Runtime
         // strips all wraps next.
         var targets = new List<Rendering.RenderNode>();
         if (fired.Target != null)
-          targets.AddRange(Rendering.HookResolver.Resolve(root, fired.Target));
+          targets.AddRange(Rendering.HookResolver.Resolve(root, fired.Target, context));
         else
           Rendering.RenderNodes.CollectWhere(root,
             n => n is Rendering.RenderHookNode h && h.SourceRegionId == regionId, targets);
@@ -1681,6 +1681,7 @@ namespace Harlowe.Runtime
       // The hook runs with the temp variables it could see when it was armed.
       using (fired.TempScopes != null ? context.Store.EnterScopeChain(fired.TempScopes) : null)
         Changer.RenderInPlace(places, fired.Styles, fired.RenderDeferredHook, root, context);
+      if (fired.Mode != null) Changer.TakeOffWraps(places, root);
 
       // A consumed link-changer's label reverts to plain prose: clear the tag
       // so ?link stops matching it and no pass re-arms a spent link (reference

@@ -128,7 +128,7 @@ namespace Harlowe.Runtime.Rendering
         int offset = hit - slotStart;
         var pieces = PiecesOf(slot);
         if (offset > used) pieces.Add(new RenderTextNode { Content = contents[slot].Substring(used, offset - used) });
-        var wrap = new RenderHookNode { Name = null };
+        var wrap = new RenderHookNode { IsMatch = true };
         pieces.Add(wrap);
         wraps.Add(wrap);
 

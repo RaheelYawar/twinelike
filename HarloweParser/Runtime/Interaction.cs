@@ -218,7 +218,7 @@ namespace Harlowe.Runtime
           // advance pos. The page's element always holds the passage's, so
           // it's never empty.
           bool page = ReferenceEquals(targets[j], root);
-          if (!page && RenderNodes.IsEmpty(container)) continue;
+          if (!page && !EnchantmentPass.IsMatchedText(targets[j]) && RenderNodes.IsEmpty(container)) continue;
           pos++;
 
           // Armed-region styling: the fixed second-arg changer, or the changer
@@ -237,7 +237,7 @@ namespace Harlowe.Runtime
             if (!lambdaFailed && ctx != null)
             {
               armChanger = EnchantmentPass.EvaluateViaLambda(root, interaction.ArmLambda,
-                interaction.Target, interaction.StringTarget, pos, ctx, targets[j], out lambdaFailed);
+                interaction.Target, interaction.StringTarget, j + 1, pos, ctx, targets[j], out lambdaFailed);
               // The match is now the error node, so don't arm it.
               if (lambdaFailed) continue;
             }

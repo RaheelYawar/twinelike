@@ -106,8 +106,14 @@ namespace Harlowe.Runtime.Rendering
 
     private IRenderContainer Current => _stack[_stack.Count - 1];
 
+    // The layers that are hooks, each after the container it was opened in.
+    private List<KeyValuePair<IRenderContainer, RenderHookNode>> _layerHooks;
+
     // Whether the base sits in a collapsing span, found when first asked for.
     private bool? _baseInCollapse;
+
+    /// <summary>Tells this builder whether its base sits in a collapsing span, when that's known already.</summary>
+    internal void SetBaseInCollapse(bool inside) => _baseInCollapse = inside;
 
     /// <summary>
     /// True when whitespace written here collapses: see
@@ -152,7 +158,33 @@ namespace Harlowe.Runtime.Rendering
     /// <summary>Counts the container just opened as a layer, when it sits directly on the layers.</summary>
     internal void ExtendLayers()
     {
-      if (_stack.Count - 1 == _layers) _layers++;
+      if (_stack.Count - 1 != _layers) return;
+      _layers++;
+      if (!(Current is RenderHookNode hook)) return;
+      hook.IsLayer = true;
+      if (_layerHooks == null) _layerHooks = new List<KeyValuePair<IRenderContainer, RenderHookNode>>();
+      _layerHooks.Add(new KeyValuePair<IRenderContainer, RenderHookNode>(_stack[_stack.Count - 2], hook));
+    }
+
+    /// <summary>
+    /// Takes the hooks among the layers off what's been written in them, once
+    /// its whitespace has collapsed. Otherwise a revision that repeats, such as
+    /// a clock's, would nest the page deeper each time. Those that still matter
+    /// stay: one with a name or hidden content, and one that keeps whitespace
+    /// inside a <c>{…}</c> span, where a repeat finds it and adds no other. What
+    /// was written in a span but put outside one doesn't collapse if it renders
+    /// again, as in 3.3.9.
+    /// </summary>
+    internal void TakeOffLayerHooks()
+    {
+      if (_layerHooks == null) return;
+      for (int i = _layerHooks.Count - 1; i >= 0; i--)
+      {
+        var hook = _layerHooks[i].Value;
+        bool stays = hook.Name != null || hook.Hidden != null || hook.Whitespace == WhitespaceMode.Preserve && InsideCollapse;
+        if (!stays) RenderNodes.Unwrap(_layerHooks[i].Key, hook);
+      }
+      _layerHooks = null;
     }
 
     private void FinishContainer(IRenderContainer node)
@@ -197,7 +229,7 @@ namespace Harlowe.Runtime.Rendering
     {
       int at = _stack.IndexOf(node);
       if (at < 0) return;
-      var placeholder = new RenderHookNode();
+      var placeholder = new RenderHookNode { IsLayer = true };
       placeholder.Children.AddRange(node.Children);
       node.Children.Clear();
       node.Children.Add(placeholder);

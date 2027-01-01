@@ -502,23 +502,7 @@ namespace Harlowe.Runtime
     private static bool RendersNoContent(IBodyNode node)
       => node is NewlineNode || node is CommentNode
         || (node is TextNode text && string.IsNullOrWhiteSpace(text.Content))
-        || (node is HtmlNode html && IsLineBreakTag(html.RawHtml));
-
-    /// <summary>
-    /// A <c>&lt;br&gt;</c> by tag name, whatever attributes it carries. The name
-    /// ends only at whitespace, <c>/</c> or <c>&gt;</c>. A browser parses
-    /// <c>&lt;/br&gt;</c> as a line break too, so reference's DOM holds one.
-    /// </summary>
-    private static bool IsLineBreakTag(string html)
-    {
-      if (html == null) return false;
-      int name = html.StartsWith("</", System.StringComparison.Ordinal) ? 2 : 1;
-      if (html.Length <= name + 2
-          || string.Compare(html, name, "br", 0, 2, System.StringComparison.OrdinalIgnoreCase) != 0)
-        return false;
-      char next = html[name + 2];
-      return next == '>' || next == '/' || char.IsWhiteSpace(next);
-    }
+        || (node is HtmlNode html && HtmlPieces.IsLineBreakTag(html.RawHtml));
 
     private static bool IsPlus(IBodyNode node) => node is TextNode text && text.Content.Trim() == "+";
 

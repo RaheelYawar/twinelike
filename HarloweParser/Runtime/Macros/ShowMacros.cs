@@ -71,17 +71,15 @@ namespace Harlowe.Runtime.Macros
       for (int a = 0; a < args.Count; a++)
       {
         if (context.RenderBlocked) return;
-        // ?page is <tw-story> in reference, which is never hidden. Only
-        // (link-show:) lets it through, and it does nothing.
-        if (MacroNames.SameName(args[a].AsHookName.Name, "page")) continue;
+        // Only (link-show:) lets ?page through, and it does nothing.
+        if (args[a].AsHookName.IsPage) continue;
         if (!HookArgs.SpendOnWalk(roots, context, output)) return;
-        var targets = HookResolver.Resolve(roots, args[a].AsHookName);
+        var targets = ToReveal(roots, args[a].AsHookName, context);
         for (int t = 0; t < targets.Count; t++)
         {
           // A (goto:) or a custom macro's output in an earlier reveal ends it.
           if (context.RenderBlocked) return;
           if (!(targets[t] is IHideable node)) continue;
-          if (node is RenderRoot && !ReferenceEquals(node, context.LiveRoot)) continue;
           // A (hide:) of a node still being built hasn't happened yet. Reference
           // would have hidden it and this would put it back, so neither happens.
           if (node.PendingHide) { node.PendingHide = false; continue; }
@@ -98,6 +96,32 @@ namespace Harlowe.Runtime.Macros
           if (enabled && node is RenderHookNode hook && !RenderInto(hook, hook.Hidden, roots, styles, verbatim, collapse, keepAnchors: true, context, output)) return;
         }
       }
+    }
+
+    /// <summary>What <paramref name="name"/> selects, found apart from <see cref="Reveal"/>, whose nested calls need a small stack frame.</summary>
+    private static List<RenderNode> ToReveal(List<RenderNode> roots, HookNameValue name, MacroContext context)
+    {
+      var targets = new List<RenderNode>(HookResolver.Resolve(roots, name, context));
+      // A line has never been hidden, so its wrap has nothing to show.
+      HookWraps.TakeOff(roots, targets);
+      targets.RemoveAll(node => node is RenderRoot && !(ReferenceEquals(node, context.LiveRoot) && SelectsPassage(roots, name, context)));
+      return targets;
+    }
+
+    /// <summary>Whether <paramref name="name"/> selects <c>?passage</c>, and not just <c>?page</c>, which here is the same node but in reference is <c>&lt;tw-story&gt;</c>, never hidden.</summary>
+    private static bool SelectsPassage(List<RenderNode> roots, HookNameValue name, MacroContext context)
+    {
+      if (!name.HasPage)
+      {
+        var found = new List<RenderNode>(HookResolver.Resolve(roots, name, context));
+        bool has = found.Contains(context.LiveRoot);
+        HookWraps.TakeOff(roots, found);
+        return has;
+      }
+      if (name.Sum == null || name.HasSteps) return false;
+      for (int i = 0; i < name.Sum.Count; i++)
+        if (SelectsPassage(roots, name.Sum[i], context)) return true;
+      return false;
     }
 
     /// <summary>True when <paramref name="nodes"/> hold nothing but empty wrappers: anonymous, untagged hooks and style layers with nothing in them.</summary>
@@ -226,7 +250,7 @@ namespace Harlowe.Runtime.Macros
       for (int a = 0; a < args.Count && roots.Count > 0; a++)
       {
         if (!HookArgs.SpendOnWalk(roots, context, output)) return null;
-        var targets = HookResolver.Resolve(roots, args[a].AsHookName);
+        var targets = HookResolver.Resolve(roots, args[a].AsHookName, context);
         for (int t = 0; t < targets.Count; t++)
         {
           if (!(targets[t] is IHideable node)) continue;
@@ -250,7 +274,7 @@ namespace Harlowe.Runtime.Macros
       {
         if (args[i].Kind != HarloweValueKind.HookName)
           return HarloweValue.OfError($"The ({macro}:) macro's {i + 1}{MacroRegistry.OrdinalSuffix(i + 1)} value is {args[i].ObjectName}, but should be a hook name (like ?this).");
-        if (MacroNames.SameName(args[i].AsHookName.Name, "page"))
+        if (args[i].AsHookName.HasPage)
           return HarloweValue.OfError("You can't (hide:) the ?page. Sorry.");
       }
       return null;
@@ -271,7 +295,7 @@ namespace Harlowe.Runtime.Macros
     {
       for (int r = 0; r < roots.Count; r++)
       {
-        if (context.TrySpendOnTargetWalk(roots[r])) continue;
+        if (context.TrySpendOnTargetWalk(roots[r], also: r > 0)) continue;
         output?.Error(MacroContext.OverBudgetMessage);
         return false;
       }

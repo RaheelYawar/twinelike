@@ -4,10 +4,7 @@ namespace Harlowe
   /// Parses an ordinal accessor name (<c>last</c>, <c>1st</c>, <c>2nd</c>,
   /// <c>2ndlast</c>, …) into a 1-based index and a from-the-end flag, and a
   /// range name (<c>1stto3rd</c>, <c>2ndlasttolast</c>, …) into its two
-  /// positions. The single vocabulary shared by expression evaluation
-  /// (array/string property reads and writes) and the parser's
-  /// <c>?hook's 1st</c> narrowing fold, so the recognised forms can't drift
-  /// apart. The <c>st</c>/<c>nd</c>/<c>rd</c>/<c>th</c> suffix is decorative —
+  /// positions. The <c>st</c>/<c>nd</c>/<c>rd</c>/<c>th</c> suffix is decorative —
   /// <c>2st</c> and <c>1nd</c> still parse — and any letter case is accepted,
   /// as reference's case-insensitive patterns in
   /// <c>ts/internaltypes/varref.ts</c> do (<c>1ST</c>, <c>2ndLast</c>,
@@ -56,6 +53,34 @@ namespace Harlowe
       from = SubsetPosition(n1, last1);
       to = SubsetPosition(n2, last2);
       return true;
+    }
+
+    /// <summary>
+    /// The name of a whole position counted from 1, or from the end when
+    /// negative: <c>1st</c>, <c>2ndlast</c>, <c>last</c>. Null for one that has
+    /// no name.
+    /// </summary>
+    internal static string NameOf(double position)
+    {
+      double n = System.Math.Abs(position);
+      if (n < 1 || n > int.MaxValue || n != System.Math.Floor(n)) return null;
+      if (position == -1) return "last";
+      int whole = (int)n;
+      return whole.ToString(System.Globalization.CultureInfo.InvariantCulture) + SuffixOf(whole) + (position < 0 ? "last" : string.Empty);
+    }
+
+    /// <summary>The <c>st</c>, <c>nd</c>, <c>rd</c> or <c>th</c> after <paramref name="n"/>.</summary>
+    internal static string SuffixOf(int n)
+    {
+      int hundreds = n % 100;
+      if (hundreds >= 11 && hundreds <= 13) return "th";
+      switch (n % 10)
+      {
+        case 1: return "st";
+        case 2: return "nd";
+        case 3: return "rd";
+        default: return "th";
+      }
     }
 
     /// <summary>

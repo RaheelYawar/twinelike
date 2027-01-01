@@ -51,6 +51,11 @@ namespace Twinelike.Cases
       Add("lambda-where", "(set: $p to _x where (find: $p, _x)'s length > 0)(print: (find: $p, 1))");
       Add("lambda-fold", "(set: $f to _x making _t via (folded: $f, _x, _t))(print: (folded: $f, 1, 2))");
       Add("show-self", "(set: $x to \"|a)[$x(show: ?a)]\")$x(show: ?a)");
+      Add("refs-lines", Nest("|a>[x\n", "]", 120, "x") + "(enchant: ?a's lines, (bg: red))(append: ?a's lines's chars)[y]");
+      Add("refs-lines-self", "(set: $x to \"|a>[y\n(append: ?a's lines's last)[$x]]\")$x");
+      Add("refs-chars-self", "(set: $x to \"|a>[y(replace: (?a + ?b)'s chars)[$x]]\")$x");
+      Add("refs-lines-deep", "|a>[x]" + Repeat("(change: ?a, (text-rotate: 1))", 300) + "(set: $x to \"|b>[y\n(append: ?page's lines's last)[$x]]\")$x");
+      Add("refs-sum", "(set: $x to \"|a>[y(append: " + Nest("(", " + ?a)'s 1st", 31, "?a") + ")[$x]]\")$x");
       Add("show-self2", "(set: $x to \"|a)[$x$x(show: ?a)]\")$x(show: ?a)");
       Add("show-macro", "(set: $r to (macro: num-type _n, [|a)[(if: _n > 0)[(output-data: 1 + ($r: _n - 1))]](show: ?a)(output-data: 1)]))($r: 100000)");
       Add("show-nest", Nest("|a)[(show: ?a)", "]", 120, "x") + "(show: ?a)");

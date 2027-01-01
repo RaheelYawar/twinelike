@@ -577,8 +577,8 @@ namespace Harlowe.Runtime
         if (rev.HookTarget != null)
         {
           var found = position != null
-            ? HookResolver.ResolveBefore(liveRoot, rev.HookTarget, position)
-            : HookResolver.Resolve(liveRoot, rev.HookTarget);
+            ? HookResolver.ResolveBefore(liveRoot, rev.HookTarget, position, ctx)
+            : HookResolver.Resolve(liveRoot, rev.HookTarget, ctx);
           for (int i = 0; i < found.Count; i++)
             if (found[i] is IRenderContainer container) targets.Add(new RevisionTarget(container, rev.Mode));
         }
@@ -589,6 +589,15 @@ namespace Harlowe.Runtime
         }
       }
       RenderInPlace(targets, d.Styles, renderHook, liveRoot, ctx);
+      TakeOffWraps(targets, liveRoot);
+    }
+
+    /// <summary>Takes the wraps around matched text off once <see cref="RenderInPlace"/> has filled them.</summary>
+    internal static void TakeOffWraps(List<RevisionTarget> targets, RenderRoot root)
+    {
+      var wraps = new List<object>();
+      for (int i = 0; i < targets.Count; i++) wraps.Add(targets[i].Target);
+      HookWraps.TakeOff(root, wraps);
     }
 
     /// <summary>Where one rendering of a revision's or a reveal's content goes, and how.</summary>
@@ -626,45 +635,18 @@ namespace Harlowe.Runtime
     {
       if (targets.Count == 0) return;
 
-      var placeholders = new List<RenderNode>(targets.Count);
-      for (int i = 0; i < targets.Count; i++)
-      {
-        var target = targets[i].Target;
-        if (target is IHideable hideable && hideable.Writer != null) hideable.Writer.MoveAside(hideable);
-        // 3.3.9 dates the element a revision renders into, appending or not.
-        liveRoot?.TransitionIds?.MarkRendered(target as RenderNode);
-        var placeholder = new RenderHookNode();
-        switch (targets[i].Mode)
-        {
-          case RevisionMode.Replace:
-            target.Children.Clear();
-            target.Children.Add(placeholder);
-            break;
-          case RevisionMode.Append:
-            target.Children.Add(placeholder);
-            break;
-          case RevisionMode.Prepend:
-            target.Children.Insert(0, placeholder);
-            break;
-        }
-        placeholders.Add(placeholder);
-      }
-
-      // Finding the page order is one more search of the page, charged like
-      // the others. Past the budget the targets keep their own order.
-      List<int> order;
-      if (placeholders.Count > 1 && (ctx == null || ctx.TrySpendOnTargetWalk(liveRoot)))
-        order = RenderNodes.PageOrder(liveRoot, placeholders);
-      else
-      {
-        order = new List<int>(placeholders.Count);
-        for (int i = 0; i < placeholders.Count; i++) order.Add(i);
-      }
+      // Nested revisions recurse through the loop, so what comes before it,
+      // and what it looks up, is kept off this method's stack frame.
+      var placeholders = PlantPlaceholders(targets, liveRoot);
+      var order = OrderOf(placeholders, liveRoot, ctx);
+      var spans = placeholders.Count > 1 && liveRoot != null && ctx != null && ctx.UsesCollapsedWhitespace
+        ? new CollapsedTargets(placeholders, liveRoot, ctx) : null;
       for (int k = 0; k < order.Count; k++)
       {
         if (ctx != null && ctx.RenderBlocked) return;
         var placeholder = (RenderHookNode)placeholders[order[k]];
         var builder = RenderTreeBuilder.ForPlaceholder(placeholder, targets[order[k]].Target, liveRoot);
+        if (spans != null) builder.SetBaseInCollapse(spans.Hold(placeholder));
         // Revisions nested in revisions recurse through here, so the stack is
         // checked as a custom macro's is, with reference's depth wording.
         if (!CustomMacroRunner.HasStackRoom())
@@ -684,6 +666,8 @@ namespace Harlowe.Runtime
         builder.MarkLayers();
         renderHook?.Invoke(builder);
         if (opened) builder.PopStyle();
+        // While the passage renders, whitespace collapses at the end, and needs the layers.
+        if (ctx != null && ctx.CollapseEachRender) builder.TakeOffLayerHooks();
 
         bool fits = ctx == null || ctx.TrySpendOnSplice(RenderNodes.SpliceCost(placeholder.Children));
         if (!fits)
@@ -693,6 +677,69 @@ namespace Harlowe.Runtime
         }
         builder.FinishBase();
         if (!fits) return;
+      }
+    }
+
+    private static List<RenderNode> PlantPlaceholders(List<RevisionTarget> targets, RenderRoot liveRoot)
+    {
+      var placeholders = new List<RenderNode>(targets.Count);
+      for (int i = 0; i < targets.Count; i++)
+      {
+        var target = targets[i].Target;
+        if (target is IHideable hideable && hideable.Writer != null) hideable.Writer.MoveAside(hideable);
+        // 3.3.9 dates the element a revision renders into, appending or not.
+        liveRoot?.TransitionIds?.MarkRendered(target as RenderNode);
+        var placeholder = new RenderHookNode { IsLayer = true };
+        switch (targets[i].Mode)
+        {
+          case RevisionMode.Replace:
+            target.Children.Clear();
+            target.Children.Add(placeholder);
+            break;
+          case RevisionMode.Append:
+            target.Children.Add(placeholder);
+            break;
+          case RevisionMode.Prepend:
+            target.Children.Insert(0, placeholder);
+            break;
+        }
+        placeholders.Add(placeholder);
+      }
+      return placeholders;
+    }
+
+    private static List<int> OrderOf(List<RenderNode> placeholders, RenderRoot liveRoot, MacroContext ctx)
+    {
+      // Finding the page order is one more search of the page, charged like
+      // the others. Past the budget the targets keep their own order.
+      if (placeholders.Count > 1 && (ctx == null || ctx.TrySpendOnTargetWalk(liveRoot)))
+        return RenderNodes.PageOrder(liveRoot, placeholders);
+      var order = new List<int>(placeholders.Count);
+      for (int i = 0; i < placeholders.Count; i++) order.Add(i);
+      return order;
+    }
+
+    /// <summary>Which placeholders are in a <c>{…}</c> span, found in one search rather than one each, and again only once the content has moved lines about.</summary>
+    private sealed class CollapsedTargets
+    {
+      private readonly List<RenderNode> _placeholders;
+      private readonly RenderRoot _root;
+      private readonly MacroContext _context;
+      private HashSet<RenderNode> _inside;
+      private int _linesMoved;
+
+      public CollapsedTargets(List<RenderNode> placeholders, RenderRoot root, MacroContext context)
+      {
+        _placeholders = placeholders;
+        _root = root;
+        _context = context;
+      }
+
+      public bool Hold(RenderNode placeholder)
+      {
+        if (_inside == null || _linesMoved != _context.LinesMoved) _inside = RenderNodes.InsideCollapse(_root, _placeholders);
+        _linesMoved = _context.LinesMoved;
+        return _inside.Contains(placeholder);
       }
     }
 

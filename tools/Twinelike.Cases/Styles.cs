@@ -40,6 +40,47 @@ namespace Twinelike.Cases
     }
 
     /// <summary>
+    /// For each snippet, every run of text, its whitespace left out, with the
+    /// layers around it, in the words of <see cref="Play"/>. Neighbouring runs
+    /// with the same layers are one, and errors aren't text.
+    /// </summary>
+    public static List<object> Spans(Json cases)
+    {
+      var output = new List<object>(cases.Items.Count);
+      foreach (var source in cases.Items)
+      {
+        var runs = new List<object>();
+        List<object> last = null;
+        var sizes = new List<double> { 1 };
+        var open = new List<string>();
+        foreach (var e in AfterB(source.Text).Entries)
+        {
+          if (e.Kind == BufferedRenderOutput.Kind.PushStyle)
+          {
+            double size = sizes[sizes.Count - 1];
+            open.Add(Describe(e.Style, ref size));
+            sizes.Add(size);
+          }
+          else if (e.Kind == BufferedRenderOutput.Kind.PopStyle)
+          {
+            open.RemoveAt(open.Count - 1);
+            sizes.RemoveAt(sizes.Count - 1);
+          }
+          else if (e.Kind == BufferedRenderOutput.Kind.Text || e.Kind == BufferedRenderOutput.Kind.Link)
+          {
+            string words = Regex.Replace(e.Content, @"\s", "");
+            if (words.Length == 0) continue;
+            string layers = string.Join(" | ", open.FindAll(layer => layer.Length > 0));
+            if (last != null && (string)last[1] == layers) last[0] = (string)last[0] + words;
+            else runs.Add(last = new List<object> { words, layers });
+          }
+        }
+        output.Add(runs);
+      }
+      return output;
+    }
+
+    /// <summary>
     /// For each snippet, the depart, arrive and milliseconds of the passage
     /// transition its first link plays, by the rule <see cref="StyleSpec.PassageLink"/>
     /// gives a host: the last marked layer around the link or in its label that
