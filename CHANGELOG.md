@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- **`(hover-style:)`**, as in 3.3.9, for changers that only style. **For hosts:** a layer's `StyleSpec.Hover` has what changes, and `Hovered()` gives the whole layer to show while the pointer is over its text. `HtmlRenderOutput` leaves it out.
 - **Borders, round corners, indents and rotation.** `(border:)`, `(border-size:)`, `(border-colour:)` and their `b4r` names, `(corner-radius:)`, `(text-indent:)`, and `(text-rotate:)` with its `-x`, `-y` and `-z`, as in 3.3.9. **For hosts:** they arrive on `StyleSpec` as `BorderLines`, `BorderWidths` and `BorderColors`, one value per side, `CornerRadius` with the `Padding` it brings, `TextIndent`, and `Rotations` in the order written. Sizes are in CSS pixels.
 - **`(css:)`.** The author's CSS goes over the hook's other styles, as in 3.3.9. **For hosts:** it arrives as `StyleSpec.Css`, a string Twinelike doesn't read. `HtmlRenderOutput` writes it out, and a host without CSS can ignore it.
 - **`(event:)`, `(more:)`, `when` lambdas and `exits`.** `(event: when $keys is 3)[text]` shows its hook on the first `Tick` its condition is true, and `(more:)[text]` once the passage has no links or `(click:)` areas left to use. `exits` counts those. **For hosts:** a `Tick` that only checks conditions returns null, as one in which nothing was due always has.

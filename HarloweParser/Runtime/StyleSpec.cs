@@ -233,6 +233,15 @@ namespace Harlowe.Runtime
     public readonly List<TextRotation> Rotations = new List<TextRotation>();
 
     /// <summary>
+    /// What <c>(hover-style:)</c> changes about the layer while the pointer is
+    /// over it, or <c>null</c>. <see cref="Hovered"/> gives the whole layer as it
+    /// looks then. Each layer with one goes by its own text, so a hook in another
+    /// can have both hovered. On a layer around a link it's the link's.
+    /// <see cref="HtmlRenderOutput"/> leaves it out.
+    /// </summary>
+    public StyleSpec Hover;
+
+    /// <summary>
     /// The CSS of <c>(css:)</c>, as the author wrote it, each call's ended with
     /// a semicolon and joined to the one before. Null without one. In Harlowe it
     /// wins over every other field of its layer, wherever it was written. It may
@@ -262,7 +271,7 @@ namespace Harlowe.Runtime
       Box == null && FloatBox == null && Button == null &&
       BorderLines == null && BorderWidths == null && BorderColors == null && CornerRadius == null && Padding == null &&
       TextIndent == null && Rotations.Count == 0 &&
-      Css == null && (Effects == null || Effects.Count == 0) && HostStyles.Count == 0;
+      Hover == null && Css == null && (Effects == null || Effects.Count == 0) && HostStyles.Count == 0;
 
     public override bool Equals(object obj)
     {
@@ -298,6 +307,7 @@ namespace Harlowe.Runtime
           || !Equals(CornerRadius, other.CornerRadius)
           || !Equals(Padding, other.Padding)
           || TextIndent != other.TextIndent
+          || !Equals(Hover, other.Hover)
           || Css != other.Css
           || WholePage != other.WholePage
           || PassageLink != other.PassageLink
@@ -346,6 +356,7 @@ namespace Harlowe.Runtime
       h = (h * 397) ^ (Padding?.GetHashCode() ?? 0);
       h = (h * 397) ^ TextIndent.GetHashCode();
       for (int i = 0; i < Rotations.Count; i++) h = (h * 397) ^ Rotations[i].GetHashCode();
+      h = (h * 397) ^ (Hover?.GetHashCode() ?? 0);
       h = (h * 397) ^ (Css?.GetHashCode() ?? 0);
       h = (h * 397) ^ WholePage.GetHashCode();
       h = (h * 397) ^ PassageLink.GetHashCode();
@@ -367,6 +378,23 @@ namespace Harlowe.Runtime
       for (int i = 0; i < ac; i++)
         if (a[i] != b[i]) return false;
       return true;
+    }
+
+    /// <summary>
+    /// This layer while the pointer is over it: <see cref="Hover"/> put over the
+    /// rest as a later changer in the same composition would be, so it replaces a
+    /// colour but adds to the <see cref="Rotations"/>. The layer itself when it
+    /// has no <see cref="Hover"/>.
+    /// </summary>
+    public StyleSpec Hovered()
+    {
+      if (Hover == null) return this;
+      var merge = new StyleMerge();
+      merge.Add(this);
+      merge.Add(Hover);
+      var hovered = merge.Result();
+      hovered.Hover = null;
+      return hovered;
     }
 
     /// <summary>
@@ -413,6 +441,7 @@ namespace Harlowe.Runtime
         CornerRadius = CornerRadius,
         Padding = Padding,
         TextIndent = TextIndent,
+        Hover = Hover?.Clone(),
         Css = Css,
         WholePage = WholePage,
         PassageLink = PassageLink,

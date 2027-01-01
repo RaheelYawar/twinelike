@@ -203,6 +203,15 @@ namespace Harlowe.Runtime
       }
     }
 
+    /// <summary>The one layer this changer's styles come to, or null when it does anything besides styling its hook. A button isn't a style in reference, but a class.</summary>
+    internal StyleSpec StyleAlone()
+    {
+      for (int i = 0; i < _patches.Count; i++)
+        if (!(_patches[i] is ClearStylesPatch) && !(_patches[i] is StylePatch style && style.Style?.Button == null && style.Style?.Hover == null)) return null;
+      var styles = BuildStyles(false);
+      return styles.Count == 0 ? new StyleSpec() : styles[0];
+    }
+
     /// <summary>False when a condition in this changer, or <c>(hidden:)</c>, hides whatever it's attached to.</summary>
     internal bool IsEnabled => BuildDescriptor().Enabled;
 

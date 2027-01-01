@@ -18,8 +18,9 @@ namespace Twinelike.Cases
     /// For each snippet, the layers around its first <c>x</c>, outermost first,
     /// in the words <c>record styles</c> uses for the elements there. A layer
     /// that styles nothing is left out, as an element without CSS is.
+    /// <paramref name="hovered"/> shows them with the pointer over the text.
     /// </summary>
-    public static List<object> Play(Json cases)
+    public static List<object> Play(Json cases, bool hovered = false)
     {
       var output = new List<object>(cases.Items.Count);
       foreach (var source in cases.Items)
@@ -30,7 +31,7 @@ namespace Twinelike.Cases
         double size = 1;
         foreach (var layer in layers)
         {
-          string text = Describe(layer, ref size);
+          string text = Describe(hovered ? layer.Hovered() : layer, ref size);
           if (text.Length > 0) described.Add(text);
         }
         output.Add(described);

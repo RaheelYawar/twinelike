@@ -417,6 +417,18 @@ const styles = () => afterB(async page => {
   return page.evaluate(elementsAroundX);
 });
 
+// The same elements with the pointer over the x, which is what (hover-style:) waits for.
+const hover = () => afterB(async page => {
+  await page.clock.runFor(48);
+  await page.evaluate(() => document.querySelectorAll('tw-passage [hover]').forEach(e => {
+    const colours = () => [e.style.color, e.style.backgroundColor], before = colours();
+    e.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+    window.__colours.set(e, colours().map((c, i) => c === before[i] ? window.__colours.get(e)?.[i] : c));
+  }));
+  await page.clock.runFor(48);
+  return page.evaluate(elementsAroundX);
+});
+
 const linkTransitions = () => afterB(async page => {
   // Past the transitions of the page the link is on.
   await page.clock.runFor(6000);
@@ -667,7 +679,7 @@ async function walks(only) {
 
 const kinds = {
   markup: () => snippets('markup'), lists: () => snippets('lists'), blocks: () => snippets('blocks'), errors: () => snippets('errors'),
-  clicks, nav, live: () => live(false), 'live-errors': () => live(true), styles, 'link-t8n': linkTransitions, moves, controls,
+  clicks, nav, live: () => live(false), 'live-errors': () => live(true), styles, hover, 'link-t8n': linkTransitions, moves, controls,
 };
 if (kind === 'walks') await walks(casesFile ? casesFile.split(',') : null);
 else if (kinds[kind] && casesFile && outFile) {
@@ -680,7 +692,7 @@ else if (kinds[kind] && casesFile && outFile) {
        node record.mjs walks [story-id,…]
 
   markup, lists, errors   cases: ["snippet", …]
-  styles, link-t8n        cases: ["snippet", …]
+  styles, hover, link-t8n cases: ["snippet", …]
   clicks                  cases: [{ "source": "…", "clicks": [linkIndex, …] }, …]
   controls                cases: [{ "source": "…", "do": ["click N" | "type N text" | "check N" | "choose N option" | "wait <ms>", …] }, …]
   moves                   cases: [{ "source": "…", "passages": { "name": "text" }?, "step": "load" | "click" | "hover" | "leave" | "wait <ms>" }, …]

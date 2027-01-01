@@ -167,6 +167,7 @@ namespace Harlowe.Runtime.Macros
       registry.Register(new TextSizeMacro("size"));
       registry.Register(new OpacityMacro());
       registry.Register(new CssMacro());
+      registry.Register(new HoverStyleMacro());
       registry.Register(new BorderMacro("border"));
       registry.Register(new BorderMacro("b4r"));
       foreach (string name in new[] { "border-colour", "border-color", "b4r-colour", "b4r-color" }) registry.Register(new BorderColourMacro(name));

@@ -32,11 +32,11 @@ Much of a host isn't engine code: which style wins, CSS colours, animation keyfr
 
 ## Macros still missing
 
-These are the 85 names 3.3.9 has and Twinelike lacks, aliases included. Each is an in-prose error today.
+These are the 84 names 3.3.9 has and Twinelike lacks, aliases included. Each is an in-prose error today.
 
 | Family | Macros | What it takes |
 |---|---|---|
-| Part of a hook | `(hover-style:)`, `(line-style:)`, `(char-style:)`, `(link-style:)`, `(animate:)` | A hover state on the layer, and a way to walk lines, characters and links |
+| Part of a hook | `(line-style:)`, `(char-style:)`, `(link-style:)`, `(animate:)` | A way to walk lines, characters and links |
 | Colour | `(lch:)`, `(mix:)`, `(complement:)`, `(gradient:)`, `(stripes:)`, `(palette:)` | The LCH maths in `ts/datatypes/colour.ts`. Gradients need a value of their own and a background that isn't a URL, which would also let `(bg:)` take a CSS gradient string |
 | Maths | `(sqrt:)`, `(pow:)`, `(exp:)`, `(log:)`, `(log2:)`, `(log10:)`, `(sin:)`, `(cos:)`, `(tan:)` | A line each in `MathMacro`, except the two-value `(pow:)`. Reference's `mathFilter` makes some non-finite results errors |
 | String patterns | The `(p:)` family, `(str-find:)`, `(digit-format:)` | A `Pattern` value, which `(unpack:)` patterns and datatypes in `(split:)`, `(trimmed:)` and `(str-replaced:)` also wait for |

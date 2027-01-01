@@ -227,6 +227,7 @@ namespace Harlowe.Tests.Runtime
       else if (type == typeof(Sides<BorderLine>)) field.SetValue(spec, new Sides<BorderLine>(BorderLine.Solid, BorderLine.None, BorderLine.Dotted, BorderLine.Double));
       else if (type == typeof(Sides<double>)) field.SetValue(spec, new Sides<double>(1, 2, 3, 4));
       else if (type == typeof(Sides<string>)) field.SetValue(spec, new Sides<string>("red", "blue", "red", "x"));
+      else if (type == typeof(StyleSpec)) field.SetValue(spec, new StyleSpec { Bold = true });
       else if (type == typeof(CornerRadii)) field.SetValue(spec, new CornerRadii(1, 2, 3, 4));
       else if (type == typeof(bool)) field.SetValue(spec, true);
       else if (type == typeof(string)) field.SetValue(spec, "x");

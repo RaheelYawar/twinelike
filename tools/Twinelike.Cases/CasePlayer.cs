@@ -25,6 +25,7 @@ namespace Twinelike.Cases
         case "nav": return Json.Write(Steps.Nav(read));
         case "live": return Json.Write(Steps.Live(read));
         case "styles": return Json.Write(Styles.Play(read));
+        case "hover": return Json.Write(Styles.Play(read, hovered: true));
         case "link-t8n": return Json.Write(Styles.LinkTransitions(read));
         case "controls": return Json.Write(Controls.Play(read));
         case "moves": return Json.Write(Moves.Play(read));

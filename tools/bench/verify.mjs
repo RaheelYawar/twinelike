@@ -135,7 +135,7 @@ if (flag('--fuzz')) {
     if (!suite.isDirectory()) continue;
     for (const f of readdirSync(join(CASES, suite.name)))
       // The thousands of generated styles would crowd out the rest.
-      if ((f.endsWith('.cases.json') && !['snippets', 'nav', 'styles', 'link-t8n'].includes(suite.name)) || (suite.name === 'fuzz' && f.endsWith('.json'))) extra.push(join(CASES, suite.name, f));
+      if ((f.endsWith('.cases.json') && !['snippets', 'nav', 'styles', 'hover', 'link-t8n'].includes(suite.name)) || (suite.name === 'fuzz' && f.endsWith('.json'))) extra.push(join(CASES, suite.name, f));
   }
   mkdirSync(join(CACHE, 'fuzz'), { recursive: true });
   for (const seed of [41, 20261124, 777, 90210]) {
