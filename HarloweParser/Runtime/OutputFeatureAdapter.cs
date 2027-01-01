@@ -18,7 +18,9 @@ namespace Harlowe.Runtime
   /// their targets dropped; HTML, styles and interactive regions are
   /// suppressed; errors are held. <see cref="EndLink"/> then emits one flat
   /// <see cref="Link"/> followed by the errors in order. The text equals
-  /// <see cref="Rendering.RenderLinkNode.Text"/>'s flattening.</para>
+  /// <see cref="Rendering.RenderLinkNode.Text"/>'s flattening, unless that's
+  /// blank in a label with HTML in it, such as an image: then it's the target,
+  /// so the player has something to click.</para>
   ///
   /// <para>Stateful across a stream: use one instance per flush or replay.</para>
   /// </summary>
@@ -34,6 +36,7 @@ namespace Harlowe.Runtime
     private int _labelDepth;
     private string _labelTarget;
     private StringBuilder _labelText;
+    private bool _labelHasHtml;
     private List<string> _labelErrors;
 
     /// <summary>Wrap <paramref name="inner"/>, forwarding each feature it implements and lowering the rest.</summary>
@@ -109,6 +112,7 @@ namespace Harlowe.Runtime
     public void Html(string rawHtml)
     {
       if (_labelDepth == 0) _inner.Html(rawHtml);
+      else _labelHasHtml = true;
     }
 
     public void Link(string text, string target)
@@ -158,6 +162,7 @@ namespace Harlowe.Runtime
       if (_labelDepth++ > 0) return;
       _labelTarget = target;
       _labelText = new StringBuilder();
+      _labelHasHtml = false;
       _labelErrors = null;
     }
 
@@ -177,7 +182,7 @@ namespace Harlowe.Runtime
       _labelText = null;
       _labelErrors = null;
 
-      _inner.Link(text, target);
+      _inner.Link(_labelHasHtml && string.IsNullOrWhiteSpace(text) ? target : text, target);
       if (errors == null) return;
       for (int i = 0; i < errors.Count; i++) _inner.Error(errors[i]);
     }

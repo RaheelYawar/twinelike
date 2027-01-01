@@ -77,6 +77,36 @@ namespace Harlowe.Runtime
     internal static string DecodePiece(string text) => MarksHtml(text) ? DecodeAll(text, false) : text;
 
     /// <summary>
+    /// The few references reference's <c>unescape()</c> (<c>ts/utils.ts</c>)
+    /// decodes in a link's target before rendering it, so one of those written
+    /// there decodes twice: <c>&amp;amp;lt;</c> gives <c>&lt;</c>.
+    /// </summary>
+    internal static string Unescape(string text)
+    {
+      if (text == null || text.IndexOf('&') < 0) return text;
+      var sb = new StringBuilder(text.Length);
+      for (int i = 0; i < text.Length; i++)
+      {
+        int k = 0;
+        if (text[i] == '&')
+          while (k < Unescaped.Length && string.CompareOrdinal(text, i, Unescaped[k], 0, Unescaped[k].Length) != 0) k += 2;
+        if (text[i] != '&' || k >= Unescaped.Length)
+        {
+          sb.Append(text[i]);
+          continue;
+        }
+        sb.Append(Unescaped[k + 1]);
+        i += Unescaped[k].Length - 1;
+      }
+      return sb.ToString();
+    }
+
+    private static readonly string[] Unescaped =
+    {
+      "&amp;", "&", "&lt;", "<", "&gt;", ">", "&quot;", "\"", "&#39;", "'", "&#96;", "`", "&nbsp;", "\u00A0", "&zwnj;", "\u200C",
+    };
+
+    /// <summary>
     /// True when jQuery would parse <paramref name="text"/>, a piece of only
     /// text, as HTML: it holds a line break, which Harlowe renders as
     /// <c>&lt;br&gt;</c>, a <c>&lt;</c>, or a match of <c>&amp;#?\w+;</c>.

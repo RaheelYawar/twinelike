@@ -104,11 +104,14 @@ namespace Harlowe.Runtime
       var priorFrame = context.CurrentCustomMacro;
       var priorConditional = context.LastConditional;
       var priorOutput = context.Output;
+      var priorPlace = context.EvaluatingOnly;
       var sealedOff = new RenderTreeBuilder();
       try
       {
         context.CurrentCustomMacro = frame;
         context.LastConditional = null;
+        // A custom macro in a link's passage name can still use (output-data:).
+        context.EvaluatingOnly = null;
         // Otherwise a (display:) in an argument here would write to the caller's page.
         context.Output = null;
         using (context.Store.PushIsolatedTempScope())
@@ -123,6 +126,7 @@ namespace Harlowe.Runtime
         context.CurrentCustomMacro = priorFrame;
         context.LastConditional = priorConditional;
         context.Output = priorOutput;
+        context.EvaluatingOnly = priorPlace;
         context.ExitCustomMacro();
       }
 

@@ -47,7 +47,7 @@ function renderBatch({ sources, style, seed }) {
       if (t === 'BR' || t === 'TW-CONSECUTIVE-BR') { out += '\n'; continue; }
       if (t === 'HR') { out += '⟦hr⟧'; continue; }
       // Twinelike prints a broken link's label plus an error, on purpose.
-      if (t === 'TW-BROKEN-LINK') { out += `${c.textContent}⟦error⟧`; continue; }
+      if (t === 'TW-BROKEN-LINK') { out += `${marked(c)}⟦error⟧`; continue; }
       const inner = marked(c);
       if (t === 'EM' || t === 'I') out += `⟦i:${inner}⟧`;
       else if (t === 'STRONG' || t === 'B') out += `⟦b:${inner}⟧`;
@@ -72,7 +72,7 @@ function renderBatch({ sources, style, seed }) {
       if (t === 'TW-ERROR') { out += `⟦error: ${c.textContent.slice(0, 200)}⟧`; continue; }
       if (t === 'TW-DIALOG') continue;
       // As in marked(): Twinelike prints a broken link's label plus an error.
-      if (t === 'TW-BROKEN-LINK') { out += `${c.textContent}⟦error⟧`; continue; }
+      if (t === 'TW-BROKEN-LINK') { out += `${plain(c)}⟦error⟧`; continue; }
       if (t === 'BR' || t === 'TW-CONSECUTIVE-BR') { out += '\n'; continue; }
       out += plain(c);
     }

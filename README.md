@@ -106,7 +106,7 @@ public interface IRenderOutput
 }
 ```
 
-New output channels arrive as optional interfaces, so an adapter only receives what it opted into. Today there is one: implement `ILinkLabelOutput` (`BeginLink(target)`/`EndLink()`) and `result.ReplayTo(output)` delivers a link whose label carries styling or other structure as a bracket around ordinary events. Without it, that link arrives as a plain `Link` with flattened text and still navigates. If you walk `Entries` instead of replaying them, set `session.OutputFeatures = OutputFeatures.LinkLabels` to see the brackets there.
+New output channels arrive as optional interfaces, so an adapter only receives what it opted into. Today there is one: implement `ILinkLabelOutput` (`BeginLink(target)`/`EndLink()`) and `result.ReplayTo(output)` delivers a link whose label carries styling, an image or other structure as a bracket around ordinary events. Without it, that link arrives as a plain `Link` with flattened text, or its target's name if it has none, and still navigates. If you walk `Entries` instead of replaying them, set `session.OutputFeatures = OutputFeatures.LinkLabels` to see the brackets there.
 
 ### Mapping to common engines
 
@@ -185,7 +185,7 @@ A story keeps the semantics of the Harlowe major it declares. `format-version` s
 | Property access (`'s`, `of`, `its`) | ✓ |
 | Ordinal indexing (`1st`, `last`, `Nthlast`) and ranges (`2ndto4th`, `1sttolast`); computed positions (`$a's (-1)`, `$a's ("last")`) and arrays of positions (`$a's (a: 1, 3)`, `$a's (range: 2, 3)`) | ✓ |
 | Hooks: anonymous `[…]`, `\|name>[…]`, `[…]<name\|`, unclosed `[=` | ✓ |
-| Twine links: `[[text->target]]`, `[[text\|target]]`, `[[target<-text]]`, bare `[[name]]` (markup, variables and images in the label show as written) | ⚠ |
+| Twine links: `[[text->target]]`, `[[text\|target]]`, `[[target<-text]]`, bare `[[name]]`, with markup, variables and images in the label, and targets worked out from markup such as `[[Go->$next]]` | ✓ |
 | Inline text styling: `''bold''`, `//italic//`, `~~strike~~`, `^^sup^^`, `*em*`, `**strong**` | ✓ |
 | Verbatim text in backticks, horizontal rules (`---`) | ✓ |
 | Bulleted and numbered lists (`* item`, `0. item`), sent as `Html` events | ✓ |
@@ -237,7 +237,7 @@ A story keeps the semantics of the Harlowe major it declares. `format-version` s
 | `(click:)` / `-replace` / `-append` / `-prepend` / `(click-rerun:)` / `(click-goto:)` / `(click-undo:)` | ✓ |
 | `(mouseover:)` and `-replace`/`-append`/`-prepend`/`-goto`/`-undo` variants | ✓ |
 | `(mouseout:)` and `-replace`/`-append`/`-prepend`/`-goto`/`-undo` variants | ✓ |
-| `(link:)`, `(link-replace:)`, `(link-reveal:)`, `(link-append:)`, `(link-repeat:)`, `(link-rerun:)`, `(link-goto:)`, `(link-undo:)` (labels as for Twine links) | ⚠ |
+| `(link:)`, `(link-replace:)`, `(link-reveal:)`, `(link-append:)`, `(link-repeat:)`, `(link-rerun:)`, `(link-goto:)`, `(link-undo:)` | ✓ |
 | `(link-reveal-goto:)`, `(cycling-link:)`, `(seq-link:)`, `(link-fullscreen:)`, `(link-storylet:)` | ✗ |
 | `(live:)`, `(stop:)`, `(after:)` — on the host's clock, through `StorySession.Tick` | ✓ |
 | `(event:)`, `(more:)`, `exits` | ✗ |

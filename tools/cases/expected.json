@@ -1,10 +1,10 @@
 {
   "snippets": {
-    "matched": 103450,
+    "matched": 103463,
     "compared": 103470
   },
   "macros": {
-    "matched": 2348,
+    "matched": 2349,
     "compared": 2406
   },
   "custom": {
@@ -86,5 +86,9 @@
   "link-t8n": {
     "matched": 1187,
     "compared": 1200
+  },
+  "labels": {
+    "matched": 227,
+    "compared": 227
   }
 }

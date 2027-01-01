@@ -6,8 +6,8 @@ What's left to test, game engines first. The bench compares Twinelike on desktop
 
 | Measure | Result |
 |---|---|
-| Unit tests | 7,047 pass on .NET 8 and on .NET Framework 4.8 |
-| Generated markup | 103,450 of 103,470 comparable snippets match 3.3.9 |
+| Unit tests | 7,143 pass on .NET 8 and on .NET Framework 4.8 |
+| Generated markup | 103,463 of 103,470 comparable snippets match 3.3.9 |
 | Style layers | 6,165 of 6,753 match. 401 of the misses are the half-wide `(align:)`, and 185 are divergence #68 |
 | Passage transitions on links | 1,187 of 1,200 match |
 | Recorded walks | Service Suspended, harlowe-demo and Early in the Morning match on all 1,449 steps. Files-005 matches 22 of 28, parting where it asks for `(input:)` |

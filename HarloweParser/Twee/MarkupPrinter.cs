@@ -142,15 +142,15 @@ namespace Harlowe.Twee
 
     /// <summary>
     /// Emits the canonical link form. <c>[[name]]</c> when <c>Text == Target</c>
-    /// (or the parser populated <c>Text</c> from <c>Target</c>); otherwise
-    /// <c>[[text-&gt;target]]</c>. The <c>&lt;-</c> form is never emitted —
+    /// or there's no <c>Text</c>; otherwise <c>[[text-&gt;target]]</c>, which
+    /// keeps an empty label empty. The <c>&lt;-</c> form is never emitted —
     /// the parser folds both arrow directions into the same AST shape so the
     /// canonical output picks one direction.
     /// </summary>
     public void Visit(LinkNode node)
     {
       _sb.Append("[[");
-      if (node.Text == node.Target || string.IsNullOrEmpty(node.Text))
+      if (node.Text == node.Target || node.Text == null)
       {
         _sb.Append(node.Target ?? string.Empty);
       }

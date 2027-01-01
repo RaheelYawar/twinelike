@@ -728,7 +728,7 @@ namespace Harlowe.Runtime
           // tagged label the pass arms, plus the reveal anchor the dispatch
           // fills (wrapping the label for the -replace variants, a sibling
           // otherwise, so replace's fill removes the link and the rest keep it).
-          builder.PlantLinkLabel(regionId, spec.LinkText, spec.LinkReplacesLabel);
+          BodyRenderer.PlantLink(builder, regionId, spec.LinkText, spec.LinkReplacesLabel, ctx);
           if (!spec.LinkReplacesLabel) builder.PlantAnchor(regionId);
         }
         else if (spec.Mode == null)

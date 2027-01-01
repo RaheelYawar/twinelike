@@ -702,8 +702,8 @@ namespace Harlowe
     /// hadn't played.</para>
     ///
     /// <para><b>What it can't see.</b> A <em>computed</em> target
-    /// (<c>(goto: $next)</c>) is beyond any static check and is skipped rather
-    /// than guessed at — those still surface as in-prose errors at render time.
+    /// (<c>(goto: $next)</c>, <c>[[Go-&gt;$next]]</c>) is beyond any static
+    /// check and is skipped rather than guessed at — those still surface as in-prose errors at render time.
     /// And a <em>wholly</em> unparseable passage is a synthetic stub with no
     /// references left to find, so nothing in it is reported here —
     /// <see cref="GetParseErrors"/> is what surfaces that passage. (A passage the
@@ -722,7 +722,18 @@ namespace Harlowe
         for (int j = 0; j < references.Count; j++)
         {
           var reference = references[j];
-          if (reference.Target != null && _passages.ContainsKey(reference.Target)) continue;
+          if (reference.Target != null)
+          {
+            if (!reference.IsMarkup || reference.NamesItself)
+            {
+              if (_passages.ContainsKey(reference.Target)) continue;
+            }
+            if (reference.IsMarkup)
+            {
+              if (!LinkTarget.TryGetName(reference.Target, Profile, out var name)) continue;
+              if (_passages.ContainsKey(name)) continue;
+            }
+          }
           broken.Add(new BrokenLink
           {
             PassageName = passage.Name,

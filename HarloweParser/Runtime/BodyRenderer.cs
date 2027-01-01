@@ -96,10 +96,12 @@ namespace Harlowe.Runtime
     /// <see cref="MacroContext.PendingGoto"/>. Safe with a null body or null
     /// children list.
     /// </summary>
-    public void Render(PassageBody body)
+    public void Render(PassageBody body) => RenderPiece(body, isLabel: false);
+
+    private void RenderPiece(PassageBody body, bool isLabel)
     {
       if (body == null || body.Children == null) return;
-      RenderWithStartups(null, body);
+      RenderWithStartups(null, body, isLabel);
     }
 
     /// <summary>
@@ -109,9 +111,10 @@ namespace Harlowe.Runtime
     /// <c>&lt;tw-include&gt;</c> element of its own, which closes what it left
     /// open as a browser closes it (see <see cref="HtmlPieces.BeginInclude"/>),
     /// and the passage after them. So any startup passage with content in it
-    /// makes the piece more than text, and its references are decoded.
+    /// makes the piece more than text, and its references are decoded. So does
+    /// the link element around a label, <paramref name="isLabel"/>.
     /// </summary>
-    internal void RenderWithStartups(IList<PassageBody> startups, PassageBody body)
+    internal void RenderWithStartups(IList<PassageBody> startups, PassageBody body, bool isLabel = false)
     {
       bool included = false;
       if (startups != null)
@@ -121,7 +124,7 @@ namespace Harlowe.Runtime
 
       _pieces.Begin();
       bool priorDecodes = _decodes;
-      _decodes = included || !IsPlainPiece(body?.Children);
+      _decodes = included || isLabel || !IsPlainPiece(body?.Children);
       if (included)
       {
         for (int i = 0; i < startups.Count; i++)
@@ -922,6 +925,7 @@ namespace Harlowe.Runtime
         return;
       }
       if (value.IsError) { _output.Error(value.ErrorMessage); return; }
+      if (RefusedInName(value)) return;
       // A bare changer can't be displayed: it attaches to what follows, or errors.
       if (value.Kind == HarloweValueKind.Changer)
       {
@@ -948,68 +952,188 @@ namespace Harlowe.Runtime
     }
 
     /// <summary>
-    /// A <c>[[…]]</c> link. A pure variable target (<c>[[Go-&gt;$next]]</c>) is
-    /// resolved through the store first — reference evaluates markup in the
-    /// passage-name position — then the target is existence-checked
-    /// (<see cref="MacroContext.PassageExists"/>, the same gate <c>(goto:)</c>
-    /// uses — null when no story is wired, as in standalone renderer tests, and
-    /// then skipped): a link to a passage that isn't there emits its label as
-    /// plain prose plus an in-prose error, and <em>no</em>
-    /// <see cref="IRenderOutput.Link"/> event at all, so nothing downstream can
-    /// make it clickable. That matters beyond cosmetics — a followed dead link
-    /// used to strand the session on a passage that doesn't exist and write that
-    /// name into the save, after which the blob could never be loaded again.
+    /// A <c>[[…]]</c> link or a <c>(link-goto:)</c>, following <c>link-goto</c>
+    /// in reference's <c>ts/macrolib/links.ts</c>. Its target is worked out
+    /// first (<see cref="ResolveTarget"/>), then its label renders as markup
+    /// inside the link, in a scope of its own, as a printed string does.
     ///
-    /// <para>Reference instead renders an unclickable red
-    /// <c>&lt;tw-broken-link&gt;</c> and no error (<c>ts/macrolib/links.ts</c>,
-    /// gated on <c>Passages.hasValid</c>). We have no HTML to give the host, and
-    /// modelling "broken link" as its own render channel isn't worth the surface
-    /// — so the un-navigable half is reproduced structurally and the visible half
-    /// through the error channel, which hosts already silence in production
-    /// builds if they want reference's quieter behaviour.</para>
+    /// <para>A target that isn't a passage (<see cref="MacroContext.PassageExists"/>,
+    /// which is null and skipped with no story wired, as in standalone renderer
+    /// tests) emits the label as prose plus an in-prose error, and <em>no</em>
+    /// <see cref="IRenderOutput.Link"/> event at all, so nothing downstream can
+    /// make it clickable. A followed dead link used to strand the session on a
+    /// passage that doesn't exist and write that name into the save, after
+    /// which the blob could never be loaded again. Reference instead renders an
+    /// unclickable red <c>&lt;tw-broken-link&gt;</c> and no error. We have no
+    /// HTML to give the host, and modelling "broken link" as its own render
+    /// channel isn't worth the surface, so the un-navigable half is reproduced
+    /// structurally and the visible half through the error channel, which hosts
+    /// already silence in production builds if they want reference's quieter
+    /// behaviour.</para>
     /// </summary>
     public void Visit(LinkNode node)
     {
-      string target = node.Target;
-      string text = node.Text;
+      // A link is a (link-goto:) command, which can't be in a passage name.
+      if (RefusedInName(isChanger: false)) return;
 
-      // Reference evaluates markup in the passage-name position before its
-      // validity gate ([[Go->$next]] — ts/macrolib/links.ts renders the name
-      // and takes its text), so a pure variable target resolves through the
-      // store here; the existence check below then sees the real passage name.
-      if (LinkNode.TryParseVariableTarget(target, out bool isTemp, out string varName))
+      string text = node.Text ?? node.Target;
+      if (string.IsNullOrEmpty(text))
       {
-        // A target that can't be read is an error in place of the whole link,
-        // label included, where a readable target naming no passage below is
-        // a broken link that keeps its label.
-        var value = _evaluator.ReadVariable(varName, isTemp);
-        if (value == null)
+        _output.Error(Macros.LinkMacroSupport.EmptyTextMessage);
+        return;
+      }
+      string target = string.IsNullOrEmpty(node.Target) ? text : node.Target;
+
+      // "if a passage exists with the unevaluated passage name of the link
+      // (for instance, "**Balcony**") then that's used instead", with the
+      // label as written if rendering it would make any elements.
+      bool verbatim = false;
+      if (text == target && _context.PassageExists != null && _context.PassageExists(text))
+      {
+        verbatim = MakesElements(text);
+      }
+      else
+      {
+        target = ResolveTarget(target, out string error);
+        if (error != null)
         {
-          _output.Error($"{(isTemp ? "_" : "$")}{varName} is not set");
+          _output.Error(error);
           return;
         }
-        if (value.IsError)
-        {
-          _output.Error(value.ErrorMessage);
-          return;
-        }
-        // A bare [[$next]] displays the resolved name too, as in reference
-        // (link text is rendered markup as well).
-        if (text == target) text = value.ToHarloweString();
-        target = value.ToHarloweString();
       }
 
-      // A label is inside reference's link element, so it's always decoded.
-      text = CharacterReferences.DecodeText(text);
       var missing = _context.MissingPassageError("link to", target);
       if (missing != null)
       {
-        if (!string.IsNullOrEmpty(text)) _output.Text(text);
+        var printed = BeginPrintedOutput();
+        ShowLabel(text, verbatim, _output);
+        printed?.EndWhitespace();
         _output.Error(missing.ErrorMessage);
         return;
       }
-      _output.Link(text, target);
+
+      if (verbatim || !MayContainMarkup(text))
+      {
+        _output.Link(verbatim ? text : CharacterReferences.DecodeText(text), target);
+        return;
+      }
+      var output = _output as ILinkLabelOutput ?? new OutputFeatureAdapter(_output);
+      output.BeginLink(target);
+      ShowLabel(text, false, output);
+      output.EndLink();
     }
+
+    private void ShowLabel(string text, bool verbatim, IRenderOutput output)
+    {
+      if (verbatim) output.Text(text);
+      else new BodyRenderer(output, _registry, _context, InsideCollapse, PrintsKeepWhitespace).RenderPrintedMarkup(text, isLabel: true);
+    }
+
+    /// <summary>
+    /// Plants the link of a <c>(link:)</c>-family macro with its label rendered
+    /// as markup, as reference writes it inside the <c>&lt;tw-link&gt;</c>, and
+    /// returns the label. See <see cref="Rendering.RenderTreeBuilder.BeginLinkLabel"/>.
+    /// </summary>
+    internal static Rendering.RenderHookNode PlantLink(Rendering.RenderTreeBuilder builder, string regionId, string text, bool revealReplacesLabel, MacroContext context)
+    {
+      var label = builder.BeginLinkLabel(regionId, revealReplacesLabel);
+      if (MayContainMarkup(text) && context.Invoker is MacroRegistry registry)
+      {
+        bool insideCollapse = context.UsesCollapsedWhitespace
+          && Rendering.RenderNodes.IsInsideCollapse(new List<Rendering.RenderNode> { builder.Root }, label, out _);
+        new BodyRenderer(builder, registry, context, insideCollapse).RenderPrintedMarkup(text, isLabel: true);
+      }
+      else
+      {
+        builder.Text(CharacterReferences.DecodeText(text));
+      }
+      builder.EndLinkLabel();
+      return label;
+    }
+
+    /// <summary>Shows a link's label where there's no link to put it in: a <c>(link-undo:)</c> or <c>(link-show:)</c> written to a plain sink.</summary>
+    internal static void PrintLabel(string text, IRenderOutput output, MacroContext context)
+    {
+      if (MayContainMarkup(text) && context.Invoker is MacroRegistry registry)
+        new BodyRenderer(output, registry, context).RenderPrintedMarkup(text, isLabel: true);
+      else
+        output.Text(CharacterReferences.DecodeText(text));
+    }
+
+    /// <summary>What a link's target is called in the errors for what it can't hold.</summary>
+    private const string PassageNamePlace = "a link's passage name";
+
+    /// <summary>
+    /// The passage a link's target names: the text it shows when it renders, as
+    /// in <c>[[Go-&gt;$next]]</c> or <c>[[Go-&gt;(either: "A", "B")]]</c>, which
+    /// is never on the page. Nothing in it may change the game, so a changer or
+    /// command there is an error, and <paramref name="error"/> is the first
+    /// error of any kind, which takes the whole link's place.
+    /// </summary>
+    private string ResolveTarget(string target, out string error)
+    {
+      error = null;
+      target = CharacterReferences.Unescape(target);
+      if (!MayContainMarkup(target)) return WithoutLineBreaks(CharacterReferences.DecodePiece(target));
+
+      var shown = new BufferedRenderOutput();
+      string priorPlace = _context.EvaluatingOnly;
+      _context.EvaluatingOnly = PassageNamePlace;
+      try
+      {
+        new BodyRenderer(shown, _registry, _context).RenderPrintedMarkup(target);
+      }
+      finally
+      {
+        _context.EvaluatingOnly = priorPlace;
+      }
+
+      var name = new System.Text.StringBuilder();
+      for (int i = 0; i < shown.Entries.Count; i++)
+      {
+        var entry = shown.Entries[i];
+        if (entry.Kind == BufferedRenderOutput.Kind.Error)
+        {
+          error = entry.Content;
+          return null;
+        }
+        if (entry.Kind == BufferedRenderOutput.Kind.Text) name.Append(entry.Content);
+      }
+      return WithoutLineBreaks(name.ToString());
+    }
+
+    /// <summary>The text of markup whose line breaks are each a <c>&lt;br&gt;</c>, which has none.</summary>
+    internal static string WithoutLineBreaks(string text) => text.Replace("\n", string.Empty);
+
+    /// <summary>
+    /// Reports a changer or command in markup that's only rendered for its text,
+    /// and returns true: reference's <c>evaluateOnly</c>, in <c>section.ts</c>'s
+    /// <c>runExpression</c>.
+    /// </summary>
+    private bool RefusedInName(bool isChanger)
+    {
+      if (_context.EvaluatingOnly == null) return false;
+      _output.Error($"I can't work out what {_context.EvaluatingOnly} should evaluate to, because it contains a {(isChanger ? "changer" : "command")}.");
+      return true;
+    }
+
+    private bool RefusedInName(HarloweValue value)
+      => (value.Kind == HarloweValueKind.Changer || value.Kind == HarloweValueKind.Command)
+        && RefusedInName(value.Kind == HarloweValueKind.Changer);
+
+    /// <summary>True when rendering <paramref name="text"/> would make anything but text.</summary>
+    private bool MakesElements(string text)
+    {
+      if (text.IndexOf('\n') >= 0) return true;
+      if (!MayContainMarkup(text)) return false;
+      var body = ParseMarkup(text, isLabel: false);
+      for (int i = 0; i < body.Children.Count; i++)
+        if (!(body.Children[i] is TextNode || body.Children[i] is CommentNode)) return true;
+      return false;
+    }
+
+    private PassageBody ParseMarkup(string source, bool isLabel)
+      => new Parsing.HarloweBodyParser().Parse(new Tokens.HarloweTokenizer(_context.Profile).Tokenize(source, startsMidLine: isLabel), source);
 
     public void Visit(ParseErrorNode node) => _output.Error(node.Message);
 
@@ -1304,6 +1428,12 @@ namespace Harlowe.Runtime
         }
       }
 
+      if (_context.EvaluatingOnly != null && BuiltinCommands.IsCommand(node.Name))
+      {
+        RefusedInName(isChanger: false);
+        return;
+      }
+
       var result = InvokeBuiltin(node.Name, args);
       // A custom command keeps its changer and saves through its source, and a
       // composed one needs both halves stamped. Other changers here are used
@@ -1371,6 +1501,8 @@ namespace Harlowe.Runtime
 
       // (goto:) and any macro that triggered a navigation aborts now.
       if (_context.RenderBlocked) return;
+
+      if (result != null && RefusedInName(result)) return;
 
       if (result != null && result.Kind == HarloweValueKind.Changer)
       {
@@ -2097,10 +2229,18 @@ namespace Harlowe.Runtime
     /// frame). A variable can print itself, so this shares the nested-render
     /// limits with <c>(display:)</c>; the depth error is reference's wording for
     /// the same situation.
+    ///
+    /// <para>A link's label renders the same way, but inside the link's own
+    /// element, so it's always more than text, with its references decoded, and
+    /// no list or rule starts at its start.</para>
     /// </summary>
-    private void RenderPrintedMarkup(string source)
+    private void RenderPrintedMarkup(string source, bool isLabel = false)
     {
-      if (!MayContainMarkup(source)) { _output.Text(CharacterReferences.DecodePiece(source)); return; }
+      if (!MayContainMarkup(source))
+      {
+        _output.Text(isLabel ? CharacterReferences.DecodeText(source) : CharacterReferences.DecodePiece(source));
+        return;
+      }
 
       var refusal = _context.EnterNestedRender(source.Length);
       if (refusal != NestedRenderRefusal.None)
@@ -2115,12 +2255,11 @@ namespace Harlowe.Runtime
       _context.LastConditional = null;
       try
       {
-        var tokens = new Tokens.HarloweTokenizer(_context.Profile).Tokenize(source);
-        var body = new Parsing.HarloweBodyParser().Parse(tokens, source);
+        var body = ParseMarkup(source, isLabel);
         using (_context.Store.PushTempScope())
           // Printed markup is where the print is written, so inside a span, or a
           // collapsing command's own output, a hook in it collapses where it lands.
-          new BodyRenderer(_output, _registry, _context, InsideCollapse, PrintsKeepWhitespace).Render(body);
+          new BodyRenderer(_output, _registry, _context, InsideCollapse, PrintsKeepWhitespace).RenderPiece(body, isLabel);
       }
       catch (HarloweParseException ex)
       {
@@ -2140,7 +2279,7 @@ namespace Harlowe.Runtime
     /// the doubled delimiters <c>''</c>, <c>//</c>, <c>~~</c>, <c>^^</c> and
     /// <c>--</c>, the last of which also covers a <c>---</c> rule.
     /// </summary>
-    private static bool MayContainMarkup(string text)
+    internal static bool MayContainMarkup(string text)
     {
       for (int i = 0; i < text.Length; i++)
       {

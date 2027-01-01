@@ -39,7 +39,7 @@ namespace Twinelike.Probe
           story.AddPassage(new HarlowePassage { Name = "b", RawBody = "B" });
           story.AddPassage(new HarlowePassage { Name = "test", RawBody = source });
           story.StartNode = story.GetPassage("test").Pid;
-          output.Add(Normalise(new StorySession(story, 42).Render(), style));
+          output.Add(Normalise(new StorySession(story, 42) { OutputFeatures = OutputFeatures.LinkLabels }.Render(), style));
         }
         catch (Exception e)
         {
@@ -69,6 +69,12 @@ namespace Twinelike.Probe
             if (raw != null) break;
             if (plain) sb.Append(e.Content);
             else sb.Append("⟦link:").Append(e.Content).Append('⟧');
+            break;
+          case BufferedRenderOutput.Kind.BeginLink:
+            if (raw == null && !plain) sb.Append("⟦link:");
+            break;
+          case BufferedRenderOutput.Kind.EndLink:
+            if (raw == null && !plain) sb.Append('⟧');
             break;
           case BufferedRenderOutput.Kind.Error:
             if (raw != null) break;

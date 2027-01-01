@@ -378,33 +378,36 @@ namespace Harlowe.Runtime.Rendering
     }
 
     /// <summary>
-    /// Plant a <c>(link:)</c>-family label at the current position: an
-    /// anonymous hook tagged <see cref="RenderHookNode.LabelRegionId"/> holding
-    /// the label text, which <see cref="InteractionPass"/> arms each pass —
+    /// Opens a <c>(link:)</c>-family label at the current position: an
+    /// anonymous hook tagged <see cref="RenderHookNode.LabelRegionId"/>, which
+    /// the label renders into until <see cref="EndLinkLabel"/>, and which <see cref="InteractionPass"/> arms each pass —
     /// the analogue of reference's created <c>&lt;tw-link&gt;</c>. When
     /// <paramref name="revealReplacesLabel"/> (<c>(link:)</c>/<c>(link-replace:)</c>),
     /// the label nests inside a reveal anchor so the dispatch's Replace fill
     /// removes the link along with showing the content; otherwise the caller
     /// plants any sibling anchor itself (<c>(link-undo:)</c> plants none — it
-    /// never reveals). Character references in the label are decoded. Returns
-    /// the label.
+    /// never reveals). Returns the label.
     /// </summary>
-    public RenderHookNode PlantLinkLabel(string regionId, string label, bool revealReplacesLabel)
+    internal RenderHookNode BeginLinkLabel(string regionId, bool revealReplacesLabel)
     {
-      var labelHook = new RenderHookNode { LabelRegionId = regionId };
-      // Inside reference's link element, a label's references are always decoded.
-      labelHook.Children.Add(new RenderTextNode { Content = CharacterReferences.DecodeText(label) });
+      var label = new RenderHookNode { LabelRegionId = regionId };
+      var into = Current;
       if (revealReplacesLabel)
       {
         var anchor = new RenderHookNode { RevealRegionId = regionId };
-        anchor.Children.Add(labelHook);
         Current.Children.Add(anchor);
+        into = anchor;
       }
-      else
-      {
-        Current.Children.Add(labelHook);
-      }
-      return labelHook;
+      into.Children.Add(label);
+      RenderNodes.StartBuilding(label, this);
+      _stack.Add(label);
+      return label;
+    }
+
+    /// <summary>Closes the label <see cref="BeginLinkLabel"/> opened.</summary>
+    internal void EndLinkLabel()
+    {
+      if (_stack.Count > 1) Pop();
     }
 
     public void BeginInteractive(InteractiveRegion region)

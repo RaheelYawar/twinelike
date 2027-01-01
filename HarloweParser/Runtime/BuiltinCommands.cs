@@ -66,6 +66,13 @@ namespace Harlowe.Runtime
     internal static CommandRole RoleOf(string macroName)
       => Table.TryGetValue(MacroNames.Normalize(macroName), out var entry) ? entry.Role : CommandRole.None;
 
+    /// <summary>True for a command, which an assignment such as <c>(set:)</c> isn't.</summary>
+    internal static bool IsCommand(string macroName)
+    {
+      var role = RoleOf(macroName);
+      return role != CommandRole.None && role != CommandRole.Operation;
+    }
+
     /// <summary>The spelling reference's messages use, whichever one the author wrote.</summary>
     internal static string CanonicalName(string macroName)
       => Table.TryGetValue(MacroNames.Normalize(macroName), out var entry) ? entry.Name : macroName;

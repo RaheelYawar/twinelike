@@ -138,13 +138,22 @@ namespace Harlowe.Tests.Runtime
     }
 
     [Fact]
-    public void LinkLabels_AreDecodedButNotTheirTargets()
+    public void LinkLabels_AndTargets_AreDecoded()
     {
-      var result = Render("[[a&amp b->x&amp;y]]", "x&amp;y", "o");
+      var result = Render("[[a&amp b->x&amp;y]]", "x&y", "o");
       var link = Find(result, BufferedRenderOutput.Kind.Link);
       Assert.Equal("a& b", link.Content);
-      Assert.Equal("x&amp;y", link.Target);
+      Assert.Equal("x&y", link.Target);
     }
+
+    [Theory]
+    [InlineData("[[go->a&#39;b]]", "a'b")]
+    [InlineData("[[go->&amp;copy]]", "&copy")]
+    [InlineData("[[go->&copy]]", "&copy")]
+    [InlineData("[[go->''&copy'']]", "\u00A9")]
+    [InlineData("[[go->&amp;eacute;]]", "\u00E9")]
+    public void ATarget_DecodesAsReferenceDoes(string body, string name)
+      => Assert.Equal(name, Find(Render(body, name, "o"), BufferedRenderOutput.Kind.Link).Target);
 
     [Fact]
     public void ABrokenLinksLabel_IsDecoded()

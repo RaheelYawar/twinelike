@@ -21,6 +21,11 @@ namespace Harlowe.Tokens
 
     private Stack<Frame> _modes;
     private bool _inLink;
+    // Inside a link whose content holds a lone `]`, where no separator counts.
+    private bool _linkIsWhole;
+    // True when the source follows something else on its line, as a link's label
+    // follows the link element's tag, so no list or rule starts at its start.
+    private bool _startsMidLine;
     private MarkupFronts _fronts;
 
     private bool _hasVerbatim;
@@ -84,8 +89,12 @@ namespace Harlowe.Tokens
     /// instance can be reused for multiple passages. A null input is treated as
     /// an empty string.
     /// </summary>
-    public IReadOnlyList<Token> Tokenize(string passageBody)
+    public IReadOnlyList<Token> Tokenize(string passageBody) => Tokenize(passageBody, startsMidLine: false);
+
+    /// <summary>As <see cref="Tokenize(string)"/>, for source that may follow something else on its line, where no list or rule can start.</summary>
+    internal IReadOnlyList<Token> Tokenize(string passageBody, bool startsMidLine)
     {
+      _startsMidLine = startsMidLine;
       _src = passageBody ?? string.Empty;
       _pos = 0;
       _line = 1;
@@ -94,6 +103,10 @@ namespace Harlowe.Tokens
       _modes = new Stack<Frame>();
       _modes.Push(new Frame { Mode = TokenizerMode.Body });
       _inLink = false;
+      _linkIsWhole = false;
+      _linkCloser = default;
+      _linkBracket = default;
+      _linkPipe = default;
       _fronts = new MarkupFronts();
       _hasVerbatim = false;
       _unfusedFrom = 0;
@@ -148,7 +161,7 @@ namespace Harlowe.Tokens
           // `|name>` the first bracket always belongs to that named hook,
           // because reference lexes `|name>[` as one token.
           bool named = _tokens.Count > 0 && _tokens[_tokens.Count - 1].Type == TokenType.HookNameRight;
-          if (!named && Peek(1) == '[' && Peek(2) != '[' && HasLinkCloserAhead())
+          if (!named && Peek(1) == '[' && Peek(2) != '[' && IsLinkAhead(out _linkIsWhole))
           {
             AdvanceN(2);
             _inLink = true;
@@ -265,7 +278,7 @@ namespace Harlowe.Tokens
     {
       get
       {
-        if (_tokens.Count == 0) return true;
+        if (_tokens.Count == 0) return !_startsMidLine;
         var last = _tokens[_tokens.Count - 1].Type;
         return last == TokenType.Newline || last == TokenType.HorizontalRule || last == TokenType.ListMarker;
       }
@@ -530,21 +543,51 @@ namespace Harlowe.Tokens
     }
 
     /// <summary>
-    /// Lookahead from a <c>[[</c> opener for a <c>]]</c> closer, matching
-    /// reference Harlowe's <c>passageLink</c> pattern (<c>[^\]]*\]\]</c>): the
-    /// interior admits any character except <c>]</c>, so the first <c>]</c>
-    /// encountered must begin the closer. Returns false (not a link) when the
-    /// closer is absent or a lone <c>]</c> appears first, so an unterminated
-    /// <c>[[</c> degrades to hook openers rather than swallowing the passage.
+    /// Whether the <c>[[</c> here opens a link, by reference's patterns in
+    /// <c>ts/markup/patterns.ts</c>. The link ends at the first <c>]]</c>, and
+    /// needs something before it. Without one the <c>[[</c> is two hook
+    /// openers, so an unterminated link doesn't swallow the passage.
+    ///
+    /// <para><c>passageLink</c> takes no <c>]</c> in either half, so content
+    /// with a lone one is only ever a <c>simpleLink</c>, which is
+    /// <paramref name="whole"/>: its label and target are all of it, arrows
+    /// included. Its <c>legacyText</c> has no <c>|</c>, so content with both
+    /// isn't a link. 3.3.9 reads <c>[[Part [1] x]]</c> as a link to "Part [1]
+    /// x", and <c>[[a]b|c]]</c> as hooks.</para>
     /// </summary>
-    private bool HasLinkCloserAhead()
+    private bool IsLinkAhead(out bool whole)
     {
-      for (int i = _pos + 2; i < _src.Length; i++)
+      whole = false;
+      int start = _pos + 2;
+      int closer = _linkCloser.Find(_src, "]]", start);
+      if (closer <= start) return false;
+      if (_linkBracket.Find(_src, "]", start) == closer) return true;
+      int pipe = _linkPipe.Find(_src, "|", start);
+      whole = pipe < 0 || pipe > closer;
+      return whole;
+    }
+
+    // Where the next `]]`, `]` and `|` are, kept between lookaheads so that
+    // many `[[` in a row don't each search the rest of the source.
+    private NextIndex _linkCloser;
+    private NextIndex _linkBracket;
+    private NextIndex _linkPipe;
+
+    /// <summary>The next place some text appears, remembered while the search moves forward through one source.</summary>
+    private struct NextIndex
+    {
+      private int _from;
+      private int _at;
+      private bool _searched;
+
+      public int Find(string source, string text, int from)
       {
-        if (_src[i] == ']')
-          return i + 1 < _src.Length && _src[i + 1] == ']';
+        if (_searched && from >= _from && (_at < 0 || _at >= from)) return _at;
+        _searched = true;
+        _from = from;
+        _at = from >= source.Length ? -1 : source.IndexOf(text, from, System.StringComparison.Ordinal);
+        return _at;
       }
-      return false;
     }
 
     /// <summary>
@@ -554,8 +597,9 @@ namespace Harlowe.Tokens
     /// <c>ts/markup/patterns.ts</c> is <c>either("\\-&gt;", "\\|")</c>, so the
     /// pipe form <c>[[Text|Passage]]</c> is a first-class link), and
     /// <see cref="TokenType.LinkArrowLeft"/>; everything else accumulates
-    /// into a single <see cref="TokenType.Text"/> run. Clears <c>_inLink</c>
-    /// when the closing <c>]]</c> is consumed.
+    /// into a single <see cref="TokenType.Text"/> run. In a whole link (see
+    /// <see cref="IsLinkAhead"/>) the separators are text too. Clears
+    /// <c>_inLink</c> when the closing <c>]]</c> is consumed.
     /// </summary>
     private void ScanLinkContent()
     {
@@ -568,19 +612,19 @@ namespace Harlowe.Tokens
         Emit(TokenType.LinkClose, "]]", startPos, startLine, startCol);
         return;
       }
-      if (MatchString("->"))
+      if (!_linkIsWhole && MatchString("->"))
       {
         AdvanceN(2);
         Emit(TokenType.LinkArrowRight, "->", startPos, startLine, startCol);
         return;
       }
-      if (_src[_pos] == '|')
+      if (!_linkIsWhole && _src[_pos] == '|')
       {
         Advance();
         Emit(TokenType.LinkArrowRight, "|", startPos, startLine, startCol);
         return;
       }
-      if (MatchString("<-"))
+      if (!_linkIsWhole && MatchString("<-"))
       {
         AdvanceN(2);
         Emit(TokenType.LinkArrowLeft, "<-", startPos, startLine, startCol);
@@ -590,7 +634,8 @@ namespace Harlowe.Tokens
       var sb = new StringBuilder();
       while (_pos < _src.Length)
       {
-        if (MatchString("]]") || MatchString("->") || MatchString("<-") || _src[_pos] == '|') break;
+        if (MatchString("]]")) break;
+        if (!_linkIsWhole && (MatchString("->") || MatchString("<-") || _src[_pos] == '|')) break;
         sb.Append(_src[_pos]);
         Advance();
       }
@@ -651,7 +696,7 @@ namespace Harlowe.Tokens
         case '[':
           // `[[a->b]]` is a link here as it is in prose (reference's
           // passageLink rule runs in both modes). Any other `[` opens a code hook.
-          if (Peek(1) == '[' && Peek(2) != '[' && HasLinkCloserAhead())
+          if (Peek(1) == '[' && Peek(2) != '[' && IsLinkAhead(out _linkIsWhole))
           {
             AdvanceN(2);
             _inLink = true;

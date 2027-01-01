@@ -124,10 +124,10 @@ namespace Harlowe.Tests
       => Assert.Equal(expected, Render(source));
 
     [Fact]
-    public void Links_AndMacros_DoNotTreatBracesAsMarkup()
+    public void LinkLabels_AndPrintedStrings_TreatBracesAsMarkup()
     {
-      Assert.Equal("{x}", LinkLabel(Session("[[{x}->Next]]", ("Next", "n")).Render()));
-      Assert.Equal("a", Render("(print: \"{a}\")")); // printed strings are markup
+      Assert.Equal("a b", LinkLabel(Session("[[{a   b}->Next]]", ("Next", "n")).Render()));
+      Assert.Equal("a", Render("(print: \"{a}\")"));
     }
 
     // ----- Revisions: whitespace follows where the hook was written -----

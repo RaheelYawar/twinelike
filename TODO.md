@@ -20,20 +20,7 @@ The tests and the bench run on desktop .NET, and `TEST-BENCH-PLAN.md` has the st
 
 In suggested order.
 
-### 1. Markup in link labels (M)
-
-3.3.9 renders a link's label as markup. Here it's plain text, so the player reads the source:
-
-| Written | 3.3.9 | Here |
-|---|---|---|
-| `[[<span class="k">go</span>->b]]` | `go` | `<span class="k">go</span>` |
-| `[[''go'' //now//->b]]` | **go** *now* | `''go'' //now//` |
-| `[[ask $name->b]]`, `(link: "ask $name")[…]` | `ask Bob` | `ask $name` |
-| `[[<img src="door.png">->b]]` | an image link | the tag as text |
-
-All 100 of egg.exe's links have a `<span>` label, and labels are 12 of the 20 generated snippets that still differ from 3.3.9. The output side is ready: `RenderLinkNode` is a container, and `ILinkLabelOutput` carries a structured label, which flattens to its text for a host without it. The fix is to render the label into that node as printed markup is rendered, macros included. `LinkNode.Text` stays as written, for `Branch`, Twee output and `GetBrokenLinks()`.
-
-### 2. Macros from the host (M)
+### 1. Macros from the host (M)
 
 A session builds a private `MacroRegistry`, so a game can't give a story macros for sound, an inventory or a scene change. `(track:)`, from the Harlowe Audio Library, shows the cost: it's missing in 69 of the 72 egg.exe passages a random walk reaches, and the only error in at least 66 of them. 10 of 156 surveyed public stories call it.
 
@@ -43,24 +30,24 @@ A session builds a private `MacroRegistry`, so a game can't give a story macros 
 - **Replays:** undo, redo and load render a turn again, so a macro that gives an item or plays a sound has to be able to tell a replay from the first time.
 - **Saves:** a saved value is Harlowe source, evaluated on load with the session's macros, and a changer is saved as the call that made it. So a host macro that makes a changer must run during a restore, and one with side effects mustn't. `MacroContext.IsRestoringSave` is internal today.
 
-### 3. Passage transitions from commands (S)
+### 2. Passage transitions from commands (S)
 
 A link tells the host how the page should change. The same `(transition-depart:)`, `(transition-arrive:)` or `(transition-time:)` on `(goto:)`, `(undo:)`, `(click-goto:)`, `(click-undo:)` or their mouse versions is lost: `(t8n-depart: "slide-left")(goto: "b")` reaches the host as plain text. A command has no layer to put it on, so it needs a field on `RenderResult`, read when `InPlace` is false.
 
-### 4. `bind` and the input controls (L)
+### 3. `bind` and the input controls (L)
 
 `(input-box:)`, `(input:)`, `(dropdown:)`, `(checkbox:)`, `(cycling-link:)`, `(seq-link:)` and `(meter:)`, with their `force-` and `-fullscreen` forms. Files-005, egg.exe and Lamplight use them. `bind` and `2bind` parse, but there's no `VarBind` value for them to make, so that comes first. Then:
 
 1. `(cycling-link:)` and `(seq-link:)` need no new channel, as each is a click region whose label changes.
 2. The rest need an optional output feature, built as `ARCHITECTURE.md` says ("A new render channel"): an event with the control's id, kind, value and options, and a session method that takes the player's value back. A `2bind` control also changes when the story sets its variable.
 
-### 5. Dialogs that stop the passage (L)
+### 4. Dialogs that stop the passage (L)
 
 `(prompt:)`, `(confirm:)`, `(alert:)` and `(dialog:)`. `(prompt:)` is the missing macro most surveyed stories use, 16 of 156. In 3.3.9 the passage stops at the call and carries on with the answer. A render here runs to its end in one call, and an engine can't wait inside a frame.
 
 One way that fits: end the render at the dialog, let the host ask, then render the turn from its start with the answers so far, as undo and load already do. A dialog in a click or timed hook needs the page as it was before that hook ran, which nothing keeps yet. This also settles divergence #52, the offer to delete a save that can't load.
 
-### 6. Smaller gaps
+### 5. Smaller gaps
 
 | Gap | 3.3.9 | Here | Size |
 |---|---|---|---|
@@ -127,7 +114,6 @@ Only the first is known to break a real story. Of the divergences, #43, #48 and 
 | `{[a ](print: "b")}` | `ab` | `a b`: a hook's last space survives before a printed value |
 | `a<br/>b` | Two line breaks | One |
 | `(print: 1` with no `)` | Prints as text | Error, and inside a hook it takes the hook's `]` too |
-| `[[a]b]]` | A link to `a]b` | The text `ab]` |
 | `` `<!-- ` --> `` | `<!--  -->`: the verbatim wins | A stray grave: the comment wins |
 
 `HtmlRenderOutput`, which only web hosts use, writes `text-align` on an inline span, where it does nothing, and its text styles aren't 3.3.9's. The timing of `blink`, `sway`, `buoy` and `fidget` differs, shadows are fixed black and white instead of the text's colour, and `blur` and `blurrier` can hide their text.

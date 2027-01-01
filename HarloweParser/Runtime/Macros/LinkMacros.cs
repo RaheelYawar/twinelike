@@ -167,12 +167,12 @@ namespace Harlowe.Runtime.Macros
       // there is nothing to arm — degrade to the visible label.
       if (!(context.Output is Rendering.RenderTreeBuilder builder))
       {
-        context.Output.Text(CharacterReferences.DecodeText(text));
+        BodyRenderer.PrintLabel(text, context.Output, context);
         return null;
       }
 
       string regionId = context.AllocateRegionId();
-      builder.PlantLinkLabel(regionId, text, revealReplacesLabel: false).IsUndoLabel = true;
+      BodyRenderer.PlantLink(builder, regionId, text, false, context).IsUndoLabel = true;
       context.Interactions.Add(new Interaction
       {
         Order = context.NextWrapOrder(),
@@ -228,17 +228,17 @@ namespace Harlowe.Runtime.Macros
   /// <summary>Shared first-argument validation for the <c>(link:)</c> family.</summary>
   internal static class LinkMacroSupport
   {
-    /// <summary>
-    /// Validate the link-text argument: a non-empty String. Reference's
-    /// <c>emptyLinkTextMessages</c> error on <c>""</c>.
-    /// </summary>
+    /// <summary>The first of reference's <c>emptyLinkTextMessages</c>.</summary>
+    internal const string EmptyTextMessage = "Links can't have empty strings for their displayed text.";
+
+    /// <summary>Validate the link-text argument: a non-empty String.</summary>
     public static HarloweValue ValidateText(HarloweValue value, string macroName, out string text)
     {
       text = null;
       if (value.Kind != HarloweValueKind.String)
         return HarloweValue.OfError($"{macroName} requires a String of link text as its first argument, got {value.Kind}");
       if (value.AsString.Length == 0)
-        return HarloweValue.OfError("Links can't have empty strings for their displayed text.");
+        return HarloweValue.OfError(EmptyTextMessage);
       text = value.AsString;
       return null;
     }

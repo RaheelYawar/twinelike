@@ -115,6 +115,9 @@ namespace Harlowe.Runtime
           // `(altered: via it + (str: pos), "A","B","C")` → "A1","B2","C3".
           _result = _store.Pos ?? HarloweValue.OfError("'pos' can only be used in lambdas that aren't 'when' lambdas.");
           break;
+        case "time" when _registry?.Context?.EvaluatingOnly != null:
+          _result = HarloweValue.OfError($"'time' can't be used in {_registry.Context.EvaluatingOnly}.");
+          break;
         case "time":
           _result = _context != null ? _context.Time : HarloweValue.OfError("'time' is unavailable outside a story session");
           break;

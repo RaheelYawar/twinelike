@@ -167,6 +167,13 @@ namespace Harlowe.Runtime
     /// <summary>True when the renderer should stop: a navigation is pending, or the running custom macro has produced its output.</summary>
     internal bool RenderBlocked => NavigationHalt || (CurrentCustomMacro != null && CurrentCustomMacro.Done);
 
+    /// <summary>
+    /// What's being worked out, such as "a link's passage name", while markup
+    /// renders only for its text, where a changer or command is an error. Null
+    /// otherwise. Reference's <c>evaluateOnly</c>.
+    /// </summary>
+    internal string EvaluatingOnly;
+
     /// <summary>True in the sandbox context a save is read back through, the only place the engine's own <c>(custom-command:)</c> macro runs.</summary>
     internal bool IsRestoringSave;
 

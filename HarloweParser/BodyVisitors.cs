@@ -171,9 +171,10 @@ namespace Harlowe
   /// idiom, and its target is just as absent — including lambda clauses
   /// (<c>(altered: via (display: "X"), …)</c>).</para>
   ///
-  /// <para><b>Only literals.</b> A computed target — <c>(goto: $next)</c>, or a
-  /// variable link target <c>[[Go-&gt;$next]]</c> — is beyond any static check
-  /// and is skipped rather than guessed at.</para>
+  /// <para><b>Only literals.</b> A computed target, as in <c>(goto: $next)</c>,
+  /// is beyond any static check and is skipped rather than guessed at. A link's
+  /// target is markup, so whether that's computed is for
+  /// <see cref="LinkTarget"/> to say, under the story's profile.</para>
   /// </summary>
   internal class ReferenceCollector : BodyWalker
   {
@@ -183,6 +184,8 @@ namespace Harlowe
       public string Target;
       public string LinkText;   // null for a macro reference
       public string MacroName;  // null for a [[…]] link
+      public bool IsMarkup;     // a link's target, which renders to the name
+      public bool NamesItself;  // the label is the target too
       public int Line;
       public int Column;
     }
@@ -215,13 +218,12 @@ namespace Harlowe
 
     public override void Visit(LinkNode node)
     {
-      // A variable target ([[Go->$next]]) is computed — resolved by the
-      // renderer at play time — so it's as undecidable here as (goto: $next).
-      if (LinkNode.TryParseVariableTarget(node.Target, out _, out _)) return;
       References.Add(new Reference
       {
         Target = node.Target,
         LinkText = node.Text,
+        IsMarkup = true,
+        NamesItself = node.Text == node.Target,
         Line = node.Line,
         Column = node.Column
       });
@@ -266,6 +268,8 @@ namespace Harlowe
       {
         Target = target,
         MacroName = macroName,
+        IsMarkup = which == TargetArg.SecondOrFirst,
+        NamesItself = index == 0 || (arguments[0] is LiteralNode text && text.Value as string == target),
         Line = line,
         Column = column
       });

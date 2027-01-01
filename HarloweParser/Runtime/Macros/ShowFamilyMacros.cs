@@ -85,15 +85,15 @@ namespace Harlowe.Runtime.Macros
       if (context.Output == null)
         return HarloweValue.OfError("(link-show:) can only be used in passage prose in this engine");
       // Outside a tree-building render there's nothing to arm: show the
-      // label, decoded as a planted one is.
+      // label, as a planted one shows.
       if (!(context.Output is RenderTreeBuilder builder))
       {
-        context.Output.Text(CharacterReferences.DecodeText(text));
+        BodyRenderer.PrintLabel(text, context.Output, context);
         return null;
       }
 
       string regionId = context.AllocateRegionId();
-      builder.PlantLinkLabel(regionId, text, revealReplacesLabel: false);
+      BodyRenderer.PlantLink(builder, regionId, text, false, context);
       builder.PlantAnchor(regionId);
       var hooks = args.GetRange(1, args.Count - 1);
       context.Interactions.Add(new Interaction

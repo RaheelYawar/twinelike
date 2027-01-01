@@ -1165,7 +1165,10 @@ namespace Harlowe.Parsing
     /// <c>ts/markup/patterns.ts</c>, right separators tried first): the rightmost
     /// <c>-&gt;</c>/<c>|</c> splits, else the leftmost <c>&lt;-</c>, and every
     /// unchosen separator stays literal text — <c>[[A-&gt;B-&gt;C]]</c> is the
-    /// display <c>A-&gt;B</c> linking to <c>C</c>.
+    /// display <c>A-&gt;B</c> linking to <c>C</c>. With nothing after a right
+    /// separator the label is the target too, as <c>(link-goto: "a", "")</c>
+    /// goes to "a"; with nothing before a left one the link has no label,
+    /// which is an error when it renders.
     /// </summary>
     private LinkNode ParseLink(TokenCursor cursor)
     {
@@ -1202,14 +1205,17 @@ namespace Harlowe.Parsing
       LinkNode node;
       if (lastRightSep >= 0)
         node = new LinkNode { Text = JoinPieces(pieces, 0, lastRightSep), Target = JoinPieces(pieces, lastRightSep + 1, pieces.Count) };
-      else if (firstLeftSep >= 0)
+      else if (firstLeftSep > 0)
         node = new LinkNode { Text = JoinPieces(pieces, firstLeftSep + 1, pieces.Count), Target = JoinPieces(pieces, 0, firstLeftSep) };
+      else if (firstLeftSep == 0)
+        node = new LinkNode { Text = string.Empty, Target = JoinPieces(pieces, 1, pieces.Count) };
       else
       {
         string whole = JoinPieces(pieces, 0, pieces.Count);
         node = new LinkNode { Text = whole, Target = whole };
       }
 
+      if (node.Target.Length == 0) node.Target = node.Text;
       node.Line = open.Line;
       node.Column = open.Column;
       return node;
