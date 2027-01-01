@@ -1,13 +1,11 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Text;
-using System.Text.Json;
 using System.Text.RegularExpressions;
 using Harlowe;
 using Harlowe.Runtime;
 
-namespace Twinelike.Probe
+namespace Twinelike.Cases
 {
   /// <summary>
   /// Plays walks recorded on real Harlowe (<c>record walks</c>) and writes the
@@ -40,39 +38,36 @@ namespace Twinelike.Probe
 
     /// <summary>
     /// Cases <c>{ cases: [{ id, file | passages + start, seed, steps }] }</c>,
-    /// where <c>file</c> is a story export relative to the cases file.
+    /// where <c>file</c> is a story export that <paramref name="readFile"/> reads
+    /// by its path, written relative to the cases file.
     /// </summary>
-    public static int Run(string casesFile, string outFile)
+    public static Dictionary<string, object> Play(Json cases, Func<string, string> readFile)
     {
-      string dir = Path.GetDirectoryName(Path.GetFullPath(casesFile));
-      using var doc = JsonDocument.Parse(File.ReadAllText(casesFile));
       var output = new Dictionary<string, object>();
-      foreach (var c in doc.RootElement.GetProperty("cases").EnumerateArray())
-        output[c.GetProperty("id").GetString()] = new Walks().Play(c, dir);
-      Program.WriteJson(outFile, output);
-      return 0;
+      foreach (var c in cases["cases"].Items) output[c["id"].Text] = new Walks().PlayOne(c, readFile);
+      return output;
     }
 
-    private List<object> Play(JsonElement c, string dir)
+    private List<object> PlayOne(Json c, Func<string, string> readFile)
     {
       var transcript = new List<object>();
-      var session = new StorySession(LoadStory(c, dir), c.GetProperty("seed").GetInt32());
+      var session = new StorySession(LoadStory(c, readFile), (int)c["seed"].Number);
       Snap snap = null;
-      foreach (var step in c.GetProperty("steps").EnumerateArray())
+      foreach (var step in c["steps"].Items)
       {
         RenderResult result;
         try
         {
-          switch (step.GetProperty("do").GetString())
+          switch (step["do"].Text)
           {
             case "start":
               result = session.Render();
               break;
             case "choose":
-              var choice = Find(snap, step.GetProperty("label").GetString(), step.GetProperty("event").GetString(), step.GetProperty("nth").GetInt32());
+              var choice = Find(snap, step["label"].Text, step["event"].Text, (int)step["nth"].Number);
               if (choice == null)
               {
-                transcript.Add(new Dictionary<string, object> { ["missingChoice"] = step.GetProperty("label").GetString() });
+                transcript.Add(new Dictionary<string, object> { ["missingChoice"] = step["label"].Text });
                 return transcript;
               }
               result = choice.Target != null ? session.Goto(choice.Target) : session.DispatchEvent(choice.Region);
@@ -87,7 +82,7 @@ namespace Twinelike.Probe
               break;
             default: // "wait": the recorder lets a second pass and settles, once per cycle.
               result = _current;
-              int cycles = step.GetProperty("cycles").GetInt32();
+              int cycles = (int)step["cycles"].Number;
               for (int k = 0; k < cycles; k++)
               {
                 Advance(session, 1000.0, ref result);
@@ -131,7 +126,7 @@ namespace Twinelike.Probe
       {
         Advance(session, 48, ref result);
         snap = Build(session, result);
-        string key = JsonSerializer.Serialize(snap.ToJson());
+        string key = Json.Write(snap.ToJson());
         same = key == last ? same + 1 : 0;
         last = key;
         if (same >= 3) break;
@@ -139,19 +134,18 @@ namespace Twinelike.Probe
       return snap;
     }
 
-    private static HarloweStory LoadStory(JsonElement c, string dir)
+    private static HarloweStory LoadStory(Json c, Func<string, string> readFile)
     {
-      if (c.TryGetProperty("file", out var file)) return LoadFile(Path.Combine(dir, file.GetString()));
+      if (c["file"].Exists) return LoadFile(c["file"].Text, readFile(c["file"].Text));
       var story = new HarloweStory { FormatVersion = "3.3.9" };
-      foreach (var p in c.GetProperty("passages").EnumerateObject())
-        story.AddPassage(new HarlowePassage { Name = p.Name, RawBody = p.Value.GetString() });
-      story.StartNode = story.GetPassage(c.GetProperty("start").GetString()).Pid;
+      foreach (var p in c["passages"].Members)
+        story.AddPassage(new HarlowePassage { Name = p.Key, RawBody = p.Value.Text });
+      story.StartNode = story.GetPassage(c["start"].Text).Pid;
       return story;
     }
 
-    private static HarloweStory LoadFile(string path)
+    private static HarloweStory LoadFile(string path, string text)
     {
-      string text = File.ReadAllText(path);
       return path.EndsWith(".twee", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".tw", StringComparison.OrdinalIgnoreCase)
         ? new Harlowe.Twee.TweeReader().Read(text)
         : new HarloweStory(text);

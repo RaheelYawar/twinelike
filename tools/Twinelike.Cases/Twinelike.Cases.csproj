@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Plays the bench's cases: strings in, strings out, so the probe and a
+       game engine's test player share it and each handles its own files. It
+       targets what engines load and uses no reflection, which trimming and
+       ahead-of-time compilers break. Not shipped. -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\Twinelike.csproj" />
+  </ItemGroup>
+</Project>

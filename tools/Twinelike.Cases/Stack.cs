@@ -5,14 +5,14 @@ using System.Threading;
 using Harlowe;
 using Harlowe.Runtime;
 
-namespace Twinelike.Probe
+namespace Twinelike.Cases
 {
   /// <summary>
-  /// Deep recursion of every kind the runtime bounds, run on a thread with a
+  /// Deep recursion of every kind the runtime bounds, to run on a thread with a
   /// small stack. A stack overflow kills the process rather than throwing, so
-  /// the caller runs each shape in its own process and reads the exit code.
+  /// run each shape in a process of its own where you can, and tell by its end.
   /// </summary>
-  internal static class Stack
+  public static class Stack
   {
     // Initialised in this order: BuildShapes fills Order.
     private static readonly List<string> Order = new List<string>();
@@ -106,16 +106,13 @@ namespace Twinelike.Probe
       return sb.ToString();
     }
 
-    public static int List()
-    {
-      foreach (var name in Order) Console.WriteLine(name);
-      return 0;
-    }
+    /// <summary>The shapes' names, in order.</summary>
+    public static IReadOnlyList<string> Names => Order;
 
-    /// <summary>Renders one shape on a <paramref name="stackKb"/> KB stack and prints the error count.</summary>
-    public static int Run(string shape, int stackKb)
+    /// <summary>Renders one shape on a <paramref name="stackKb"/> KB stack and gives <c>ok</c> and its error count, or null for no such shape.</summary>
+    public static string Run(string shape, int stackKb)
     {
-      if (!Shapes.TryGetValue(shape, out var body)) { Console.Error.WriteLine("no shape " + shape); return 2; }
+      if (!Shapes.TryGetValue(shape, out var body)) return null;
       string result = null;
       var thread = new Thread(() =>
       {
@@ -135,8 +132,7 @@ namespace Twinelike.Probe
       }, stackKb * 1024);
       thread.Start();
       thread.Join();
-      Console.WriteLine(result);
-      return 0;
+      return result;
     }
   }
 }

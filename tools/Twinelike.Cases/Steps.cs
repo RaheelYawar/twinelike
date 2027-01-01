@@ -1,12 +1,10 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Text;
-using System.Text.Json;
 using Harlowe;
 using Harlowe.Runtime;
 
-namespace Twinelike.Probe
+namespace Twinelike.Cases
 {
   /// <summary>
   /// Cases played a step at a time: the page's text after each click, each
@@ -18,35 +16,21 @@ namespace Twinelike.Probe
   {
     private const string NoSuchLink = "(no such link)";
 
-    private sealed class ClickCase
-    {
-      public string source { get; set; }
-      public List<int> clicks { get; set; }
-    }
-
-    private sealed class LiveCase
-    {
-      public string source { get; set; }
-      public List<double> steps { get; set; }
-      public Dictionary<string, int> clicks { get; set; }
-      public Dictionary<string, bool> holds { get; set; }
-    }
-
     /// <summary>Cases <c>{ source, clicks: [linkIndex, …] }</c>, passage <c>test</c> alone, as <c>record clicks</c> plays them.</summary>
-    public static int Clicks(string casesFile, string outFile)
+    public static List<List<string>> Clicks(Json cases)
     {
-      var cases = JsonSerializer.Deserialize<List<ClickCase>>(File.ReadAllText(casesFile));
       var output = new List<List<string>>();
-      foreach (var c in cases)
+      foreach (var c in cases.Items)
       {
         var story = new HarloweStory { FormatVersion = "3.3.9" };
-        story.AddPassage(new HarlowePassage { Name = "test", RawBody = c.source });
+        story.AddPassage(new HarlowePassage { Name = "test", RawBody = c["source"].Text });
         story.StartNode = story.GetPassage("test").Pid;
         var session = new StorySession(story, 42);
         var result = session.Render();
         var log = new List<string> { Text(result) };
-        foreach (int n in c.clicks ?? new List<int>())
+        foreach (var click in c["clicks"].Items)
         {
+          int n = (int)click.Number;
           var links = Links(result);
           if (n >= links.Count) { log.Add(NoSuchLink); continue; }
           result = Click(session, links[n]);
@@ -54,8 +38,7 @@ namespace Twinelike.Probe
         }
         output.Add(log);
       }
-      Program.WriteJson(outFile, output);
-      return 0;
+      return output;
     }
 
     /// <summary>
@@ -65,23 +48,22 @@ namespace Twinelike.Probe
     /// Nth link, counted as <see cref="Links"/> counts them. <c>debug: true</c>
     /// plays the case in debug mode.
     /// </summary>
-    public static int Nav(string casesFile, string outFile)
+    public static List<List<string>> Nav(Json cases)
     {
-      using var doc = JsonDocument.Parse(File.ReadAllText(casesFile));
       var output = new List<List<string>>();
-      foreach (var c in doc.RootElement.EnumerateArray())
+      foreach (var c in cases.Items)
       {
         var story = new HarloweStory { FormatVersion = "3.3.9" };
-        foreach (var p in c.GetProperty("passages").EnumerateObject())
+        foreach (var p in c["passages"].Members)
         {
-          var tags = new List<string>(p.Value[0].GetString().Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries));
-          story.AddPassage(new HarlowePassage { Name = p.Name, RawBody = p.Value[1].GetString(), Tags = tags });
+          var tags = new List<string>(p.Value.Items[0].Text.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries));
+          story.AddPassage(new HarlowePassage { Name = p.Key, RawBody = p.Value.Items[1].Text, Tags = tags });
         }
         var go = new List<string>();
-        foreach (var g in c.GetProperty("go").EnumerateArray()) go.Add(g.GetString());
+        foreach (var g in c["go"].Items) go.Add(g.Text);
         story.StartNode = story.GetPassage(go[0]).Pid;
         var session = new StorySession(story, 42);
-        session.DebugMode = c.TryGetProperty("debug", out var debug) && debug.ValueKind == JsonValueKind.True;
+        session.DebugMode = c["debug"].IsTrue;
         var log = new List<string>();
         RenderResult shown = null;
         for (int i = 0; i < go.Count; i++)
@@ -109,8 +91,7 @@ namespace Twinelike.Probe
         }
         output.Add(log);
       }
-      Program.WriteJson(outFile, output);
-      return 0;
+      return output;
     }
 
     /// <summary>
@@ -118,14 +99,13 @@ namespace Twinelike.Probe
     /// ticking in 16 ms frames as the browser's fake clock runs animation frames.
     /// A click fires at the start of its step; a hold presses input for the whole step.
     /// </summary>
-    public static int Live(string casesFile, string outFile)
+    public static List<List<string>> Live(Json cases)
     {
-      var cases = JsonSerializer.Deserialize<List<LiveCase>>(File.ReadAllText(casesFile));
       var output = new List<List<string>>();
-      foreach (var c in cases)
+      foreach (var c in cases.Items)
       {
         var story = new HarloweStory { FormatVersion = "3.3.9" };
-        story.AddPassage(new HarlowePassage { Name = "test", RawBody = c.source });
+        story.AddPassage(new HarlowePassage { Name = "test", RawBody = c["source"].Text });
         story.AddPassage(new HarlowePassage { Name = "b", RawBody = "B(print: time)" });
         story.AddPassage(new HarlowePassage { Name = "c", RawBody = "(live: 100ms)[c(stop:)]" });
         story.StartNode = story.GetPassage("test").Pid;
@@ -133,17 +113,19 @@ namespace Twinelike.Probe
         var current = session.Render();
         var log = new List<string> { Text(current) };
         double now = 0, nextFrame = 16;
-        for (int i = 0; i < c.steps.Count; i++)
+        var steps = c["steps"].Items;
+        for (int i = 0; i < steps.Count; i++)
         {
           string step = i.ToString(System.Globalization.CultureInfo.InvariantCulture);
-          if (c.clicks != null && c.clicks.TryGetValue(step, out int n))
+          if (c["clicks"][step].Exists)
           {
             var links = Links(current);
+            int n = (int)c["clicks"][step].Number;
             if (n < links.Count) current = Click(session, links[n]);
             else log.Add(NoSuchLink);
           }
-          double until = now + c.steps[i];
-          bool held = c.holds != null && c.holds.TryGetValue(step, out bool h) && h;
+          double until = now + steps[i].Number;
+          bool held = c["holds"][step].IsTrue;
           while (nextFrame <= until)
           {
             var r = session.Tick(16, held);
@@ -155,8 +137,7 @@ namespace Twinelike.Probe
         }
         output.Add(log);
       }
-      Program.WriteJson(outFile, output);
-      return 0;
+      return output;
     }
 
     private static string Text(RenderResult result)

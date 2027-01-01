@@ -6,13 +6,13 @@ What's left to test, game engines first. The bench compares Twinelike on desktop
 
 | Measure | Result |
 |---|---|
-| Unit tests | 7,143 pass on .NET 8 and on .NET Framework 4.8 |
+| Unit tests | 7,165 pass on .NET 8 and on .NET Framework 4.8 |
 | Generated markup | 103,463 of 103,470 comparable snippets match 3.3.9 |
 | Style layers | 6,566 of 6,753 match, and 185 of the misses are divergence #68 |
 | Passage transitions | 1,187 of 1,200 match on links, and all 228 from commands |
 | Recorded walks | Service Suspended, harlowe-demo and Early in the Morning match on all 1,449 steps. Files-005 matches 22 of 28, parting where it asks for `(input:)` |
 | Reference's own specs | 5,737 of the 7,001 checks that need no browser pass. Real 3.3.9 passes 6,732 |
-| `twinelike.dll`, fully trimmed or compiled with Native AOT | The same output as a normal build on all 133,021 bench cases. Done by hand on 2026-12-28 |
+| `twinelike.dll`, fully trimmed or compiled with Native AOT | The same output as a normal build on every bench case and walk. `verify.mjs --publish trimmed` and `aot` check it |
 
 The other suites' counts are in `tools/cases/expected.json`.
 
@@ -24,26 +24,21 @@ CI builds and runs the unit tests, so a push can lose matches without failing. `
 
 The ratchet counts matches per suite, so one gain can hide one loss. Recording each case's result would catch that, with a reason beside each deliberate mismatch.
 
-### 2. A trimmed and Native AOT run (S)
-
-Unity's IL2CPP and [Godot's iOS export](https://godotengine.org/article/platform-state-in-csharp-for-godot-4-2/), which uses Native AOT, strip unused code and compile ahead of time. .NET can do both on any desktop, so this is the cheapest warning that a change would break them. Add a flag to `verify.mjs` that publishes the probe each way and plays every suite. The probe has to stop reading its cases with reflection first, because that's what trimming breaks.
-
-### 3. A Unity bench (M)
+### 2. A Unity bench (M)
 
 This is the proof the library needs before a Unity host is worth writing.
 
-1. Move the case player out of `tools/Twinelike.Probe` into a small `netstandard2.0` library that takes and returns strings, so each engine only handles its own files.
-2. Make a Unity project with the Release `twinelike.dll` in `Assets/Plugins`, copied by a script that checks its hash.
-3. Build a Windows IL2CPP player with managed stripping at High. Run it with `-batchmode`, reading cases from `StreamingAssets` and writing results to a file. Edit-mode tests run on Mono, so they prove nothing about IL2CPP.
-4. Compare its results with .NET's on the `clicks`, `nav`, `live`, `after`, `collapse`, `revisions` and `styles` suites, and on a Service Suspended walk.
-5. Run the `--stack` shapes in the player and on a phone. The limits are measured on .NET against 512 KB, and IL2CPP's frames may be bigger.
-6. Once there's a TextMeshPro adapter, set the text, find a link with `TMP_TextUtilities.FindIntersectingLink`, and click it.
+1. Make a Unity project with the Release `twinelike.dll` and `Twinelike.Cases.dll` in `Assets/Plugins`, copied by a script that checks its hash.
+2. Build a Windows IL2CPP player with managed stripping at High. Run it with `-batchmode`, reading cases from `StreamingAssets` and writing results to a file. Edit-mode tests run on Mono, so they prove nothing about IL2CPP.
+3. Compare its results with .NET's on the `clicks`, `nav`, `live`, `after`, `collapse`, `revisions` and `styles` suites, and on a Service Suspended walk.
+4. Run the `--stack` shapes in the player and on a phone. The limits are measured on .NET against 512 KB, and IL2CPP's frames may be bigger.
+5. Once there's a TextMeshPro adapter, set the text, find a link with `TMP_TextUtilities.FindIntersectingLink`, and click it.
 
-### 4. A Godot export (S)
+### 3. A Godot export (S)
 
 A Godot project that plays the same suites headless and exits with a status code: first as an exported desktop build, then on Android, which Godot 4.7 calls experimental for C#. In CI, `chickensoft-games/setup-godot` installs the engine.
 
-### 5. A story crawler (M)
+### 4. A story crawler (M)
 
 Random walks of real stories, checking only what must always hold: nothing throws or hangs, and an undo, a redo and a save and load at every step bring back the same page. Real stories have never tested those four together. It also ranks missing macros by the passages they break. A throwaway version, 80 walks of up to 150 steps per story, gave this on 2026-12-28:
 
@@ -60,7 +55,7 @@ Random walks of real stories, checking only what must always hold: nothing throw
 
 Random walks rarely finish a story, so each needs a hand-written walkthrough of its main path too. `tools/pins.json` has each story's source and licence, and `tools/README.md` the rules for egg.exe and Sand-dancer.
 
-### 6. A nightly run (S)
+### 5. A nightly run (S)
 
 Walks, specs, fuzzing, stack checks and the engine benches, with one page ranking the failures by how many stories they block. A case that differs between two identical runs goes into quarantine rather than failing the run.
 

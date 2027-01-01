@@ -40,13 +40,13 @@ function firstDiff(a, b) {
  * Per walk set: steps compared, by kind of difference, and which passages always
  * match. A difference in prose leaves a walk valid; only a lost choice ends it.
  */
-export async function verifyWalks(probe, counts, expected) {
+export async function verifyWalks(probe, counts, expected, outDir) {
   const dir = join(CACHE, 'walks');
   const sets = existsSync(dir) ? readdirSync(dir).filter(f => f.endsWith('.cases.json')).map(f => f.slice(0, -'.cases.json'.length)) : [];
   if (!sets.length) { console.log('no walks recorded: run "node record.mjs walks" first'); return true; }
   let ok = true;
   for (const set of sets) {
-    const out = join(CACHE, 'ours', 'walks', `${set}.json`);
+    const out = join(outDir, `${set}.json`);
     probe('walks', join(dir, `${set}.cases.json`), out);
     const H = JSON.parse(readFileSync(join(dir, `${set}.real.json`), 'utf8'));
     const T = JSON.parse(readFileSync(out, 'utf8'));

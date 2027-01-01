@@ -1,13 +1,11 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Text;
-using System.Text.Json;
 using System.Text.RegularExpressions;
 using Harlowe;
 using Harlowe.Runtime;
 
-namespace Twinelike.Probe
+namespace Twinelike.Cases
 {
   /// <summary>
   /// Renders each snippet as passage <c>test</c>, beside a passage <c>b</c>, and
@@ -27,12 +25,12 @@ namespace Twinelike.Probe
   /// </summary>
   internal static class Markup
   {
-    public static int Run(string casesFile, string outFile, string style)
+    public static List<string> Play(Json cases, string style)
     {
-      var cases = JsonSerializer.Deserialize<List<string>>(File.ReadAllText(casesFile));
-      var output = new List<string>(cases.Count);
-      foreach (var source in cases)
+      var output = new List<string>(cases.Items.Count);
+      foreach (var c in cases.Items)
       {
+        string source = c.Text;
         try
         {
           var story = new HarloweStory { FormatVersion = "3.3.9" };
@@ -46,8 +44,7 @@ namespace Twinelike.Probe
           output.Add("⟦threw:" + e.GetType().Name + "⟧");
         }
       }
-      Program.WriteJson(outFile, output);
-      return 0;
+      return output;
     }
 
     private static string Normalise(RenderResult result, string style)

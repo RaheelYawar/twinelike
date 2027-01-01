@@ -11,7 +11,15 @@
     <InvariantGlobalization>true</InvariantGlobalization>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
+  <!-- The bench's publish flag sets this. Setting PublishTrimmed or PublishAot on
+       the command line would reach the netstandard2.0 projects, which refuse it. -->
+  <PropertyGroup Condition="'$(PublishProbe)' != ''">
+    <PublishTrimmed>true</PublishTrimmed>
+    <TrimMode>full</TrimMode>
+    <PublishAot Condition="'$(PublishProbe)' == 'aot'">true</PublishAot>
+  </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\Twinelike.csproj" />
+    <ProjectReference Include="..\Twinelike.Cases\Twinelike.Cases.csproj" />
   </ItemGroup>
 </Project>

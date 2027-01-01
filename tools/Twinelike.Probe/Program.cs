@@ -2,9 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
-using System.Text.Encodings.Web;
-using System.Text.Json;
 using System.Threading;
+using Twinelike.Cases;
 
 namespace Twinelike.Probe
 {
@@ -30,11 +29,6 @@ namespace Twinelike.Probe
       "  timecase <case.txt>                          run one fuzz case and time it\n" +
       "  stack [<shape> <stack-kb>]                   list the shapes, or run one on a small stack";
 
-    internal static readonly JsonSerializerOptions Json = new JsonSerializerOptions
-    {
-      Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
-    };
-
     private static int Main(string[] args)
     {
       Console.OutputEncoding = new UTF8Encoding(false);
@@ -51,22 +45,6 @@ namespace Twinelike.Probe
       string command = args.Length > 0 ? args[0] : "";
       switch (command)
       {
-        case "markup" when args.Length >= 3:
-          return Markup.Run(args[1], args[2], args.Length > 3 ? args[3] : "markup");
-        case "clicks" when args.Length == 3:
-          return Steps.Clicks(args[1], args[2]);
-        case "nav" when args.Length == 3:
-          return Steps.Nav(args[1], args[2]);
-        case "live" when args.Length == 3:
-          return Steps.Live(args[1], args[2]);
-        case "styles" when args.Length == 3:
-          return Styles.Run(args[1], args[2]);
-        case "link-t8n" when args.Length == 3:
-          return Styles.LinkTransitions(args[1], args[2]);
-        case "moves" when args.Length == 3:
-          return Moves.Run(args[1], args[2]);
-        case "walks" when args.Length == 3:
-          return Walks.Run(args[1], args[2]);
         case "specs" when args.Length == 5:
           return Specs.Run(args[1], args[2], args[3], args[4]);
         case "fuzz" when args.Length >= 5:
@@ -76,17 +54,40 @@ namespace Twinelike.Probe
         case "timecase" when args.Length == 2:
           return Fuzz.TimeCase(args[1]);
         case "stack" when args.Length == 1 || args.Length == 3:
-          return args.Length == 1 ? Stack.List() : Stack.Run(args[1], int.Parse(args[2]));
+          return args.Length == 1 ? ListShapes() : RunShape(args[1], int.Parse(args[2]));
         default:
+          if ((args.Length == 3 || args.Length == 4) && Play(command, args[1], args[2], args.Length == 4 ? args[3] : null)) return 0;
           Console.Error.WriteLine(Usage);
           return 2;
       }
     }
 
-    internal static void WriteJson(string path, object value)
+    private static bool Play(string command, string casesFile, string outFile, string style)
+    {
+      string folder = Path.GetDirectoryName(Path.GetFullPath(casesFile));
+      string output = CasePlayer.Play(command, File.ReadAllText(casesFile), style, file => File.ReadAllText(Path.Combine(folder, file)));
+      if (output != null) Write(outFile, output);
+      return output != null;
+    }
+
+    private static int ListShapes()
+    {
+      foreach (string name in Stack.Names) Console.WriteLine(name);
+      return 0;
+    }
+
+    private static int RunShape(string shape, int stackKb)
+    {
+      string result = Stack.Run(shape, stackKb);
+      if (result == null) Console.Error.WriteLine("no shape " + shape);
+      else Console.WriteLine(result);
+      return result == null ? 2 : 0;
+    }
+
+    private static void Write(string path, string text)
     {
       Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path)));
-      File.WriteAllText(path, JsonSerializer.Serialize(value, Json), new UTF8Encoding(false));
+      File.WriteAllText(path, text, new UTF8Encoding(false));
     }
   }
 }

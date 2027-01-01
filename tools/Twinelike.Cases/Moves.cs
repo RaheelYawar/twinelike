@@ -1,11 +1,9 @@
 using System.Collections.Generic;
-using System.IO;
-using System.Text.Json;
-using System.Text.Json.Serialization;
+using System.Globalization;
 using Harlowe;
 using Harlowe.Runtime;
 
-namespace Twinelike.Probe
+namespace Twinelike.Cases
 {
   /// <summary>
   /// How the page shown leaves and the next one arrives when a step changes
@@ -15,44 +13,37 @@ namespace Twinelike.Probe
   /// </summary>
   internal static class Moves
   {
-    private sealed class Case
-    {
-      [JsonPropertyName("source")] public string Source { get; set; }
-      [JsonPropertyName("passages")] public Dictionary<string, string> Passages { get; set; }
-      [JsonPropertyName("step")] public string Step { get; set; }
-    }
-
-    public static int Run(string casesFile, string outFile)
+    /// <summary>Cases <c>{ source, passages?: { name: text }, step }</c>, where the step is <c>load</c>, <c>click</c>, <c>hover</c>, <c>leave</c> or <c>wait N</c>.</summary>
+    public static List<string> Play(Json cases)
     {
       var output = new List<string>();
-      foreach (var c in JsonSerializer.Deserialize<List<Case>>(File.ReadAllText(casesFile))) output.Add(After(c));
-      Program.WriteJson(outFile, output);
-      return 0;
+      foreach (var c in cases.Items) output.Add(After(c));
+      return output;
     }
 
-    private static string After(Case c)
+    private static string After(Json c)
     {
+      string step = c["step"].Text;
       var story = new HarloweStory { FormatVersion = "3.3.9" };
       story.AddPassage(new HarlowePassage { Name = "b", RawBody = "B" });
-      story.AddPassage(new HarlowePassage { Name = "test", RawBody = c.Source });
-      if (c.Passages != null)
-        foreach (var p in c.Passages) story.AddPassage(new HarlowePassage { Name = p.Key, RawBody = p.Value });
+      story.AddPassage(new HarlowePassage { Name = "test", RawBody = c["source"].Text });
+      foreach (var p in c["passages"].Members) story.AddPassage(new HarlowePassage { Name = p.Key, RawBody = p.Value.Text });
       story.StartNode = story.GetPassage("b").Pid;
       var session = new StorySession(story, 42) { OutputFeatures = OutputFeatures.LinkLabels };
       var shown = session.Render();
 
       var link = new List<StyleSpec>();
       RenderResult next;
-      if (c.Step == "load") next = session.Goto("test");
+      if (step == "load") next = session.Goto("test");
       else
       {
         shown = session.Goto("test");
-        next = c.Step switch
+        next = step switch
         {
           "click" => Click(session, shown, out link),
           "hover" => Fire(session, shown, InteractionKind.MouseOver),
           "leave" => Fire(session, shown, InteractionKind.MouseOut),
-          _ => Wait(session, double.Parse(c.Step.Substring("wait ".Length))),
+          _ => Wait(session, double.Parse(step.Substring("wait ".Length), CultureInfo.InvariantCulture)),
         };
       }
       if (next == null || next.InPlace) return "(stayed)";

@@ -6,7 +6,8 @@ The evidence that Twinelike plays stories the way Harlowe 3.3.9 does. Everything
 pins.json             third-party inputs: format.js and stories by URL, commit and SHA-256, the reference by node
 character-references.mjs  writes Twinelike's character reference table from WHATWG's entities.json
 cases/                our snippet cases, what real 3.3.9 showed for them, and the expected match counts
-Twinelike.Probe/      Twinelike's side: plays cases, walks and specs through StorySession
+Twinelike.Cases/      Twinelike's side: plays cases and walks through StorySession, strings in and strings out, so a game engine can run it too
+Twinelike.Probe/      the command line around it, with the specs and the fuzzer
 bench/                Node: verify, fetch, record, specs
 .cache/               gitignored: fetched inputs, recordings, and each run's output
 ```
@@ -28,6 +29,7 @@ This builds the probe, runs every case set in `cases/suites.json` and prints how
 | `--walks` | Seeded random walks of the pinned stories, recorded on real Harlowe |
 | `--specs` | Reference Harlowe's own specs, under both profiles, beside real 3.3.9's results |
 | `--all` | All of the above |
+| `--publish trimmed` or `aot` | Nothing: it plays the suites on a probe with unused code stripped, or compiled ahead of time as well, as Unity's IL2CPP and Godot's iOS export do. Run it after a normal run, which it must match result for result. `aot` needs a C++ toolchain |
 
 `--only snippets,lists` runs some suites, and `--show N` prints more differences.
 

@@ -14,7 +14,7 @@ The tests and the bench run on desktop .NET, and `TEST-BENCH-PLAN.md` has the st
 
 - **Godot:** [C# in Godot 4.7](https://docs.godotengine.org/en/4.7/tutorials/scripting/c_sharp/index.html#c-platform-support) runs on Windows, macOS and Linux, is experimental on Android and iOS, and can't export to the web.
 - **Unity:** nothing has run there yet, so [that comes first](#unity), then the gaps below.
-- **Stripped builds:** Unity's IL2CPP and Godot's iOS export remove unused code and compile ahead of time. The nearest evidence for both is good: the Release `twinelike.dll`, fully trimmed or compiled with .NET's Native AOT, gives the same output as a normal build on all 133,021 bench cases, with no warnings from the library.
+- **Stripped builds:** Unity's IL2CPP and Godot's iOS export remove unused code and compile ahead of time. The nearest evidence for both is good: the Release `twinelike.dll`, fully trimmed or compiled with .NET's Native AOT, gives the same output as a normal build on every bench case and walk, with no warnings from the library.
 
 ## Library gaps any host hits
 
@@ -61,7 +61,7 @@ A story's stylesheet is kept in `StoryStylesheet` but not applied, so a story th
 
 Nothing has run in Unity yet. In order:
 
-1. **Prove the runtime in an IL2CPP player**, its stack use on a phone included: step 3 of `TEST-BENCH-PLAN.md`. The library has no reflection, `dynamic`, threads or `unsafe` code of its own, so it shouldn't need a `link.xml`. Add one only if this fails.
+1. **Prove the runtime in an IL2CPP player**, its stack use on a phone included: step 2 of `TEST-BENCH-PLAN.md`. The library has no reflection, `dynamic`, threads or `unsafe` code of its own, so it shouldn't need a `link.xml`. Add one only if this fails.
 2. **Write the text adapter.** [TextMeshPro has tags](https://docs.unity3d.com/Packages/com.unity.ugui@2.0/manual/TextMeshPro/RichTextSupportedTags.html) for bold, italic, underline, strikethrough, superscript, colour, opacity, size, font, alignment, highlight and links. It has none for shadows, outlines, blurs, borders, boxes or lists, so those need objects of their own. It reads tags in prose too, so story text goes inside `<noparse>`.
 3. **Write the host around it:** `Tick` from `Update`, in milliseconds; an `ISaveStorage` over `Application.persistentDataPath`; an importer for `.html` and `.twee`; and link ids that say whether a click goes to `Goto` or `DispatchEvent`.
 4. **Package it** for the Package Manager, with `twinelike.dll`, `twinelike.xml` and `THIRD-PARTY-NOTICES.txt`.
@@ -124,7 +124,7 @@ The timings and stack sizes are from 2026-11-26 unless dated.
 
 ## Upkeep
 
-- **Run the bench in CI, on .NET 10**, then add the trimmed and Native AOT run: steps 1 and 2 of `TEST-BENCH-PLAN.md`. .NET 8 left support on 2026-11-10.
+- **Run the bench in CI, on .NET 10**, trimmed and Native AOT runs included: step 1 of `TEST-BENCH-PLAN.md`. .NET 8 left support on 2026-11-10.
 - **Release.** `CHANGELOG.md` has everything since 0.3.0 (2026-11-26) waiting under Unreleased.
 - **Pin a 3.3.9 source snapshot** beside the 4.0 one, since a Harlowe 3 bug report needs its own ground truth.
 - **Mark broken links in every recorder.** `record.mjs`'s `clicks`, `nav` and `live` don't add the error that `markup` gives a broken link, so a case with one can't match. None is committed yet.

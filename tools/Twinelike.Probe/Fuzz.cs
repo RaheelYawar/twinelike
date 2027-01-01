@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Text;
 using System.Text.Json;
@@ -206,6 +207,7 @@ namespace Twinelike.Probe
       if (session.LoadGame("a")) session.Render();
     }
 
+    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Only names a crash in a report, which a stripped build can leave as a question mark.")]
     private static string Key(Exception e)
     {
       string frame = "?";

@@ -1,13 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.IO;
-using System.Text.Json;
 using System.Text.RegularExpressions;
 using Harlowe;
 using Harlowe.Runtime;
 
-namespace Twinelike.Probe
+namespace Twinelike.Cases
 {
   /// <summary>
   /// What the style layers around one piece of text come to. Each snippet
@@ -21,13 +19,12 @@ namespace Twinelike.Probe
     /// in the words <c>record styles</c> uses for the elements there. A layer
     /// that styles nothing is left out, as an element without CSS is.
     /// </summary>
-    public static int Run(string casesFile, string outFile)
+    public static List<object> Play(Json cases)
     {
-      var cases = JsonSerializer.Deserialize<List<string>>(File.ReadAllText(casesFile));
-      var output = new List<object>(cases.Count);
-      foreach (var source in cases)
+      var output = new List<object>(cases.Items.Count);
+      foreach (var source in cases.Items)
       {
-        var layers = LayersAroundX(AfterB(source));
+        var layers = LayersAroundX(AfterB(source.Text));
         if (layers == null) { output.Add("(no x)"); continue; }
         var described = new List<string>();
         double size = 1;
@@ -38,8 +35,7 @@ namespace Twinelike.Probe
         }
         output.Add(described);
       }
-      Program.WriteJson(outFile, output);
-      return 0;
+      return output;
     }
 
     /// <summary>
@@ -48,20 +44,18 @@ namespace Twinelike.Probe
     /// gives a host: the last marked layer around the link or in its label that
     /// sets each, or Harlowe's own.
     /// </summary>
-    public static int LinkTransitions(string casesFile, string outFile)
+    public static List<string> LinkTransitions(Json cases)
     {
-      var cases = JsonSerializer.Deserialize<List<string>>(File.ReadAllText(casesFile));
-      var output = new List<string>(cases.Count);
-      foreach (var source in cases)
+      var output = new List<string>(cases.Items.Count);
+      foreach (var source in cases.Items)
       {
-        var layers = LayersOfFirstLink(AfterB(source));
+        var layers = LayersOfFirstLink(AfterB(source.Text));
         if (layers == null) { output.Add("(no passage followed)"); continue; }
         var (depart, arrive, time) = PassageTransitionOf(layers);
         if (depart == "instant" && arrive == "instant") time = 0;
         output.Add(depart + " " + arrive + " " + Number(time, 0));
       }
-      Program.WriteJson(outFile, output);
-      return 0;
+      return output;
     }
 
     /// <summary>The passage transition that the marked layers of a link come to.</summary>
@@ -98,7 +92,7 @@ namespace Twinelike.Probe
       {
         if (e.Kind == BufferedRenderOutput.Kind.PushStyle) open.Add(e.Style);
         else if (e.Kind == BufferedRenderOutput.Kind.PopStyle) open.RemoveAt(open.Count - 1);
-        else if ((e.Kind == BufferedRenderOutput.Kind.Text || e.Kind == BufferedRenderOutput.Kind.Link) && e.Content.Contains('x')) return open;
+        else if ((e.Kind == BufferedRenderOutput.Kind.Text || e.Kind == BufferedRenderOutput.Kind.Link) && e.Content.IndexOf('x') >= 0) return open;
       }
       return null;
     }
