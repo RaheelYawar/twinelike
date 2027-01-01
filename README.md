@@ -106,7 +106,7 @@ public interface IRenderOutput
 }
 ```
 
-New output channels arrive as optional interfaces, so an adapter only receives what it opted into. Today there is one: implement `ILinkLabelOutput` (`BeginLink(target)`/`EndLink()`) and `result.ReplayTo(output)` delivers a link whose label carries styling, an image or other structure as a bracket around ordinary events. Without it, that link arrives as a plain `Link` with flattened text, or its target's name if it has none, and still navigates. If you walk `Entries` instead of replaying them, set `session.OutputFeatures = OutputFeatures.LinkLabels` to see the brackets there.
+New output channels arrive as optional interfaces, so an adapter only receives what it opted into. Today there is one: implement `ILinkLabelOutput` (`BeginLink(target)`/`EndLink()`) and `result.ReplayTo(output)` delivers a link whose label carries styling, an image or other structure as a bracket around ordinary events. Without it, that link arrives as a plain `Link` with flattened text, or its target's name if it only has HTML such as an image, and still navigates. If you walk `Entries` instead of replaying them, set `session.OutputFeatures = OutputFeatures.LinkLabels` to see the brackets there.
 
 ### Mapping to common engines
 
@@ -384,7 +384,7 @@ The DTOs also break out their fields — `PassageName` / `Line` / `Column` / `De
 
 **`GetCompatibilityNotices()`** is empty for a story declaring a Harlowe major this library implements. It speaks up when there's nothing to lock onto — no `format-version` at all, one too new to recognise, one that isn't a version number, or a pre-3.x one (clamped to Harlowe 3, the oldest major reproduced here) — and when a host override has set the story's own declaration aside.
 
-Links themselves fail safe: a `[[…]]` whose target doesn't exist renders its label as plain prose and emits **no link event at all**, so it can't be clicked into a passage that isn't there.
+Links themselves fail safe: a `[[…]]` whose target doesn't exist renders its label without a link around it, then an error, and emits **no link event at all**, so it can't be clicked into a passage that isn't there.
 
 ## License
 

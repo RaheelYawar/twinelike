@@ -89,6 +89,9 @@ namespace Harlowe.Tests.Runtime
     [InlineData("[[* item->b]]", "[* item>b]")]
     [InlineData("(link: \"* item\")[x]", "{* item}")]
     [InlineData("[[a\n* item->b]]", "[a\n<ul><li>item</li></ul>>b]")]
+    [InlineData("[[0. item->b]]", "[0. item>b]")]
+    [InlineData("[[a\n0. item->b]]", "[a\n<ol><li>item</li></ol>>b]")]
+    [InlineData("(link: \"a\n0. item\")[x]", "{a\n<ol><li>item</li></ol>}")]
     public void ALabel_StartsMidLine_SoNoListStartsThere(string body, string shown) => Assert.Equal(shown, Render(body));
 
     [Fact]
@@ -156,6 +159,41 @@ namespace Harlowe.Tests.Runtime
     public void AnEmptiedLabel_StaysEmptyForAFlatHost()
       => Assert.Equal("[>b]", Shown(new StorySession(Story("[[go->b]](replace: ?link)[]")).Render()));
 
+    /// <summary>A host given HTML, but only flat links: what it's given as text is escaped like any other, and a style isn't something to see.</summary>
+    [Theory]
+    [InlineData("[[<img src=\"door.png\">->Cake & Tea]]", "[Cake &amp; Tea>Cake & Tea]")]
+    [InlineData("[[''  ''->b]]", "[  >b]")]
+    [InlineData("[[''go''->b]]", "[go>b]")]
+    public void AFlatHtmlHost_GetsTheSameLabelEscaped(string body, string shown)
+    {
+      var flat = new BufferedRenderOutput();
+      Session(body, ("Cake & Tea", "")).Render().ReplayTo(new HtmlRenderOutput(new PlainOutput(flat)));
+      var link = Assert.Single(flat.Entries);
+      Assert.Equal(shown, $"[{link.Content}>{link.Target}]");
+    }
+
+    /// <summary>A host with the eight core members alone.</summary>
+    private sealed class PlainOutput : IRenderOutput
+    {
+      private readonly IRenderOutput _into;
+      public PlainOutput(IRenderOutput into) => _into = into;
+      public void Text(string content) => _into.Text(content);
+      public void Html(string rawHtml) => _into.Html(rawHtml);
+      public void Link(string text, string target) => _into.Link(text, target);
+      public void Error(string message) => _into.Error(message);
+      public void PushStyle(StyleSpec style) => _into.PushStyle(style);
+      public void PopStyle() => _into.PopStyle();
+      public void BeginInteractive(InteractiveRegion region) => _into.BeginInteractive(region);
+      public void EndInteractive() => _into.EndInteractive();
+    }
+
+    [Fact]
+    public void ALabelRevealedInACollapsedHook_Collapses()
+    {
+      var session = Session("{(link: \"k\")[(link: \"a   ''b''\")[x]]}");
+      Assert.Equal("{a b(b)}", Shown(session.DispatchEvent(FirstRegion(session.Render()))));
+    }
+
     // ----- targets -----
 
     [Theory]
@@ -172,6 +210,8 @@ namespace Harlowe.Tests.Runtime
     [InlineData("(set: $m to (macro: [(output-data: \"b\")]))[[go->($m:)]]")]
     [InlineData("(link-goto: \"go\", \"(str: 'b')\")")]
     [InlineData("[[go->b\n]]")]
+    [InlineData("[[go->0. b]]")]
+    [InlineData("(set: $p to (partial: \"str-repeated\", 1))[[go->($p: \"b\")]]")]
     public void ATarget_IsTheTextItsMarkupShows(string body) => Assert.EndsWith("[go>b]", Render(body));
 
     [Theory]
@@ -182,8 +222,18 @@ namespace Harlowe.Tests.Runtime
     [InlineData("(set: $m to (macro: [(output:)[b]]))[[go->($m:)]]", "command")]
     [InlineData("(set: $c to (text-style: \"bold\"))[[go->$c]]", "changer")]
     [InlineData("[[(if: true)[yes]->b]]", "changer")]
+    [InlineData("(set: $p to (partial: \"goto\", \"b\"))[[go->($p:)]]", "command")]
+    [InlineData("(set: $p to (partial: \"print\", \"b\"))[[go->($p:)]]", "command")]
     public void ACommandOrChanger_CantBeInATarget(string body, string what)
       => Assert.Equal($"!I can't work out what a link's passage name should evaluate to, because it contains a {what}.!", Render(body));
+
+    [Fact]
+    public void ATempVariableSetInATarget_StaysSet()
+    {
+      Assert.Equal("[go>b] b", Render("[[go->(set: _t to \"b\")_t]] _t"));
+      Assert.Equal("[go>b] b", Render("(set: _t to \"a\")[[go->(set: _t to \"b\")_t]] _t"));
+      Assert.Equal("[b>b] !_t is not set!", Render("[[(set: _t to \"b\")_t->b]] _t"));
+    }
 
     [Fact]
     public void Time_CantBeInATarget()
@@ -205,9 +255,18 @@ namespace Harlowe.Tests.Runtime
     {
       Assert.Equal("[**Balcony**>**Balcony**]", Render("[[**Balcony**]]", ("**Balcony**", "x")));
       Assert.Equal("[Part [1] x>Part [1] x]", Render("[[Part [1] x]]", ("Part [1] x", "x")));
+      Assert.Equal("[a&lt;i&gt;>a&lt;i&gt;]", Render("[[a&lt;i&gt;]]", ("a&lt;i&gt;", "x")));
       // With a label of its own, the target is markup again.
       Assert.Contains("'Balcony' because it doesn't exist", Render("[[go->**Balcony**]]", ("**Balcony**", "x")));
       Assert.Equal("[b(b)>b]", Render("[[''b'']]"));
+    }
+
+    [Fact]
+    public void CheckingALongPassageName_CountsAgainstTheRenderBudget()
+    {
+      string name = "''" + new string('a', 50000) + "''";
+      string shown = Render("(set: $n to (passages:)'s 1st's name)(for: each _i, ...(range: 1, 1000))[(link-goto: $n)]", (name, ""));
+      Assert.Contains("Printing stopped", shown);
     }
 
     [Fact]
@@ -219,6 +278,9 @@ namespace Harlowe.Tests.Runtime
     [InlineData("[[|b]]")]
     [InlineData("[[b<-]]")]
     [InlineData("[[<-b]]")]
+    [InlineData("(if: false)[[->b]]")]
+    [InlineData("(text-style: \"bold\")[[->b]]")]
+    [InlineData("(t8n: \"dissolve\")[[->b]]")]
     public void AnEmptyLabel_IsAnError(string body)
       => Assert.Equal("!Links can't have empty strings for their displayed text.!", Render(body));
 
@@ -267,7 +329,28 @@ namespace Harlowe.Tests.Runtime
     [InlineData("[[**Balcony**]]", 0)]
     [InlineData("(link-goto: \"**Balcony**\")", 0)]
     [InlineData("[[go->**Balcony**]]", 1)]
+    [InlineData("(link-goto: \"b\", \"\")", 0)]
+    [InlineData("(link-goto: \"c\", \"\")", 1)]
+    [InlineData("(link-goto: $next, \"\")", 0)]
     public void GetBrokenLinks_ReadsTargetsAsMarkup(string body, int broken)
       => Assert.Equal(broken, Story(body, ("**Balcony**", "")).GetBrokenLinks().Count);
+
+    [Theory]
+    [InlineData("[[go->0. b]]")]
+    [InlineData("[[go->{ b }]]")]
+    [InlineData("[[go->{missing}]]")]
+    [InlineData("[[go->`b\n`]]")]
+    [InlineData("[[go->(note) &copy]]")]
+    [InlineData("[[go->(note) &copy;]]")]
+    [InlineData("(link-goto: \"go\", \"|h)[x]b\")")]
+    [InlineData("(link-goto: \"go\", \"|h)[x]missing\")")]
+    [InlineData("(link-goto: \"go\", \"[&copy]\")")]
+    public void GetBrokenLinks_AgreesWithPlaying(string body)
+    {
+      var story = Story(body, ("(note) &copy", ""), ("&copy", ""));
+      var result = new StorySession(story).Render();
+      bool broken = result.Entries.Exists(e => e.Kind == BufferedRenderOutput.Kind.Error);
+      Assert.Equal(broken ? 1 : 0, story.GetBrokenLinks().Count);
+    }
   }
 }

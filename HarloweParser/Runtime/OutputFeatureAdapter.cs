@@ -28,6 +28,10 @@ namespace Harlowe.Runtime
   {
     private readonly IRenderOutput _inner;
 
+    // How a target shown as a label's text is escaped for the wrapped output, as
+    // an adapter in front of this one has done to all other text. Null when it isn't.
+    private readonly System.Func<string, string> _escape;
+
     // The wrapped output's link-label support; null when labels are lowered here.
     private readonly ILinkLabelOutput _linkLabels;
 
@@ -40,11 +44,12 @@ namespace Harlowe.Runtime
     private List<string> _labelErrors;
 
     /// <summary>Wrap <paramref name="inner"/>, forwarding each feature it implements and lowering the rest.</summary>
-    public OutputFeatureAdapter(IRenderOutput inner) : this(inner, lowerLinkLabels: false) { }
+    public OutputFeatureAdapter(IRenderOutput inner, System.Func<string, string> escape = null) : this(inner, lowerLinkLabels: false, escape: escape) { }
 
-    private OutputFeatureAdapter(IRenderOutput inner, bool lowerLinkLabels)
+    private OutputFeatureAdapter(IRenderOutput inner, bool lowerLinkLabels, System.Func<string, string> escape = null)
     {
       _inner = inner;
+      _escape = escape;
       _linkLabels = lowerLinkLabels ? null : inner as ILinkLabelOutput;
     }
 
@@ -115,6 +120,16 @@ namespace Harlowe.Runtime
       else _labelHasHtml = true;
     }
 
+    /// <summary>
+    /// A tag standing for a style or a region, from an adapter that writes those
+    /// as HTML. A flat label drops it like the style, where the author's own HTML
+    /// counts as something to see.
+    /// </summary>
+    internal void StyleTag(string tag)
+    {
+      if (_labelDepth == 0) _inner.Html(tag);
+    }
+
     public void Link(string text, string target)
     {
       if (_labelDepth > 0) _labelText.Append(text);
@@ -182,7 +197,8 @@ namespace Harlowe.Runtime
       _labelText = null;
       _labelErrors = null;
 
-      _inner.Link(_labelHasHtml && string.IsNullOrWhiteSpace(text) ? target : text, target);
+      if (_labelHasHtml && string.IsNullOrWhiteSpace(text)) text = _escape == null ? target : _escape(target);
+      _inner.Link(text, target);
       if (errors == null) return;
       for (int i = 0; i < errors.Count; i++) _inner.Error(errors[i]);
     }

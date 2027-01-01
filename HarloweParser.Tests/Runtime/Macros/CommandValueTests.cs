@@ -435,5 +435,22 @@ namespace Harlowe.Tests.Runtime.Macros
       var result = Render($"(set: $m to (partial: '{spelling}', 1))");
       Assert.Contains("isn't the name of a built-in macro", Assert.Single(Errors(result)));
     }
+
+    [Theory]
+    [InlineData("(set: $p to (partial: 'print', 'b'))(set: $c to ($p:))x", "x")]
+    [InlineData("(set: $p to (partial: 'print', 'b'))(set: $c to ($p:))$c$c", "bb")]
+    [InlineData("(set: $p to (partial: 'print', 'b'))(print: ($p:))", "[A (print:) command]")]
+    [InlineData("(set: $p to (partial: 'goto', 'b'))(set: $c to ($p:))x", "x")]
+    [InlineData("(set: $p to (partial: 'goto', 'b'))x($p:)y", "B")]
+    [InlineData("(set: $p to (partial: 'show'))(set: $c to ($p: ?a))|a)[x]$c", "x")]
+    public void ACommandMadeByPartial_IsAValueToo(string source, string expected) => AssertRenders(source, expected);
+
+    [Fact]
+    public void ACommandMadeByPartial_TakesAChanger()
+    {
+      var result = Render("(set: $p to (partial: 'print', 'b'))(text-style: 'bold')($p:)");
+      Assert.Empty(Errors(result));
+      Assert.Contains(result.Entries, e => e.Kind == BufferedRenderOutput.Kind.PushStyle && e.Style.Bold);
+    }
   }
 }

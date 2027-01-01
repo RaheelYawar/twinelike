@@ -58,6 +58,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- **A command made by `(partial:)` is a value until it reaches prose**, as in 3.3.9. `(set: $c to ($p:))` ran it there and then, so one made from `(goto:)` left the passage, and a changer couldn't attach to it.
+- **A numbered list starts in printed markup that has no other markup**, such as `(print: "0. one")`.
 - **The names in one `(text-style:)` replace each other as in 3.3.9.** `"none"` clears the names before it, so `(text-style: "italic", "none")` is plain and `(text-style: "bold", "none", "italic")` is italic, where `"none"` did nothing beside other names. Of two that set the same thing, such as `"blink"` and `"shudder"`, the later stays. And `(text-style: "none")` after `(button:)` leaves the button, at full width.
 - **A changer in front of a custom command wins over the command's own**, as in 3.3.9: after `(set: $m to (macro: [(output:)+(text-colour: red)[x]]))`, `(text-colour: blue)($m:)` is blue, where it was red.
 - **A `(link-undo:)`'s own changer is outside what's put on the link**, as on every other link in 3.3.9, so `(enchant: ?link, (text-colour: red))(text-colour: blue)(link-undo: "Back")` is red, where it was blue. A `(transition:)` attached to it plays on its second string rather than on the link, unless a `(click:)` or hover macro beside it shows the link later, when it plays then, on `(link-show:)`'s link too. A `(change:)` of the link goes with it when its second string takes its place. A click that shows the command after `(forget-undos:)` shows the link it was when it ran, where it showed the second string.

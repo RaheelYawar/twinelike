@@ -257,6 +257,8 @@ namespace Harlowe
         default: index = arguments.Count > 1 ? 1 : 0; break;   // SecondOrFirst
       }
       if (index >= arguments.Count) return;
+      // An empty target means the label, as in 3.3.9.
+      if (which == TargetArg.SecondOrFirst && index == 1 && arguments[1] is LiteralNode second && second.Value as string == string.Empty) index = 0;
 
       if (!(arguments[index] is LiteralNode literal)) return;   // computed target — unknowable
       if (literal.Kind != LiteralKind.String) return;

@@ -106,6 +106,29 @@ namespace Harlowe.Runtime.Rendering
 
     private IRenderContainer Current => _stack[_stack.Count - 1];
 
+    // Whether the base sits in a collapsing span, found when first asked for.
+    private bool? _baseInCollapse;
+
+    /// <summary>
+    /// True when whitespace written here collapses: see
+    /// <see cref="RenderNodes.IsInsideCollapse"/>. It reads the open containers,
+    /// so its cost doesn't grow with the page, and searches the tree at most
+    /// once, for a base that isn't the page itself.
+    /// </summary>
+    internal bool InsideCollapse
+    {
+      get
+      {
+        for (int i = _stack.Count - 1; i >= 0; i--)
+          if (_stack[i] is RenderHookNode hook && hook.Whitespace != WhitespaceMode.Inherit)
+            return hook.Whitespace == WhitespaceMode.Collapse;
+        if (_baseInCollapse == null)
+          _baseInCollapse = !ReferenceEquals(_stack[0], _root)
+            && RenderNodes.IsInsideCollapse(new List<RenderNode> { _root }, (RenderNode)_stack[0], out _);
+        return _baseInCollapse.Value;
+      }
+    }
+
     /// <summary>The container being written into, such as a hook just opened.</summary>
     internal IRenderContainer CurrentContainer => Current;
 

@@ -600,7 +600,9 @@ namespace Harlowe.Runtime
       switch (node)
       {
         case LinkNode link:
-          return FromValue(HarloweValue.OfCommand(CommandValue.ForLink(link.Text, link.Target)));
+          return FromValue(string.IsNullOrEmpty(link.Text ?? link.Target)
+            ? HarloweValue.OfError(Macros.LinkMacroSupport.EmptyTextMessage)
+            : HarloweValue.OfCommand(CommandValue.ForLink(link.Text, link.Target)));
         case VariableNode variable:
           return FromValue(_evaluator.ReadVariable(variable.Name, variable.IsTemporary)
             ?? HarloweValue.OfError($"{(variable.IsTemporary ? "_" : "$")}{variable.Name} is not set"));
@@ -1003,7 +1005,7 @@ namespace Harlowe.Runtime
       }
       else
       {
-        target = ResolveTarget(target, out string error);
+        target = ResolveTarget(target, _registry, _context, out string error);
         if (error != null)
         {
           _output.Error(error);
@@ -1048,8 +1050,7 @@ namespace Harlowe.Runtime
       var label = builder.BeginLinkLabel(regionId, revealReplacesLabel);
       if (MayContainMarkup(text) && context.Invoker is MacroRegistry registry)
       {
-        bool insideCollapse = context.UsesCollapsedWhitespace
-          && Rendering.RenderNodes.IsInsideCollapse(new List<Rendering.RenderNode> { builder.Root }, label, out _);
+        bool insideCollapse = context.UsesCollapsedWhitespace && builder.InsideCollapse;
         new BodyRenderer(builder, registry, context, insideCollapse).RenderPrintedMarkup(text, isLabel: true);
       }
       else
@@ -1077,24 +1078,26 @@ namespace Harlowe.Runtime
     /// in <c>[[Go-&gt;$next]]</c> or <c>[[Go-&gt;(either: "A", "B")]]</c>, which
     /// is never on the page. Nothing in it may change the game, so a changer or
     /// command there is an error, and <paramref name="error"/> is the first
-    /// error of any kind, which takes the whole link's place.
+    /// error of any kind, which takes the whole link's place. A temp variable
+    /// set there stays set after the link: reference's <c>evaluateTwineMarkup</c>
+    /// shares the scope it's in, unlike the <c>renderInto</c> of printed markup.
     /// </summary>
-    private string ResolveTarget(string target, out string error)
+    internal static string ResolveTarget(string target, MacroRegistry registry, MacroContext context, out string error)
     {
       error = null;
       target = CharacterReferences.Unescape(target);
       if (!MayContainMarkup(target)) return WithoutLineBreaks(CharacterReferences.DecodePiece(target));
 
       var shown = new BufferedRenderOutput();
-      string priorPlace = _context.EvaluatingOnly;
-      _context.EvaluatingOnly = PassageNamePlace;
+      string priorPlace = context.EvaluatingOnly;
+      context.EvaluatingOnly = PassageNamePlace;
       try
       {
-        new BodyRenderer(shown, _registry, _context).RenderPrintedMarkup(target);
+        new BodyRenderer(shown, registry, context).RenderPrintedMarkup(target, ownTemps: false);
       }
       finally
       {
-        _context.EvaluatingOnly = priorPlace;
+        context.EvaluatingOnly = priorPlace;
       }
 
       var name = new System.Text.StringBuilder();
@@ -1130,11 +1133,16 @@ namespace Harlowe.Runtime
       => (value.Kind == HarloweValueKind.Changer || value.Kind == HarloweValueKind.Command)
         && RefusedInName(value.Kind == HarloweValueKind.Changer);
 
-    /// <summary>True when rendering <paramref name="text"/> would make anything but text.</summary>
+    /// <summary>
+    /// True when rendering <paramref name="text"/>, a link's target, would make
+    /// anything but text. Parsing it counts against the render budget. With none
+    /// left the answer is no, and rendering the label then says why it stopped.
+    /// </summary>
     private bool MakesElements(string text)
     {
+      text = CharacterReferences.Unescape(text);
       if (text.IndexOf('\n') >= 0) return true;
-      if (!MayContainMarkup(text)) return false;
+      if (!MayContainMarkup(text) || !_context.TrySpendOnSplice(text.Length + MacroContext.NestedRenderOverhead)) return false;
       var body = ParseMarkup(text, isLabel: false);
       for (int i = 0; i < body.Children.Count; i++)
         if (!(body.Children[i] is TextNode || body.Children[i] is CommentNode)) return true;
@@ -2243,7 +2251,7 @@ namespace Harlowe.Runtime
     /// element, so it's always more than text, with its references decoded, and
     /// no list or rule starts at its start.</para>
     /// </summary>
-    private void RenderPrintedMarkup(string source, bool isLabel = false)
+    private void RenderPrintedMarkup(string source, bool isLabel = false, bool ownTemps = true)
     {
       if (!MayContainMarkup(source))
       {
@@ -2265,7 +2273,7 @@ namespace Harlowe.Runtime
       try
       {
         var body = ParseMarkup(source, isLabel);
-        using (_context.Store.PushTempScope())
+        using (ownTemps ? _context.Store.PushTempScope() : null)
           // Printed markup is where the print is written, so inside a span, or a
           // collapsing command's own output, a hook in it collapses where it lands.
           new BodyRenderer(_output, _registry, _context, InsideCollapse, PrintsKeepWhitespace).RenderPiece(body, isLabel);
@@ -2286,7 +2294,9 @@ namespace Harlowe.Runtime
     /// parsing and the nested-render budget. Tests for the characters that start
     /// body markup, the same set as the tokenizer's <c>IsBodySpecial</c>, plus
     /// the doubled delimiters <c>''</c>, <c>//</c>, <c>~~</c>, <c>^^</c> and
-    /// <c>--</c>, the last of which also covers a <c>---</c> rule.
+    /// <c>--</c>, the last of which also covers a <c>---</c> rule, and the
+    /// <c>0.</c> of a numbered list, which only starts one after a line break,
+    /// whitespace or another <c>0.</c>.
     /// </summary>
     internal static bool MayContainMarkup(string text)
     {
@@ -2300,6 +2310,9 @@ namespace Harlowe.Runtime
             return true;
           case '\'': case '/': case '~': case '^': case '-':
             if (i + 1 < text.Length && text[i + 1] == c) return true;
+            break;
+          case '0':
+            if (i + 1 < text.Length && text[i + 1] == '.' && (i == 0 || char.IsWhiteSpace(text[i - 1]))) return true;
             break;
         }
       }

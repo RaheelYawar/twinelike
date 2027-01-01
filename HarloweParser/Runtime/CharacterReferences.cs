@@ -79,7 +79,9 @@ namespace Harlowe.Runtime
     /// <summary>
     /// The few references reference's <c>unescape()</c> (<c>ts/utils.ts</c>)
     /// decodes in a link's target before rendering it, so one of those written
-    /// there decodes twice: <c>&amp;amp;lt;</c> gives <c>&lt;</c>.
+    /// there decodes twice: <c>&amp;amp;lt;</c> gives <c>&lt;</c>. Its table
+    /// leaves out <c>&amp;#96;</c>, which 3.3.9 turns into the word "undefined",
+    /// so no such link works there. This gives the backtick it stands for.
     /// </summary>
     internal static string Unescape(string text)
     {

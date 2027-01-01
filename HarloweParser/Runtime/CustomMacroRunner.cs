@@ -77,6 +77,13 @@ namespace Harlowe.Runtime
         // Their values have to be `to`/`into` expressions, which can't be passed as data.
         result = HarloweValue.OfError($"The ({macro.PartialName}:) macro can't be called through (partial:).");
       }
+      else if (BuiltinCommands.IsCommand(macro.PartialName))
+      {
+        // A value like any other command in an expression, which runs when it reaches prose.
+        result = registry.CheckCall(macro.PartialName, all)
+          ?? registry.CheckCommand(macro.PartialName, all, context)
+          ?? HarloweValue.OfCommand(CommandValue.ForBuiltin(macro.PartialName, all));
+      }
       else
       {
         result = registry.Invoke(macro.PartialName, all, context);

@@ -151,7 +151,7 @@ namespace Harlowe.Runtime
         throw new System.ArgumentException(
           "HtmlRenderOutput cannot wrap another HtmlRenderOutput — Text and Error would double-escape while Html/PushStyle pass through once. Wrap the underlying buffer directly.",
           nameof(inner));
-      _inner = new OutputFeatureAdapter(inner);
+      _inner = new OutputFeatureAdapter(inner, EscapeText);
       _interactiveHref = string.IsNullOrWhiteSpace(interactiveHref) ? string.Empty : interactiveHref;
     }
 
@@ -217,10 +217,10 @@ namespace Harlowe.Runtime
       var hrefAttr = _interactiveHref.Length == 0
         ? string.Empty
         : "href=\"" + EscapeAttribute(_interactiveHref) + "\" ";
-      _inner.Html("<a " + hrefAttr + "data-region-id=\"" + id + "\" data-interaction=\"" + kind + "\">");
+      _inner.StyleTag("<a " + hrefAttr + "data-region-id=\"" + id + "\" data-interaction=\"" + kind + "\">");
     }
 
-    public void EndInteractive() => _inner.Html("</a>");
+    public void EndInteractive() => _inner.StyleTag("</a>");
 
     public void PushStyle(StyleSpec style)
     {
@@ -230,7 +230,7 @@ namespace Harlowe.Runtime
       string own = style?.BackgroundColor;
       _backgrounds.Push(own != null && !IsTransparent(own) ? own : around);
       for (int i = 0; i < tags.Length; i++)
-        _inner.Html(OpenTag(tags[i]));
+        _inner.StyleTag(OpenTag(tags[i]));
     }
 
     public void PopStyle()
@@ -239,7 +239,7 @@ namespace Harlowe.Runtime
       var tags = _openTags.Pop();
       _backgrounds.Pop();
       for (int i = tags.Length - 1; i >= 0; i--)
-        _inner.Html(CloseTag(tags[i]));
+        _inner.StyleTag(CloseTag(tags[i]));
     }
 
     private static bool IsTransparent(string colour) => TransparentColour.IsMatch(colour);
