@@ -74,6 +74,12 @@ namespace Harlowe.Runtime
     public List<RevisionSpec> Revisions = new List<RevisionSpec>();
 
     /// <summary>
+    /// The <c>(enchant-in:)</c> family's enchantments, which work inside the
+    /// hook once it has rendered, whatever it holds later.
+    /// </summary>
+    public List<Enchantment> InnerEnchantments = new List<Enchantment>();
+
+    /// <summary>
     /// When set, the changer is an interaction changer (<c>(click:)</c>,
     /// <c>(mouseover-append:)</c>, etc.): the renderer wraps the targeted
     /// nodes' content in a <see cref="Rendering.RenderInteractiveNode"/> and registers a

@@ -292,6 +292,17 @@ namespace Harlowe.Runtime
     /// <summary>The next in the one order enchantments, interactions and <c>(change:)</c>s are applied in, which decides how their wraps nest (<see cref="Rendering.TargetWraps"/>).</summary>
     internal long NextWrapOrder() => ++_wrapOrders;
 
+    /// <summary>The first of the next <paramref name="count"/> in that order, all taken.</summary>
+    internal long NextWrapOrders(int count)
+    {
+      long first = _wrapOrders + 1;
+      _wrapOrders += count;
+      return first;
+    }
+
+    /// <summary>Set once any node has <see cref="Rendering.RenderNode.InnerEnchantments"/>, so that other pages aren't searched for them.</summary>
+    internal bool HasInnerEnchantments;
+
     /// <summary>The controls on the page, by <see cref="InputControl.Id"/>, and perhaps some that have left it.</summary>
     internal readonly Dictionary<string, PageControl> Controls = new Dictionary<string, PageControl>();
 
@@ -642,7 +653,7 @@ namespace Harlowe.Runtime
     /// <summary>Walk budget spent so far in this render or dispatch.</summary>
     internal long TargetWalkCost;
 
-    /// <summary>How many lines have gathered several nodes, which can take a hook into or out of a <c>{…}</c> span.</summary>
+    /// <summary>How many times a line or matched text has gathered several nodes, or an enchantment's error has taken one's place. Either can take a hook into or out of a <c>{…}</c> span, and change which characters come before one.</summary>
     internal int LinesMoved;
 
     private Rendering.RenderErrorNode _targetWalkRefusal;
@@ -662,16 +673,17 @@ namespace Harlowe.Runtime
     /// Measuring is bounded by both, because a refused macro adds nothing.
     /// <c>?page</c> is measured too even though finding it is instant, since
     /// wrapping the whole page is the easiest way to add depth. With
-    /// <paramref name="also"/>, it's another tree in the same search as the last one.
+    /// <paramref name="also"/>, it's another tree in the same search as the last one,
+    /// and it's <paramref name="above"/> levels down when it isn't a whole page.
     /// </summary>
-    internal bool TrySpendOnTargetWalk(Rendering.RenderNode root, bool also = false)
+    internal bool TrySpendOnTargetWalk(Rendering.RenderNode root, bool also = false, int above = 0)
     {
       if (TargetWalkCost >= TargetWalkBudget) return false;
       int height = 0;
       long cost = Rendering.RenderNodes.WalkCost(root, 0, ref height);
       _lastTargetWalkCost = also ? _lastTargetWalkCost + cost : cost;
       TargetWalkCost += cost;
-      return height < MaxTargetedTreeDepth;
+      return height + above < MaxTargetedTreeDepth;
     }
 
     private long _lastTargetWalkCost;

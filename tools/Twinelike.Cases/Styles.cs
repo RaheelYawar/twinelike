@@ -42,18 +42,33 @@ namespace Twinelike.Cases
     /// <summary>
     /// For each snippet, every run of text, its whitespace left out, with the
     /// layers around it, in the words of <see cref="Play"/>. Neighbouring runs
-    /// with the same layers are one, and errors aren't text.
+    /// with the same layers are one, and errors aren't text. A case
+    /// <c>{ source, then }</c> first takes steps: <c>"click N"</c>, which
+    /// clicks the Nth link, or milliseconds of time.
     /// </summary>
     public static List<object> Spans(Json cases)
     {
       var output = new List<object>(cases.Items.Count);
-      foreach (var source in cases.Items)
+      foreach (var c in cases.Items)
       {
         var runs = new List<object>();
         List<object> last = null;
         var sizes = new List<double> { 1 };
         var open = new List<string>();
-        foreach (var e in AfterB(source.Text).Entries)
+        var page = AfterB(c.Text ?? c["source"].Text, out var session);
+        // The recorder lets this much time go before the first step.
+        if (c["then"].Exists) page = session.Tick(48) ?? page;
+        foreach (var step in c["then"].Items)
+        {
+          if (step.Text == null) page = session.Tick(step.Number) ?? page;
+          else
+          {
+            var links = Steps.Links(page);
+            int n = int.Parse(step.Text.Substring("click ".Length));
+            if (n < links.Count) page = Steps.Click(session, links[n]);
+          }
+        }
+        foreach (var e in page.Entries)
         {
           if (e.Kind == BufferedRenderOutput.Kind.PushStyle)
           {
@@ -115,13 +130,15 @@ namespace Twinelike.Cases
       return (depart, arrive, time);
     }
 
-    private static RenderResult AfterB(string source)
+    private static RenderResult AfterB(string source) => AfterB(source, out _);
+
+    private static RenderResult AfterB(string source, out StorySession session)
     {
       var story = new HarloweStory { FormatVersion = "3.3.9" };
       story.AddPassage(new HarlowePassage { Name = "b", RawBody = "B" });
       story.AddPassage(new HarlowePassage { Name = "test", RawBody = source });
       story.StartNode = story.GetPassage("b").Pid;
-      var session = new StorySession(story, 42) { OutputFeatures = OutputFeatures.LinkLabels };
+      session = new StorySession(story, 42) { OutputFeatures = OutputFeatures.LinkLabels };
       session.Render();
       return session.Goto("test");
     }

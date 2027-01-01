@@ -182,6 +182,10 @@ namespace Harlowe.Runtime.Macros
       registry.Register(new OpacityMacro());
       registry.Register(new CssMacro());
       registry.Register(new HoverStyleMacro());
+      registry.Register(new EnchantInMacro());
+      registry.Register(new InnerStyleMacro("link-style", new HookNameValue { Name = "link" }));
+      registry.Register(new InnerStyleMacro("line-style", new HookNameValue { Name = "page" }.Narrowed(HookStep.Lines)));
+      registry.Register(new InnerStyleMacro("char-style", new HookNameValue { Name = "page" }.Narrowed(HookStep.Chars)));
       registry.Register(new BorderMacro("border"));
       registry.Register(new BorderMacro("b4r"));
       foreach (string name in new[] { "border-colour", "border-color", "b4r-colour", "b4r-color" }) registry.Register(new BorderColourMacro(name));

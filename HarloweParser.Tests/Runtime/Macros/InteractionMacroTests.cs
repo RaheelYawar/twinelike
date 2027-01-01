@@ -90,13 +90,12 @@ namespace Harlowe.Tests.Runtime.Macros
     }
 
     [Fact]
-    public void Enchant_ComposedWithFalseConditional_AppliesNoStyle()
+    public void Enchant_ComposedWithFalseConditional_StillStyles()
     {
-      // The (change:)/(enchant:) path routes through the same descriptor, so a
-      // disabled conditional yields no style layers.
+      // A false condition stops a hook from rendering, and this one has rendered.
       var session = Session("|m>[cake](enchant: ?m, (if: false) + (text-style: \"bold\"))");
       var result = session.Render();
-      Assert.Equal(0, CountKind(result, BufferedRenderOutput.Kind.PushStyle));
+      Assert.Equal(1, CountKind(result, BufferedRenderOutput.Kind.PushStyle));
       Assert.Equal("cake", result.Text);
     }
 

@@ -64,11 +64,11 @@
     "compared": 6
   },
   "specs:3.3.9": {
-    "matched": 5992,
+    "matched": 6003,
     "compared": 7001
   },
   "specs:4.0.0": {
-    "matched": 6006,
+    "matched": 6017,
     "compared": 7001
   },
   "walks:early-in-the-morning": {
@@ -84,7 +84,7 @@
     "compared": 7281
   },
   "link-t8n": {
-    "matched": 1187,
+    "matched": 1188,
     "compared": 1200
   },
   "labels": {
@@ -124,7 +124,7 @@
     "compared": 335
   },
   "spans": {
-    "matched": 1639,
-    "compared": 1651
+    "matched": 3274,
+    "compared": 3407
   }
 }

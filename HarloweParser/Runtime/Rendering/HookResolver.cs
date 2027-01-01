@@ -66,9 +66,59 @@ namespace Harlowe.Runtime.Rendering
       return HookWraps.Make(matches, ctx);
     }
 
+    /// <summary>
+    /// As <see cref="Resolve(RenderNode, HookNameValue)"/>, for an
+    /// <c>(enchant-in:)</c>: a match that holds some of <paramref name="hooks"/>
+    /// gives way to those, and only one inside them stays, as in reference's
+    /// <c>enchantScope()</c>. So <c>?page</c> is the hook itself. The places
+    /// among all the matches go in <paramref name="matchOf"/>.
+    /// </summary>
+    internal static IReadOnlyList<RenderNode> ResolveInside(RenderRoot page, HookNameValue name, MacroContext ctx, Action<RenderHookNode> tagWrap, HooksAround hooks, out List<int> matchOf)
+    {
+      var matches = new Query(new RenderNode[] { page }, ctx).Select(name);
+      var kept = new List<HookMatch>();
+      matchOf = new List<int>();
+      for (int i = 0; i < matches.Count; i++)
+      {
+        var within = hooks.In(matches[i]);
+        if (within != null)
+        {
+          for (int h = 0; h < within.Count; h++)
+          {
+            kept.Add(HookMatch.Of(within[h]));
+            matchOf.Add(i);
+          }
+        }
+        else if (hooks.Hold(matches[i].First.Node, matches[i].First.Parent))
+        {
+          kept.Add(matches[i]);
+          matchOf.Add(i);
+        }
+      }
+      return HookWraps.Make(kept, ctx, tagWrap);
+    }
+
     /// <summary>The matches, with nothing wrapped and so the page left as it is.</summary>
     internal static List<HookMatch> Matches(RenderNode tree, HookNameValue name, MacroContext ctx)
       => new Query(new[] { tree }, ctx).Select(name);
+
+    /// <summary>Counts the characters and the links that come before each of <paramref name="hooks"/> on the page.</summary>
+    internal static void CountBefore(RenderNode page, HashSet<RenderNode> hooks, Dictionary<RenderNode, int> characters, Dictionary<RenderNode, int> links)
+    {
+      int seenCharacters = 0, seenLinks = 0;
+      for (var walk = new PageWalk(HookPiece.Whole(null, page)); walk.Next(out var piece);)
+      {
+        if (hooks.Contains(piece.Node))
+        {
+          characters[piece.Node] = seenCharacters;
+          links[piece.Node] = seenLinks;
+        }
+        if (IsLink(piece.Node)) seenLinks++;
+        if (!(piece.Node is RenderTextNode text) || text.Content == null) continue;
+        for (int i = 0; i < text.Content.Length; i++)
+          if (!char.IsWhiteSpace(text.Content[i]) && !(char.IsLowSurrogate(text.Content[i]) && i > 0 && char.IsHighSurrogate(text.Content[i - 1]))) seenCharacters++;
+      }
+    }
 
     private static bool IsLink(RenderNode node)
       // Passage links and live (link:)-family labels: reference's ?Link
@@ -534,6 +584,64 @@ namespace Harlowe.Runtime.Rendering
         }
         return tags;
       }
+    }
+  }
+
+  /// <summary>The hooks an <c>(enchant-in:)</c> or its kin works in, and what on the page is around them, as it stands before anything is wrapped.</summary>
+  internal sealed class HooksAround
+  {
+    private readonly NodeParents _parents;
+    private readonly HashSet<object> _hooks = new HashSet<object>();
+    private readonly Dictionary<object, List<RenderNode>> _in = new Dictionary<object, List<RenderNode>>();
+    private readonly Dictionary<object, bool> _held = new Dictionary<object, bool>();
+
+    public HooksAround(IReadOnlyList<RenderNode> hooks, NodeParents parents)
+    {
+      _parents = parents;
+      for (int i = 0; i < hooks.Count; i++)
+      {
+        _hooks.Add(hooks[i]);
+        for (var node = hooks[i]; node != null && !(node is RenderRoot) && _parents.TryGetParent(node, out var parent); node = parent as RenderNode)
+        {
+          if (!_in.TryGetValue(parent, out var within)) _in[parent] = within = new List<RenderNode>();
+          within.Add(hooks[i]);
+        }
+      }
+    }
+
+    /// <summary>Whether <paramref name="node"/> is inside one of the hooks, and isn't just one itself. <paramref name="parent"/> is what it's in, if known.</summary>
+    public bool Hold(RenderNode node, IRenderContainer parent)
+    {
+      if (parent == null && !_parents.TryGetParent(node, out parent)) return false;
+      var seen = new List<object>();
+      bool held = false;
+      for (object at = parent; at != null; at = !(at is RenderRoot) && _parents.TryGetParent((RenderNode)at, out var up) ? up : null)
+      {
+        if (_held.TryGetValue(at, out held)) break;
+        seen.Add(at);
+        held = _hooks.Contains(at);
+        if (held) break;
+      }
+      for (int i = 0; i < seen.Count; i++) _held[seen[i]] = held;
+      return held;
+    }
+
+    /// <summary>The hooks inside a match, or null for none.</summary>
+    public List<RenderNode> In(HookMatch match)
+    {
+      List<RenderNode> within;
+      if (match.Kind == HookMatchKind.Node) return _in.TryGetValue(match.Node, out within) ? within : null;
+      if (match.Kind == HookMatchKind.Character) return null;
+      List<RenderNode> found = null;
+      for (int i = 0; i < match.Pieces.Count; i++)
+      {
+        var node = match.Pieces[i].Node;
+        if (!_hooks.Contains(node) && !_in.ContainsKey(node)) continue;
+        if (found == null) found = new List<RenderNode>();
+        if (_hooks.Contains(node)) found.Add(node);
+        if (_in.TryGetValue(node, out within)) found.AddRange(within);
+      }
+      return found;
     }
   }
 

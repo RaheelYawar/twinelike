@@ -152,13 +152,16 @@ namespace Harlowe.Runtime
       context.DialogRoots.Add(dialog.Root);
       context.RenderAside(null, () =>
       {
+        var inner = request.Attached?.InnerEnchantments;
+        long order = context.NextWrapOrders(inner?.Count ?? 0);
         var builder = new RenderTreeBuilder(dialog.Root, dialog.Root);
         bool styled = builder.PushStyles(request.Attached?.GetStyleLayers());
         BodyRenderer.RenderMessage(request.Message, builder, context, request.IsPlainText || request.Attached != null && request.Attached.IsVerbatim);
         if (styled) builder.PopStyle();
         builder.FinishBase();
+        EnchantmentPass.AddInner(inner, dialog.Root, order, context);
+        FinishDialog(dialog, context);
       });
-      FinishDialog(dialog, context);
 
       while (!context.NavigationHalt)
       {
@@ -192,13 +195,16 @@ namespace Harlowe.Runtime
           context.Interactions.RemoveAll(dialog.Links.Contains);
           return happened.Answer;
         }
-        context.RenderAside(null, () => happened.Play(dialog));
-        FinishDialog(dialog, context);
+        context.RenderAside(null, () =>
+        {
+          happened.Play(dialog);
+          FinishDialog(dialog, context);
+        });
       }
       return null;
     }
 
-    /// <summary>Makes the links in a dialog's message work, after it has rendered or changed.</summary>
+    /// <summary>Makes the links in a dialog's message work, and styles its characters and lines, after it has rendered or changed.</summary>
     private static void FinishDialog(PageDialog dialog, MacroContext context)
     {
       if (context.NavigationHalt) return;
@@ -206,6 +212,7 @@ namespace Harlowe.Runtime
       var labels = InteractionPass.LabelsIn(dialog.Root);
       dialog.Links = context.Interactions.FindAll(link => link.LabelTarget && labels.Contains(link.RegionId));
       InteractionPass.Update(dialog.Root, dialog.Links, dialog.ClickHandlers, context);
+      EnchantmentPass.UpdateDialog(dialog.Root, context);
     }
 
     /// <summary>A click while a dialog is open, which only does something on one of its buttons or in its message.</summary>

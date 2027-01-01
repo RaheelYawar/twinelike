@@ -32,18 +32,18 @@ Much of a host isn't engine code: which style wins, CSS colours, animation keyfr
 
 ## Macros still missing
 
-These are the 69 names 3.3.9 has and Twinelike lacks, aliases included. Each is an in-prose error today.
+These are the 65 names 3.3.9 has and Twinelike lacks, aliases included. Each is an in-prose error today.
 
 | Family | Macros | What it takes |
 |---|---|---|
-| Part of a hook | `(line-style:)`, `(char-style:)`, `(link-style:)`, `(animate:)` | Enchantments that stay in their own hook |
+| Animation | `(animate:)` | Plays one of the transitions on a hook that's showing |
 | Colour | `(gradient:)`, `(stripes:)` | Gradients need a value of their own and a background that isn't a URL, which would also let `(bg:)` take a CSS gradient string |
 | String patterns | The `(p:)` family, `(str-find:)`, `(digit-format:)` | A `Pattern` value, which `(unpack:)` patterns and datatypes in `(split:)`, `(trimmed:)` and `(str-replaced:)` also wait for |
 | Dates | `(current-date:)`, `(current-time:)`, `(monthday:)`, `(weekday:)` | A date the host can set, so replays and tests repeat |
 | Links and pages | `(link-reveal-goto:)`, `(link-fullscreen:)`, `(checkbox-fullscreen:)`, `(goto-url:)`, `(open-url:)`, `(page-url:)`, `(scroll:)`, `(action:)`, and `(doubleclick-replace:)`, `-append`, `-prepend`, `-goto`, `-undo` | Mostly small. URLs, scrolling and full screen are requests to the host |
 | Sidebar | `(icon-undo:)`, `(icon-redo:)`, `(icon-restart:)`, `(icon-counter:)`, `(icon-fullscreen:)` | Low priority: a host draws its own buttons from `CanUndo` and `CanRedo`. `?sidebar` picks nothing |
 | Storylets | `(storylet:)`, `(open-storylets:)`, `(link-storylet:)`, `(exclusivity:)`, `(urgency:)`, `(metadata:)` | Reading each passage's declarations before the story starts |
-| Revision | `(append-with:)`, `(prepend-with:)`, `(replace-with:)`, `(enchant-in:)` | The existing revision and enchantment passes |
+| Revision | `(append-with:)`, `(prepend-with:)`, `(replace-with:)` | The existing revision pass |
 | Testing | `(assert:)`, `(assert-exists:)`, `(debug:)`, `(after-error:)`, `(ignore:)`, `(test-true:)`, `(test-false:)`, `(pass:)` | Small, except `(debug:)`, which opens reference's debug panel |
 
 ## Known bugs
@@ -57,7 +57,6 @@ None is known to break a real story. Of the divergences, #43, #48 and #67 are th
 | `(for: each _i, 1, 2)[(move: _i into $k)_i]` | `_i` is an error once moved | `12` |
 | `(for: each _i, 1, 2)($m: 5)`, where `$m` takes a parameter | Runs once | Runs twice, as both do for a macro with no parameters |
 | `\|a>[x](enchant: ?a, (bg: blue)+(t8n: "fade"))` | The blue fades in with the text: `(enchant:)`, `(change:)` and `(replace:)` put the transition outside their styles | The blue shows at once |
-| `\|a>[x](enchant: ?a, (if: false)+(text-colour: red))`, or with `(hidden:)` | Red: only a hook's own changer hides it | Plain, which `Enchant_ComposedWithFalseConditional_AppliesNoStyle` pins |
 | `\|a>[x](append: ?a)+(bg: blue)[y]` | All of `?a` is blue | Only what's appended |
 | `x(click: "x")[hi](enchant: ?link, (text-colour: red))` | Red: `?link` matches `(click:)`'s text | Plain. 12 cases of `link-t8n/labels` |
 | `\|a>[x](enchant: ?a, (click: ?a))`, or with `(link: "q")` | Accepted, with no effect | Error |

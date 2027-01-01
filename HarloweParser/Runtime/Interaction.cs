@@ -111,6 +111,9 @@ namespace Harlowe.Runtime
     /// </summary>
     public List<StyleSpec> Styles;
 
+    /// <summary>The <c>(enchant-in:)</c> family's enchantments for each hook the deferred content goes in.</summary>
+    internal List<Enchantment> InnerEnchantments;
+
     /// <summary>Optional second-argument changer styling the armed region while it waits; cloned style layers re-wrap every pass.</summary>
     public Changer ArmChanger;
 

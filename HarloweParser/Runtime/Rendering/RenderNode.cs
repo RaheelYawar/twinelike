@@ -28,6 +28,8 @@ namespace Harlowe.Runtime.Rendering
   /// </summary>
   public abstract class RenderNode
   {
+    /// <summary>The <c>(enchant-in:)</c> family's enchantments for what's in this node, or null.</summary>
+    internal List<Enchantment> InnerEnchantments;
   }
 
   /// <summary>A render node that holds ordered child nodes.</summary>

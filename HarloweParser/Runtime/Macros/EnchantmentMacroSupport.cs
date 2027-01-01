@@ -47,9 +47,10 @@ namespace Harlowe.Runtime.Macros
     /// returns <c>null</c> and sets exactly one of <paramref name="changer"/> /
     /// <paramref name="lambda"/>; on failure returns the in-prose error.
     /// Applies reference's <c>notRevisionChanger</c> check to a changer.
+    /// <paramref name="which"/> ends the error when the macro takes more than this.
     /// </summary>
     public static HarloweValue ValidateStyler(HarloweValue value, string macroName,
-                                              out Changer changer, out LambdaValue lambda)
+                                              out Changer changer, out LambdaValue lambda, string which = " as its second argument")
     {
       changer = null;
       lambda = null;
@@ -69,11 +70,28 @@ namespace Harlowe.Runtime.Macros
         var node = value.AsLambda?.Node;
         if (node == null || node.ViaClause == null || node.WhereClause != null
             || node.MakingName != null || node.WhenClause != null || node.IsEach)
-          return HarloweValue.OfError($"{macroName} requires a changer or a 'via' lambda as its second argument");
+          return HarloweValue.OfError($"{macroName} requires a changer or a 'via' lambda{which}");
         lambda = value.AsLambda;
         return null;
       }
-      return HarloweValue.OfError($"{macroName} requires a changer or a 'via' lambda as its second argument, got {value.Kind}");
+      return HarloweValue.OfError($"{macroName} requires a changer or a 'via' lambda{which}, got {value.Kind}");
+    }
+
+    /// <summary>
+    /// What a changer from the <c>(enchant-in:)</c> family does when it's given
+    /// to <c>(enchant:)</c> or <c>(change:)</c>: an enchantment in each of
+    /// <paramref name="outer"/>'s matches, to run before <paramref name="outer"/>.
+    /// </summary>
+    public static List<Enchantment> InnerOf(Enchantment outer, MacroContext context)
+    {
+      var inner = outer.Changer?.InnerEnchantments ?? new List<Enchantment>();
+      for (int i = 0; i < inner.Count; i++)
+      {
+        inner[i] = inner[i].Copy(context.NextWrapOrder());
+        inner[i].InTarget = outer.Target;
+        inner[i].InStringTarget = outer.StringTarget;
+      }
+      return inner;
     }
 
     /// <summary>

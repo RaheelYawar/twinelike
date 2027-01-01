@@ -56,15 +56,7 @@ namespace Harlowe.Runtime.Macros
     /// </summary>
     internal static void Reveal(List<HarloweValue> args, MacroContext context, IRenderOutput output, Changer attached)
     {
-      // Reference applies the changer only where it renders, so a false
-      // condition stops a hook rendering but not (hide:)'s content coming back.
-      bool enabled = attached == null || attached.IsEnabled;
-      var styles = attached?.GetStyleLayers();
-      // A (verbatim:) shows the hook as written, as 3.3.9 does, and a (collapse:)
-      // collapses it, though only while the passage renders, when reference's
-      // collapse() at the passage's end still reaches it.
-      bool verbatim = attached != null && attached.IsVerbatim;
-      bool collapse = attached != null && attached.Collapses && !context.CollapseEachRender;
+      var how = new HookRendering(attached, true, context);
       var roots = HookArgs.Roots(context, output);
       if (roots.Count == 0) return;
 
@@ -93,7 +85,9 @@ namespace Harlowe.Runtime.Macros
             node.Children.AddRange(content.Detached);
             continue;
           }
-          if (enabled && node is RenderHookNode hook && !RenderInto(hook, hook.Hidden, roots, styles, verbatim, collapse, keepAnchors: true, context, output)) return;
+          // Reference applies the changer only where it renders, so a false
+          // condition stops a hook rendering but not (hide:)'s content coming back.
+          if (how.Enabled && node is RenderHookNode hook && !RenderInto(hook, hook.Hidden, roots, how, context, output)) return;
         }
       }
     }
@@ -148,13 +142,10 @@ namespace Harlowe.Runtime.Macros
     /// <summary>
     /// Renders <paramref name="content"/> into <paramref name="hook"/>, in place of
     /// what's there: a hidden hook <c>(show:)</c> reveals, or a visible one
-    /// <c>(rerun:)</c> renders again. <paramref name="keepAnchors"/> keeps a
-    /// <c>(click:)</c> anchor armed on the hook, as a reveal does; a rerun
-    /// replaces everything, as reference's <c>append: 'replace'</c> does. False
-    /// when the nested-render or page-search limits refused it.
+    /// <c>(rerun:)</c> renders again. False when the nested-render or
+    /// page-search limits refused it.
     /// </summary>
-    internal static bool RenderInto(RenderHookNode hook, HiddenHookContent content, List<RenderNode> roots, List<StyleSpec> styles,
-      bool verbatim, bool collapse, bool keepAnchors, MacroContext context, IRenderOutput output)
+    internal static bool RenderInto(RenderHookNode hook, HiddenHookContent content, List<RenderNode> roots, HookRendering how, MacroContext context, IRenderOutput output)
     {
       // Finding where the hook sits searches the page, once per hook revealed,
       // so it's charged like any other search. Uncharged, a (show:) of thousands
@@ -172,6 +163,7 @@ namespace Harlowe.Runtime.Macros
       {
         // Cleared first, so a (show:) of this hook inside its own content does nothing.
         hook.Hidden = null;
+        how.AddInner(hook, context);
         bool insideCollapse = RenderNodes.IsInsideCollapse(roots, hook, out var owner);
         // A hook a builder is still writing, rerun from inside itself, is set
         // aside first, so what follows the (rerun:) in the first pass isn't
@@ -184,12 +176,12 @@ namespace Harlowe.Runtime.Macros
           ((IHideable)hook).Writer = null;
         }
         // What a revision put here goes. A (click:) anchor stays armed for a reveal.
-        if (keepAnchors) hook.Children.RemoveAll(node => !(node is RenderHookNode inner && inner.RevealRegionId != null));
+        if (how.KeepsAnchors) hook.Children.RemoveAll(node => !(node is RenderHookNode inner && inner.RevealRegionId != null));
         else hook.Children.Clear();
 
         // The hook is this builder's base, built until FinishBase.
         var builder = new RenderTreeBuilder(hook, owner);
-        bool opened = builder.PushStyles(styles);
+        bool opened = builder.PushStyles(how.Styles);
         // Reference renders a reveal or rerun straight into the hook, so its
         // styles and the hook its content renders in are layers, with no element
         // of their own. Then a revision or rerun of this hook from inside still
@@ -197,7 +189,7 @@ namespace Harlowe.Runtime.Macros
         // (append: ?a)[Z]x](show: ?a) is A, not AZ.
         if (opened) builder.ExtendLayers();
         builder.NextHookIsLayer = true;
-        if ((verbatim || collapse) && content.RenderView != null) content.RenderView(builder, insideCollapse, verbatim, collapse);
+        if ((how.Verbatim || how.Collapse) && content.RenderView != null) content.RenderView(builder, insideCollapse, how.Verbatim, how.Collapse);
         else content.Render(builder, insideCollapse);
         // Unspent when the content opened no hook, as a link's label doesn't.
         builder.NextHookIsLayer = false;
@@ -213,6 +205,42 @@ namespace Harlowe.Runtime.Macros
         context.ExitCustomMacro();
       }
       return true;
+    }
+  }
+
+  /// <summary>How <c>(show:)</c> or <c>(rerun:)</c> renders each hook it reaches: what the changer attached to it asks for.</summary>
+  internal sealed class HookRendering
+  {
+    private readonly List<Enchantment> _inner;
+
+    /// <summary>False when a condition in the changer was.</summary>
+    public readonly bool Enabled;
+
+    public readonly List<StyleSpec> Styles;
+
+    /// <summary>Shows the hook as written, for a <c>(verbatim:)</c>.</summary>
+    public readonly bool Verbatim;
+
+    /// <summary>For a <c>(collapse:)</c>, though only while the passage renders, when reference's <c>collapse()</c> at the passage's end still reaches it.</summary>
+    public readonly bool Collapse;
+
+    /// <summary>Whether a <c>(click:)</c> anchor stays armed on the hook, as it does in a reveal. A rerun replaces everything, as reference's <c>append: 'replace'</c> does.</summary>
+    public readonly bool KeepsAnchors;
+
+    public HookRendering(Changer attached, bool keepsAnchors, MacroContext context)
+    {
+      KeepsAnchors = keepsAnchors;
+      Enabled = attached == null || attached.IsEnabled;
+      if (attached == null) return;
+      Styles = attached.GetStyleLayers();
+      _inner = attached.InnerEnchantments;
+      Verbatim = attached.IsVerbatim;
+      Collapse = attached.Collapses && !context.CollapseEachRender;
+    }
+
+    public void AddInner(RenderHookNode hook, MacroContext context)
+    {
+      if (_inner != null && _inner.Count > 0) EnchantmentPass.AddInner(_inner, hook, context.NextWrapOrders(_inner.Count), context);
     }
   }
 

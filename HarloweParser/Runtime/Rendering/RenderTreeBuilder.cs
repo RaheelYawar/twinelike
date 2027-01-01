@@ -324,13 +324,15 @@ namespace Harlowe.Runtime.Rendering
     /// <summary>
     /// Opens one node holding copies of all of <paramref name="styles"/>, a
     /// changer's layers, closed by one <see cref="PopStyle"/>. Returns false,
-    /// opening nothing, when there are no layers.
+    /// opening nothing, when there are no layers, unless told to open one
+    /// <paramref name="always"/>.
     /// </summary>
-    public bool PushStyles(List<StyleSpec> styles)
+    public bool PushStyles(List<StyleSpec> styles, bool always = false)
     {
-      if (styles == null || styles.Count == 0) return false;
+      int count = styles?.Count ?? 0;
+      if (count == 0 && !always) return false;
       var node = new RenderStyleNode();
-      for (int i = 0; i < styles.Count; i++)
+      for (int i = 0; i < count; i++)
       {
         var copy = styles[i]?.Clone();
         StampTransition(copy);
@@ -356,10 +358,14 @@ namespace Harlowe.Runtime.Rendering
     /// </summary>
     public void BeginHook(string name, HookAnchor anchor) => BeginHook(name, anchor, null);
 
+    /// <summary>The first hook opened since this was last null, for a caller that needs the one it's about to write.</summary>
+    internal RenderHookNode FirstHook;
+
     /// <summary>Opens a hook that stays hidden until <paramref name="hidden"/> is revealed. Null for an ordinary hook.</summary>
     internal void BeginHook(string name, HookAnchor anchor, HiddenHookContent hidden)
     {
       var node = new RenderHookNode { Name = name, Anchor = anchor, Hidden = hidden };
+      if (FirstHook == null) FirstHook = node;
       _root.TransitionIds?.MarkRendered(node);
       Current.Children.Add(node);
       RenderNodes.StartBuilding(node, this);

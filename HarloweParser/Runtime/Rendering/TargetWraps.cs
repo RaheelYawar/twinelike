@@ -231,6 +231,12 @@ namespace Harlowe.Runtime.Rendering
       if (_positions != null) _positions[node] = new KeyValuePair<IRenderContainer, int>(parent, index);
     }
 
+    /// <summary>Records what's in <paramref name="container"/> again, after a change that stayed inside it.</summary>
+    public void RecordIn(IRenderContainer container)
+    {
+      if (_positions != null) Record(container);
+    }
+
     /// <summary>Drops what was recorded, after a change this map wasn't told about.</summary>
     public void Forget() => _positions = null;
 

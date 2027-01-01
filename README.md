@@ -287,7 +287,8 @@ A story keeps the semantics of the Harlowe major it declares. `format-version` s
 | `(border:)`, `(border-colour:)`, `(border-size:)`, `(corner-radius:)`, `(text-indent:)`, `(text-rotate:)` and its `-x`, `-y` and `-z` | ✓ |
 | `(css:)`, as a string for hosts that can use CSS | ✓ |
 | `(hover-style:)` | ✓ |
-| `(line-style:)`, `(char-style:)`, `(link-style:)`, `(animate:)` | ✗ |
+| `(line-style:)`, `(char-style:)`, `(link-style:)`, `(enchant-in:)` | ✓ |
+| `(animate:)` | ✗ |
 | `(replace:)`, `(append:)`, `(prepend:)` | ✓ |
 | `(change:)`, `(enchant:)` — hook-name or string targets, `via`-lambdas | ✓ |
 | `(click:)` / `-replace` / `-append` / `-prepend` / `(click-rerun:)` / `(click-goto:)` / `(click-undo:)` | ✓ |

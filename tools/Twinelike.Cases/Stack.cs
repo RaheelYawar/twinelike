@@ -55,6 +55,9 @@ namespace Twinelike.Cases
       Add("refs-lines-self", "(set: $x to \"|a>[y\n(append: ?a's lines's last)[$x]]\")$x");
       Add("refs-chars-self", "(set: $x to \"|a>[y(replace: (?a + ?b)'s chars)[$x]]\")$x");
       Add("refs-lines-deep", "|a>[x]" + Repeat("(change: ?a, (text-rotate: 1))", 300) + "(set: $x to \"|b>[y\n(append: ?page's lines's last)[$x]]\")$x");
+      Add("scoped-nest", Nest("(char-style: (bg: red))+(line-style: (bg: red))[", "]", 60, "x"));
+      Add("scoped-self", "(set: $x to \"(enchant-in: ?a's chars, (bg: red))|a>[y$x]\")$x");
+      Add("scoped-live", "(set: $r to (macro: num-type _n, [(if: _n > 0)[(char-style: via (text-size: pos))(print: ($r: _n - 1))](output-data: 1)]))($r: 100000)");
       Add("refs-sum", "(set: $x to \"|a>[y(append: " + Nest("(", " + ?a)'s 1st", 31, "?a") + ")[$x]]\")$x");
       Add("show-self2", "(set: $x to \"|a)[$x$x(show: ?a)]\")$x(show: ?a)");
       Add("show-macro", "(set: $r to (macro: num-type _n, [|a)[(if: _n > 0)[(output-data: 1 + ($r: _n - 1))]](show: ?a)(output-data: 1)]))($r: 100000)");

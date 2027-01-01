@@ -14,7 +14,8 @@
 //   live          { source, steps: [ms, …], clicks?, holds? }: the page after each stretch of time
 //   live-errors   the same, keeping each error's message
 //   styles        the elements around each snippet's first x, outermost first, each as the style layer it amounts to
-//   spans         the same for every run of text in the snippet, its whitespace left out
+//   spans         the same for every run of text in the snippet, its whitespace left out. A case can also be
+//                 { source, then }, whose steps are "click N" and milliseconds
 //   link-t8n      the passage transition each snippet's first link plays: depart, arrive and milliseconds
 //   controls      { source, do: [step, …] }: the page after each step, with each control's state
 //   moves         how the page leaves and the next one arrives when a step, or a command in it, changes passage
@@ -302,8 +303,8 @@ async function afterB(look) {
     await settle(page);
     await page.clock.pauseAt(1_000_000);
     for (let i; (i = next++) < cases.length;) {
-      const threw = await page.evaluate(showAfterB, cases[i]);
-      out[i] = threw ? `⟦threw:${threw}⟧` : await look(page);
+      const threw = await page.evaluate(showAfterB, cases[i].source ?? cases[i]);
+      out[i] = threw ? `⟦threw:${threw}⟧` : await look(page, cases[i].then ?? []);
     }
   }));
   await browser.close();
@@ -399,6 +400,8 @@ function elementsAround(all) {
       elements.unshift(describe(el) || (all && { B: 'bold', STRONG: 'bold', I: 'italic', EM: 'italic', S: 'strike', SUP: 'superscript' }[el.tagName]));
     return elements.filter(Boolean);
   };
+  // (replace: ?page) takes the passage's own element away.
+  if (!passage) return '(no passage)';
   const texts = document.createTreeWalker(passage, NodeFilter.SHOW_TEXT), runs = [];
   for (let text; (text = texts.nextNode());) {
     if (!all) { if (text.data.includes('x')) return around(text); continue; }
@@ -432,8 +435,20 @@ const styles = () => afterB(async page => {
 });
 
 // The elements around each run of text.
-const spans = () => afterB(async page => {
+const spans = () => afterB(async (page, then) => {
   await page.clock.runFor(48);
+  for (const step of then) {
+    if (typeof step === 'string')
+      await page.evaluate(n => {
+        const links = document.querySelectorAll('tw-passage tw-link, tw-passage .enchantment-link');
+        links[n]?.click();
+      }, +step.slice(6));
+    else await page.clock.runFor(step);
+    // The colours of what the step made, read as showAfterB reads the first ones.
+    await page.evaluate(() => document.querySelectorAll('tw-passage [style]').forEach(e => {
+      if (!window.__colours.has(e)) window.__colours.set(e, [e.style.color, e.style.backgroundColor]);
+    }));
+  }
   return page.evaluate(elementsAround, true);
 });
 

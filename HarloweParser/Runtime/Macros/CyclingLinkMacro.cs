@@ -204,7 +204,7 @@ namespace Harlowe.Runtime.Macros
         bool isLink = !EndsHere();
         _context.RenderAside(_click.TempScopes, () => Changer.RenderInPlace(
           new List<Changer.RevisionTarget> { new Changer.RevisionTarget(_anchor, RevisionMode.Replace) },
-          _styles, output => Write(output, isLink), _context.LiveRoot, _context));
+          _styles, null, output => Write(output, isLink), _context.LiveRoot, _context));
         BodyRenderer.CollapseLabel(_anchor, _context);
       }
     }

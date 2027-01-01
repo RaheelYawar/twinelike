@@ -155,7 +155,7 @@ namespace Twinelike.Cases
     }
 
     /// <summary>A passage link (<see cref="Target"/>) or a click region (<see cref="Region"/>).</summary>
-    private sealed class Link
+    internal sealed class Link
     {
       public string Target, Region;
     }
@@ -166,7 +166,7 @@ namespace Twinelike.Cases
     /// regions, so hover regions don't count. Each match of a click region is
     /// its own element there, so each counts here too.
     /// </summary>
-    private static List<Link> Links(RenderResult result)
+    internal static List<Link> Links(RenderResult result)
     {
       var links = new List<Link>();
       foreach (var e in result.Entries)
@@ -178,7 +178,7 @@ namespace Twinelike.Cases
       return links;
     }
 
-    private static RenderResult Click(StorySession session, Link link)
+    internal static RenderResult Click(StorySession session, Link link)
       => link.Target != null ? session.Goto(link.Target) : session.DispatchEvent(link.Region);
   }
 }

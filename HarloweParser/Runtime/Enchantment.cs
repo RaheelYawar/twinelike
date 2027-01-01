@@ -44,6 +44,22 @@ namespace Harlowe.Runtime
     /// <summary>When its macro ran, among the page's enchantments and interactions: a later one's wraps go inside an earlier one's.</summary>
     internal long Order;
 
+    /// <summary>The node an <c>(enchant-in:)</c> is attached to, or its kin. It styles what's strictly inside this, and this itself where a match holds it. Null for one that reaches the whole page.</summary>
+    internal RenderNode In;
+
+    /// <summary>The same as a query, for an <c>(enchant-in:)</c> given to <c>(enchant:)</c> or <c>(change:)</c>: that macro's own target. Null, as is <see cref="InStringTarget"/>, for any other.</summary>
+    internal HookNameValue InTarget;
+    internal string InStringTarget;
+
+    /// <summary>A copy of its target and changer, to run at <paramref name="order"/>.</summary>
+    internal Enchantment Copy(long order)
+      => new Enchantment { Target = Target, StringTarget = StringTarget, Changer = Changer, Lambda = Lambda, Order = order };
+
+    /// <summary>True when <paramref name="other"/> has the same target and the same changer, or a lambda written at the same place.</summary>
+    internal bool DoesTheSameAs(Enchantment other)
+      => Equals(Target, other.Target) && StringTarget == other.StringTarget && Equals(Changer, other.Changer)
+         && ReferenceEquals(Lambda?.Node, other.Lambda?.Node);
+
     /// <summary>The transition ids this enchantment has given, by the hook or passage they were given in. See <see cref="EnchantmentPass"/>.</summary>
     internal Dictionary<RenderNode, GivenTransitionIds> TransitionIds;
   }
@@ -89,21 +105,99 @@ namespace Harlowe.Runtime
     public static void Update(RenderRoot root, IReadOnlyList<Enchantment> enchantments, MacroContext ctx = null)
     {
       if (root == null) return;
-      if (enchantments != null)
-      {
-        Disenchant(root);
-        TargetWraps.GatherPage(root);
-
-        var parents = new NodeParents(root);
-        for (int i = 0; i < enchantments.Count; i++)
-        {
-          var enchantment = enchantments[i];
-          if (enchantment == null) continue;
-          Apply(root, enchantment, ctx, enchantment, parents);
-        }
-      }
+      if (enchantments != null) Reapply(root, WithInner(root, enchantments, ctx), ctx);
       // What's made after this pass belongs to the next render.
       root.TransitionIds?.EndRender();
+    }
+
+    /// <summary>
+    /// As <see cref="Update"/>, for a dialog's message while the page waits.
+    /// Only a <c>(char-style:)</c> or <c>(line-style:)</c> reaches it, or an
+    /// <c>(enchant-in:)</c> for the same: reference looks for every other target
+    /// in the passage alone.
+    /// </summary>
+    internal static void UpdateDialog(RenderRoot root, MacroContext ctx)
+    {
+      if (!ctx.HasInnerEnchantments) return;
+      var all = new List<Enchantment>(WithInner(root, new Enchantment[0], ctx));
+      for (int i = all.Count - 1; i >= 0; i--)
+      {
+        var target = all[i].Target?.InPage();
+        if (target == null) all.RemoveAt(i);
+        else if (!ReferenceEquals(target, all[i].Target))
+        {
+          all[i] = all[i].Copy(all[i].Order);
+          all[i].Target = target;
+        }
+      }
+      Reapply(root, all, ctx);
+    }
+
+    private static void Reapply(RenderRoot root, IReadOnlyList<Enchantment> all, MacroContext ctx)
+    {
+      Disenchant(root);
+      TargetWraps.GatherPage(root);
+
+      var parents = new NodeParents(root);
+      var before = new MatchesBefore(root, all, ctx);
+      for (int i = 0; i < all.Count; i++)
+        if (all[i] != null) Apply(root, all[i], ctx, all[i], parents, before);
+    }
+
+    /// <summary>
+    /// Gives a hook the <c>(enchant-in:)</c> family's enchantments in the changer
+    /// it just rendered with. It keeps them however its contents change, and the
+    /// next <see cref="Update"/> applies them. When it has them already, the new
+    /// ones take their place, where 3.3.9 adds one more each time a
+    /// <c>(live:)</c> hook or a <c>(link-repeat:)</c> runs, so that sizes
+    /// multiply and the page slows down. <paramref name="order"/> is the first one's, taken before the hook's
+    /// contents rendered, as reference adds them then, so that they go outside
+    /// those of a hook inside.
+    /// </summary>
+    internal static void AddInner(List<Enchantment> inner, RenderNode hook, long order, MacroContext ctx)
+    {
+      if (inner == null || inner.Count == 0 || hook == null || ctx == null) return;
+      ctx.HasInnerEnchantments = true;
+      var all = hook.InnerEnchantments ?? (hook.InnerEnchantments = new List<Enchantment>());
+      // The last ones it got stay as they are, with the transitions they've played.
+      int last = all.Count - inner.Count, same = 0;
+      while (last >= 0 && same < inner.Count && all[last + same].DoesTheSameAs(inner[same])) same++;
+      if (same == inner.Count)
+      {
+        for (int i = 0; i < inner.Count; i++) all[last + i].Order = order + i;
+        return;
+      }
+      for (int i = 0; i < inner.Count; i++)
+      {
+        int old = all.Count - i - 1;
+        while (old >= 0 && !all[old].DoesTheSameAs(inner[i])) old--;
+        if (old >= 0) all.RemoveAt(old);
+        var copy = inner[i].Copy(order + i);
+        copy.In = hook;
+        all.Add(copy);
+      }
+    }
+
+    /// <summary>The page's enchantments and the ones its hooks have, in the order their macros ran.</summary>
+    private static IReadOnlyList<Enchantment> WithInner(RenderRoot root, IReadOnlyList<Enchantment> enchantments, MacroContext ctx)
+    {
+      if (ctx == null || !ctx.HasInnerEnchantments) return enchantments;
+      var nodes = new List<RenderNode>();
+      RenderNodes.CollectWhere(root, node => node.InnerEnchantments != null, nodes);
+      if (root.InnerEnchantments != null) nodes.Add(root);
+      var inner = new List<Enchantment>();
+      for (int i = 0; i < nodes.Count; i++) inner.AddRange(nodes[i].InnerEnchantments);
+      inner.Sort((a, b) => a.Order.CompareTo(b.Order));
+
+      var all = new List<Enchantment>(enchantments.Count + inner.Count);
+      int next = 0;
+      for (int i = 0; i < enchantments.Count; i++)
+      {
+        while (next < inner.Count && enchantments[i] != null && inner[next].Order < enchantments[i].Order) all.Add(inner[next++]);
+        all.Add(enchantments[i]);
+      }
+      for (; next < inner.Count; next++) all.Add(inner[next]);
+      return all;
     }
 
     /// <summary>
@@ -119,9 +213,9 @@ namespace Harlowe.Runtime
     /// enchantment's, as <see cref="TargetWraps"/> describes.
     /// </summary>
     public static void Apply(RenderRoot root, Enchantment enchantment, MacroContext ctx, Enchantment source)
-      => Apply(root, enchantment, ctx, source, null);
+      => Apply(root, enchantment, ctx, source, null, null);
 
-    private static void Apply(RenderRoot root, Enchantment enchantment, MacroContext ctx, Enchantment source, NodeParents parents)
+    private static void Apply(RenderRoot root, Enchantment enchantment, MacroContext ctx, Enchantment source, NodeParents parents, MatchesBefore before)
     {
       if (root == null || enchantment == null) return;
       if (enchantment.Changer == null && enchantment.Lambda == null) return;
@@ -130,40 +224,68 @@ namespace Harlowe.Runtime
       // Tag persistent wraps so the next pass's disenchant unwinds them back
       // to plain prose before re-matching; (change:)'s (source null) stay,
       // exactly like its style layers.
-      var targets = ResolveTargets(root, enchantment.Target, enchantment.StringTarget,
-        wrap => wrap.SourceEnchantment = source, ctx);
-      if (targets == null) return;
+      Action<RenderHookNode> tagWrap = wrap => wrap.SourceEnchantment = source;
+      IReadOnlyList<RenderNode> hooks = null, targets;
+      // For a target inside a hook, which of the page's matches it came from: several when that match holds several of the hooks.
+      List<int> matchOf = null;
+      if (enchantment.In != null) hooks = new[] { enchantment.In };
+      else if (enchantment.InTarget != null || enchantment.InStringTarget != null)
+      {
+        hooks = ResolveTargets(root, enchantment.InTarget, enchantment.InStringTarget, tagWrap, ctx);
+        if (hooks == null) return;
+      }
+      if (parents == null) parents = new NodeParents(root);
+      if (enchantment.In != null && enchantment.Target != null && enchantment.Target.IsPerPlace)
+      {
+        // What it styles doesn't depend on the rest of the page, so that isn't
+        // searched each time. Only a lambda's `it` does, by its place there.
+        targets = ResolveIn(enchantment.In, enchantment.Target, tagWrap, ctx, parents);
+        if (targets == null) ctx.ShowTargetWalkRefusal(root);
+        else if (enchantment.Lambda != null)
+        {
+          int first = before.Count(enchantment.In, enchantment.Target);
+          matchOf = new List<int>(targets.Count);
+          for (int i = 0; i < targets.Count; i++) matchOf.Add(first + i);
+        }
+      }
+      else
+        targets = hooks == null
+          ? ResolveTargets(root, enchantment.Target, enchantment.StringTarget, tagWrap, ctx)
+          : ResolveTargets(root, enchantment.Target, enchantment.StringTarget, tagWrap, ctx, new HooksAround(hooks, parents), out matchOf);
+      if (targets == null)
+      {
+        if (source == null && hooks != null) HookWraps.TakeOff(root, hooks);
+        return;
+      }
 
-      int pos = 0;
+      int pos = 0, matched = -1;
       bool lambdaFailed = false;
+      Changer changer = null;
       Dictionary<RenderNode, int> matchesIn = null;
       for (int i = 0; i < targets.Count; i++)
       {
         var target = targets[i];
+        int match = matchOf == null ? i : matchOf[i];
         // Reference skips completely empty hooks — `|A>[]` is hidden by CSS
         // there and must not be enchanted nor advance pos (the `:empty` filter,
         // which also covers a link whose label a revision emptied). The page's
         // element always holds the passage's, so it's never empty.
         bool page = ReferenceEquals(target, root);
         if (!page && target is IRenderContainer c && !IsMatchedText(target) && RenderNodes.IsEmpty(c)) continue;
-        pos++;
 
-        Changer changer;
-        if (enchantment.Lambda != null)
+        if (match != matched)
         {
+          matched = match;
+          pos++;
           // First lambda failure replaced its match with the error and killed
           // the lambda for the remaining matches (reference nulls it out).
-          if (lambdaFailed || ctx == null) continue;
-          changer = EvaluateViaLambda(root, enchantment.Lambda, enchantment.Target, enchantment.StringTarget,
-                                      i + 1, pos, ctx, target, out lambdaFailed);
-          if (changer == null) continue;
+          if (enchantment.Lambda == null) changer = enchantment.Changer;
+          else
+            changer = lambdaFailed || ctx == null ? null
+              : EvaluateViaLambda(root, enchantment.Lambda, enchantment.Target, enchantment.StringTarget,
+                                  match + 1, pos, ctx, target, out lambdaFailed);
         }
-        else
-        {
-          changer = enchantment.Changer;
-        }
-
-        if (parents == null) parents = new NodeParents(root);
+        if (changer == null) continue;
         // Only the changer's styles restyle what's already rendered: a
         // revision or a (for:) makes content, so it's ignored here.
         var styles = changer.GetStyleLayers(passageLink: TargetWraps.InPassageLink(parents, target));
@@ -174,7 +296,9 @@ namespace Harlowe.Runtime
         TargetWraps.Place(root, parents, target, wrap, wrap, order);
       }
       // A (change:) is over now, and its styles stay without the wraps.
-      if (source == null) HookWraps.TakeOff(root, targets);
+      if (source != null) return;
+      HookWraps.TakeOff(root, targets);
+      if (hooks != null) HookWraps.TakeOff(root, hooks);
     }
 
     // 3.3.9 plays an enchantment's transition each time it applies, expedited
@@ -275,6 +399,7 @@ namespace Harlowe.Runtime
 
       failed = true;
       ReplaceWithError(root, target, message);
+      if (ctx != null) ctx.LinesMoved++;
       return null;
     }
 
@@ -291,7 +416,18 @@ namespace Harlowe.Runtime
     internal static IReadOnlyList<RenderNode> ResolveTargets(RenderRoot root, HookNameValue hookTarget,
                                                              string stringTarget, Action<RenderHookNode> tagWrap,
                                                              MacroContext ctx)
+      => ResolveTargets(root, hookTarget, stringTarget, tagWrap, ctx, null, out _);
+
+    /// <summary>
+    /// As above, but only what's inside <paramref name="hooks"/>, unless null.
+    /// <paramref name="matchOf"/> has the place among all the page's matches of
+    /// the one each result came from, or is null when they're the same.
+    /// </summary>
+    private static IReadOnlyList<RenderNode> ResolveTargets(RenderRoot root, HookNameValue hookTarget,
+                                                            string stringTarget, Action<RenderHookNode> tagWrap,
+                                                            MacroContext ctx, HooksAround hooks, out List<int> matchOf)
     {
+      matchOf = null;
       if (hookTarget == null && stringTarget == null) return null;
       if (ctx != null && !ctx.TrySpendOnTargetWalk(root))
       {
@@ -299,16 +435,67 @@ namespace Harlowe.Runtime
         return null;
       }
 
-      if (hookTarget != null) return HookResolver.Resolve(root, hookTarget, ctx, tagWrap);
+      if (hookTarget != null)
+        return hooks == null ? HookResolver.Resolve(root, hookTarget, ctx, tagWrap) : HookResolver.ResolveInside(root, hookTarget, ctx, tagWrap, hooks, out matchOf);
 
-      var wraps = TextOccurrenceFinder.FindAndWrap(root, stringTarget);
+      var wraps = TextOccurrenceFinder.FindAndWrap(root, stringTarget, null, hooks);
       var list = new List<RenderNode>(wraps.Count);
       for (int i = 0; i < wraps.Count; i++)
       {
         tagWrap?.Invoke(wraps[i]);
         list.Add(wraps[i]);
+        // One that ran across nodes has gathered them in the first one's place.
+        if (ctx != null && wraps[i].Children.Count > 1) ctx.LinesMoved++;
       }
       return list;
+    }
+
+    /// <summary>How many of the page's characters or links come before each hook with enchantments of its own, counted once a pass, and again only once enchanting has moved or taken out some.</summary>
+    private sealed class MatchesBefore
+    {
+      private readonly RenderRoot _root;
+      private readonly IReadOnlyList<Enchantment> _all;
+      private readonly MacroContext _context;
+      private Dictionary<RenderNode, int> _characters, _links;
+      private int _moved;
+
+      public MatchesBefore(RenderRoot root, IReadOnlyList<Enchantment> all, MacroContext context)
+      {
+        _root = root;
+        _all = all;
+        _context = context;
+      }
+
+      public int Count(RenderNode hook, HookNameValue target)
+      {
+        if (_characters == null || (_context != null && _moved != _context.LinesMoved))
+        {
+          _moved = _context?.LinesMoved ?? 0;
+          _characters = new Dictionary<RenderNode, int>();
+          _links = new Dictionary<RenderNode, int>();
+          var hooks = new HashSet<RenderNode>();
+          for (int i = 0; i < _all.Count; i++)
+            if (_all[i]?.In != null) hooks.Add(_all[i].In);
+          HookResolver.CountBefore(_root, hooks, _characters, _links);
+        }
+        (target.IsCharacters ? _characters : _links).TryGetValue(hook, out int count);
+        return count;
+      }
+    }
+
+    /// <summary>The characters or links in one node, or null when the walk budget is used up. None when an earlier lambda's error has taken the node off the page.</summary>
+    private static IReadOnlyList<RenderNode> ResolveIn(RenderNode hook, HookNameValue target, Action<RenderHookNode> tagWrap, MacroContext ctx, NodeParents parents)
+    {
+      int depth = 0;
+      var top = hook;
+      for (; !(top is RenderRoot) && parents.TryGetParent(top, out var parent) && parent is RenderNode up; top = up) depth++;
+      if (!(top is RenderRoot)) return new RenderNode[0];
+      if (ctx != null && !ctx.TrySpendOnTargetWalk(hook, above: depth)) return null;
+      var found = new List<RenderNode>(HookResolver.Resolve(hook, target, ctx, tagWrap));
+      // A link isn't in itself.
+      found.Remove(hook);
+      if (hook is IRenderContainer container) parents.RecordIn(container);
+      return found;
     }
 
     /// <summary>True for a wrap around matched text, which is never empty: a line with only an empty hook on it still counts, as in reference.</summary>

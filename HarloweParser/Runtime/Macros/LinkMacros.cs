@@ -227,7 +227,7 @@ namespace Harlowe.Runtime.Macros
         }
         string alternative = link.UndoAlternative ?? string.Empty;
         using (link.TempScopes != null ? context.Store?.EnterScopeChain(link.TempScopes) : null)
-          Changer.RenderInPlace(places, link.Styles, output => BodyRenderer.PrintMarkup(alternative, output, context), root, context);
+          Changer.RenderInPlace(places, link.Styles, null, output => BodyRenderer.PrintMarkup(alternative, output, context), root, context);
       }
     }
   }

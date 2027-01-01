@@ -304,6 +304,31 @@ namespace Harlowe.Runtime
   }
 
   /// <summary>
+  /// What <c>(enchant-in:)</c>, <c>(link-style:)</c>, <c>(line-style:)</c> and
+  /// <c>(char-style:)</c> make: an enchantment that only works inside the hook
+  /// the changer is attached to. Reference keeps them in the descriptor's
+  /// <c>innerEnchantments</c>.
+  /// </summary>
+  public class InnerEnchantmentPatch : IChangerPatch
+  {
+    /// <summary>The target and the changer. Each hook gets its own copy.</summary>
+    public Enchantment Enchantment;
+
+    public void Apply(HookDescriptor descriptor)
+    {
+      if (Enchantment != null) descriptor.InnerEnchantments.Add(Enchantment);
+    }
+
+    public override bool Equals(object obj)
+      => obj is InnerEnchantmentPatch other && Equals(Enchantment?.Target, other.Enchantment?.Target)
+         && Enchantment?.StringTarget == other.Enchantment?.StringTarget
+         && Equals(Enchantment?.Changer, other.Enchantment?.Changer) && Equals(Enchantment?.Lambda, other.Enchantment?.Lambda);
+
+    public override int GetHashCode()
+      => 37 ^ (Enchantment?.Target?.GetHashCode() ?? Enchantment?.StringTarget?.GetHashCode() ?? 0);
+  }
+
+  /// <summary>
   /// Patch produced by the click/hover macros (<c>(click:)</c>,
   /// <c>(mouseover-append:)</c>, …). Sets the descriptor's interaction spec —
   /// the changer then wraps the targeted nodes in

@@ -816,7 +816,7 @@ namespace Harlowe.Runtime
         // command a click shows later doesn't collapse, as in 3.3.9.
         command = new CollapsedNode { Children = new List<IBodyNode> { new CommandRun(renderer => renderer.RunCollapsing(run)) } };
       }
-      changer.Apply(_output, target => RenderHookInto(command, target, insideCollapse), _context, aroundLink);
+      changer.ApplyToCommand(_output, target => RenderHookInto(command, target, insideCollapse), _context, aroundLink);
     }
 
     /// <summary>
@@ -1988,7 +1988,7 @@ namespace Harlowe.Runtime
           try
           {
             using (context.Store.EnterScopeChain(scopes))
-              changer.ApplyLive(into, output => renderer.RenderHookInto(body, output, insideCollapse), context);
+              changer.ApplyLive(node, into, output => renderer.RenderHookInto(body, output, insideCollapse), context);
           }
           finally
           {

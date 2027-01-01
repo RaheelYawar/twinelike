@@ -152,12 +152,9 @@ namespace Harlowe.Runtime.Macros
 
     internal static void Rerun(List<HarloweValue> args, MacroContext context, IRenderOutput output, Changer attached)
     {
+      var how = new HookRendering(attached, false, context);
       // A false condition attached stops it, as measured.
-      if (attached != null && !attached.IsEnabled) return;
-      var styles = attached?.GetStyleLayers();
-      // A (verbatim:) or (collapse:) attached applies to what reruns, as for (show:).
-      bool verbatim = attached != null && attached.IsVerbatim;
-      bool collapse = attached != null && attached.Collapses && !context.CollapseEachRender;
+      if (!how.Enabled) return;
       var roots = HookArgs.Roots(context, output);
       if (roots.Count == 0) return;
 
@@ -183,7 +180,7 @@ namespace Harlowe.Runtime.Macros
           // Only a visible hook reruns: not one hidden, nor one a (hide:) is
           // waiting to hide once it's built.
           if (hook.Hidden != null || ((IHideable)hook).PendingHide) continue;
-          if (!ShowMacro.RenderInto(hook, hook.Original, roots, styles, verbatim, collapse, keepAnchors: false, context, output)) return;
+          if (!ShowMacro.RenderInto(hook, hook.Original, roots, how, context, output)) return;
         }
       }
     }

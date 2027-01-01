@@ -2,7 +2,7 @@
 
 What an author or player can see differ between Twinelike and real Harlowe 3.3.9, in macros and syntax that work in both. Missing macros and bugs worth fixing are in `TODO.md`. Differences between Harlowe's own majors are in `COMPATIBILITY.md`, so ask which major a behaviour belongs to before adding it here.
 
-**44 active, all low severity: 22 deliberate, one partly (#55).** Numbers are permanent, because code, tests and other docs cite them. A fixed entry moves to the [table at the end](#fixed), and #27 was never used.
+**45 active, all low severity: 23 deliberate, one partly (#55).** Numbers are permanent, because code, tests and other docs cite them. A fixed entry moves to the [table at the end](#fixed), and #27 was never used.
 
 ## What a host will notice
 
@@ -271,6 +271,18 @@ It matches 3.3.9 in `(event:)` and `(more:)`, and differs in three corners:
 - **The same line twice**, as in `?a's lines + ?a's lines`, counts once. 3.3.9 wraps it twice. Lines of a hook inside another of the same name can also divide differently.
 - **`(rerun:)`** leaves lines, characters and links alone, where 3.3.9 empties them.
 - **`(source:)`** writes `(?a + ?b)'s 1st` with its brackets, and `?a's (a: 1, 2)` and `?a's (1.5)` with their numbers. 3.3.9 writes `?a + ?b's 1st`, `(a:0,1)` and `1.5th`, which read back as something else.
+
+### 74. Styles for what's in a hook: `(char-style:)` and its kin (deliberate)
+
+For `(char-style:)`, `(line-style:)`, `(link-style:)` and `(enchant-in:)`:
+
+- **Repeats.** When a `(live:)` hook, a `(link-repeat:)` or a repeated `(append:)` gives a hook one it has, the new one takes the old one's place. 3.3.9 keeps both, so sizes multiply and the page slows down.
+- **Dialogs.** On a dialog, they style the message. 3.3.9 styles the buttons too.
+- **Hidden text.** A styled hook that's hidden and shown again has its text. 3.3.9 loses it.
+- **`(for:)`.** `pos` starts again in each pass, where 3.3.9 has one hook for all of them.
+- **A reveal link's label.** `(char-style: …)+(link-reveal: "x")[y]` styles only the `y`. 3.3.9 styles the label too, once it's clicked.
+- **`(enchant: ?a's chars, (char-style: …))`** styles each character. In 3.3.9 a character holds none, so it does nothing.
+- **Crashes.** `(char-style: (for: …))` and `it is "a"` in the lambda stop the passage in 3.3.9.
 
 ## Fixed
 

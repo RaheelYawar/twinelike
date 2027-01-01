@@ -73,9 +73,10 @@ namespace Harlowe.Runtime.Rendering
     /// As <see cref="FindAndWrap(RenderNode, string)"/>, but only in the text
     /// up to the end of <paramref name="limit"/>'s content, for a revision
     /// that can only reach what's before it. A null limit, or one not in the
-    /// tree, limits nothing.
+    /// tree, limits nothing. Unless <paramref name="inside"/> is null, only the
+    /// occurrences that start in those hooks are wrapped.
     /// </summary>
-    internal static IReadOnlyList<RenderHookNode> FindAndWrap(RenderNode tree, string needle, RenderNode limit)
+    internal static IReadOnlyList<RenderHookNode> FindAndWrap(RenderNode tree, string needle, RenderNode limit, HooksAround inside = null)
     {
       var wraps = new List<RenderHookNode>();
       if (tree == null || string.IsNullOrEmpty(needle)) return wraps;
@@ -124,6 +125,8 @@ namespace Harlowe.Runtime.Rendering
           slot++;
           used = 0;
         }
+
+        if (inside != null && !inside.Hold(slots[slot].Node, slots[slot].Parent)) continue;
 
         int offset = hit - slotStart;
         var pieces = PiecesOf(slot);

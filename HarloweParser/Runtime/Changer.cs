@@ -208,7 +208,7 @@ namespace Harlowe.Runtime
     {
       for (int i = 0; i < _patches.Count; i++)
         if (!(_patches[i] is ClearStylesPatch) && !(_patches[i] is StylePatch style && style.Style?.Button == null && style.Style?.Hover == null)) return null;
-      var styles = BuildStyles(false);
+      var styles = GetStyleLayers();
       return styles.Count == 0 ? new StyleSpec() : styles[0];
     }
 
@@ -244,7 +244,7 @@ namespace Harlowe.Runtime
     {
       var kept = new List<IChangerPatch>(_patches.Count);
       for (int i = 0; i < _patches.Count; i++)
-        if (!(_patches[i] is StylePatch || _patches[i] is ClearStylesPatch || _patches[i] is TransitionPatch || _patches[i] is CollapsePatch || _patches[i] is HookNamePatch))
+        if (!(_patches[i] is StylePatch || _patches[i] is ClearStylesPatch || _patches[i] is InnerEnchantmentPatch || _patches[i] is TransitionPatch || _patches[i] is CollapsePatch || _patches[i] is HookNamePatch))
           kept.Add(_patches[i]);
       return new Changer(kept);
     }
@@ -365,12 +365,20 @@ namespace Harlowe.Runtime
     /// composed conditional (<see cref="ConditionalPatch"/>) suppressed the hook,
     /// in which case nothing renders and nothing registers. The renderer feeds
     /// this into the <c>(else:)</c> pairing (reference's <c>lastHookShown</c>).</para>
-    ///
-    /// <para><paramref name="aroundLink"/> says the hook is a passage link or a
-    /// <c>(link-undo:)</c>'s link, whose transition layer also holds its passage
-    /// transition: see <see cref="StyleSpec.PassageLink"/>.</para>
     /// </summary>
-    public bool Apply(IRenderOutput output, System.Action<IRenderOutput> renderHook, MacroContext ctx = null, bool aroundLink = false)
+    public bool Apply(IRenderOutput output, System.Action<IRenderOutput> renderHook, MacroContext ctx = null)
+      => Run(output, renderHook, ctx, false, false);
+
+    /// <summary>
+    /// As <see cref="Apply"/>, for a command or a link, which has no hook of its
+    /// own. <paramref name="aroundLink"/> says it's a passage link or a
+    /// <c>(link-undo:)</c>'s link, whose transition layer also holds its passage
+    /// transition: see <see cref="StyleSpec.PassageLink"/>.
+    /// </summary>
+    public bool ApplyToCommand(IRenderOutput output, System.Action<IRenderOutput> renderCommand, MacroContext ctx, bool aroundLink)
+      => Run(output, renderCommand, ctx, aroundLink, true);
+
+    private bool Run(IRenderOutput output, System.Action<IRenderOutput> renderHook, MacroContext ctx, bool aroundLink, bool aroundCommand)
     {
       var descriptor = ForRun(ctx, out string error).BuildDescriptor(aroundLink);
       // The error a (for:) first in the composition gave shows where the
@@ -381,28 +389,30 @@ namespace Harlowe.Runtime
       // A conditional in the composition disabled the hook: render nothing,
       // register nothing — (if: false) + (click: ?a) must not arm a click.
       if (!descriptor.Enabled) return false;
-      return Execute(descriptor, output, renderHook, ctx);
+      return Execute(descriptor, output, renderHook, ctx, aroundCommand, null);
     }
 
     /// <summary>
     /// A <c>(live:)</c> or <c>(after:)</c> hook's render when its time comes:
     /// the rest of the changer applies, and the hook shows even if a condition
     /// in it was false, as reference's <c>runLiveHook</c> forces its descriptor
-    /// enabled.
+    /// enabled. <paramref name="output"/> writes into <paramref name="hook"/>.
     /// </summary>
-    internal void ApplyLive(IRenderOutput output, System.Action<IRenderOutput> renderHook, MacroContext ctx)
+    internal void ApplyLive(RenderHookNode hook, IRenderOutput output, System.Action<IRenderOutput> renderHook, MacroContext ctx)
     {
       var descriptor = ForRun(ctx, out string error).BuildDescriptor();
       if (error != null) output.Error(error);
-      Execute(descriptor, output, renderHook, ctx);
+      Execute(descriptor, output, renderHook, ctx, false, hook);
     }
+
+    /// <summary>The enchantments it gives the hook it's attached to, from the <c>(enchant-in:)</c> family.</summary>
+    internal List<Enchantment> InnerEnchantments => BuildDescriptor().InnerEnchantments;
 
     /// <summary>What the changer's <c>(live:)</c> or <c>(after:)</c> asks for, or null when it has neither.</summary>
     internal LiveSpec Live => BuildDescriptor().Live;
 
-    private static bool Execute(HookDescriptor descriptor, IRenderOutput output, System.Action<IRenderOutput> renderHook, MacroContext ctx)
+    private static bool Execute(HookDescriptor descriptor, IRenderOutput output, System.Action<IRenderOutput> renderHook, MacroContext ctx, bool aroundCommand, RenderHookNode hook)
     {
-
       // An interaction defers the hook, which a revision or a (for:) can't
       // follow, so composing one with either is an in-prose error rather than
       // half of it. A (for:) with a revision runs the revision once per pass,
@@ -427,20 +437,24 @@ namespace Harlowe.Runtime
           output.Error("(for:) requires a render context with a variable store");
           return true;
         }
-        RunIteration(descriptor, output, renderHook, ctx);
+        RunIteration(descriptor, output, renderHook, ctx, aroundCommand, hook);
       }
       else if (descriptor.Revisions.Count > 0)
       {
         RunRevision(descriptor, output, renderHook, ctx);
       }
+      else if (descriptor.InnerEnchantments.Count > 0 && output is RenderTreeBuilder builder)
+      {
+        RunInnerEnchantments(descriptor, builder, renderHook, ctx, aroundCommand, hook);
+      }
       else
       {
-        RunStyles(descriptor.Styles, output, renderHook);
+        RunStyles(descriptor.Styles, output, renderHook, aroundCommand);
       }
       return true;
     }
 
-    private static void RunIteration(HookDescriptor d, IRenderOutput output, System.Action<IRenderOutput> renderHook, MacroContext ctx)
+    private static void RunIteration(HookDescriptor d, IRenderOutput output, System.Action<IRenderOutput> renderHook, MacroContext ctx, bool aroundCommand, RenderHookNode hook)
     {
       var iter = d.Iteration;
       if (iter.Items == null) return;
@@ -471,7 +485,8 @@ namespace Harlowe.Runtime
           using (storyBinding)
           {
             if (d.Revisions.Count > 0) RunRevision(d, output, renderHook, ctx);
-            else RunStyles(d.Styles, output, renderHook);
+            else if (d.InnerEnchantments.Count > 0 && output is RenderTreeBuilder builder) RunInnerEnchantments(d, builder, renderHook, ctx, aroundCommand, hook);
+            else RunStyles(d.Styles, output, renderHook, aroundCommand);
           }
         }
       }
@@ -521,12 +536,12 @@ namespace Harlowe.Runtime
       return node != null && (node.WhereClause != null || node.ParameterDatatype != null);
     }
 
-    private static void RunStyles(List<StyleSpec> styles, IRenderOutput output, System.Action<IRenderOutput> renderHook)
+    private static void RunStyles(List<StyleSpec> styles, IRenderOutput output, System.Action<IRenderOutput> renderHook, bool aroundCommand)
     {
       if (output is RenderTreeBuilder builder)
       {
         bool opened = builder.PushStyles(styles);
-        if (opened) ((RenderStyleNode)builder.CurrentContainer).IsAttachedChanger = true;
+        if (opened) ((RenderStyleNode)builder.CurrentContainer).IsAttachedChanger = !aroundCommand;
         renderHook?.Invoke(output);
         if (opened) builder.PopStyle();
         return;
@@ -534,6 +549,27 @@ namespace Harlowe.Runtime
       for (int i = 0; i < styles.Count; i++) output.PushStyle(styles[i]);
       renderHook?.Invoke(output);
       for (int i = styles.Count - 1; i >= 0; i--) output.PopStyle();
+    }
+
+    /// <summary>
+    /// As <see cref="RunStyles"/>, with something from the <c>(enchant-in:)</c>
+    /// family, which goes on <paramref name="hook"/>, or else the hook that
+    /// renders here. A command has none: its layer stands for reference's
+    /// <c>&lt;tw-expression&gt;</c>, which is what its changer is on.
+    /// </summary>
+    private static void RunInnerEnchantments(HookDescriptor d, RenderTreeBuilder builder, System.Action<IRenderOutput> renderHook, MacroContext ctx, bool aroundCommand, RenderHookNode hook)
+    {
+      bool opened = builder.PushStyles(d.Styles, always: aroundCommand);
+      if (opened) ((RenderStyleNode)builder.CurrentContainer).IsAttachedChanger = !aroundCommand;
+      var holder = aroundCommand ? (RenderNode)builder.CurrentContainer : hook;
+      long order = ctx?.NextWrapOrders(d.InnerEnchantments.Count) ?? 0;
+      // The hook's own macros can wrap it or the page, so it's noted as it opens.
+      var outer = builder.FirstHook;
+      builder.FirstHook = null;
+      renderHook?.Invoke(builder);
+      EnchantmentPass.AddInner(d.InnerEnchantments, holder ?? builder.FirstHook, order, ctx);
+      builder.FirstHook = outer;
+      if (opened) builder.PopStyle();
     }
 
     /// <summary>
@@ -588,7 +624,7 @@ namespace Harlowe.Runtime
           for (int i = 0; i < wraps.Count; i++) targets.Add(new RevisionTarget(wraps[i], rev.Mode));
         }
       }
-      RenderInPlace(targets, d.Styles, renderHook, liveRoot, ctx);
+      RenderInPlace(targets, d.Styles, d.InnerEnchantments, renderHook, liveRoot, ctx);
       TakeOffWraps(targets, liveRoot);
     }
 
@@ -625,15 +661,20 @@ namespace Harlowe.Runtime
     /// page in page order and then any already off it, and unwraps into its
     /// target if it's still there.
     ///
+    /// <para><paramref name="inner"/>, the changer's <c>(enchant-in:)</c>
+    /// enchantments, go to each target, so they reach all it holds, as in 3.3.9.</para>
+    ///
     /// <para>So a revision in the content lands on top of it, and after an
     /// inner <c>(replace:)</c> the rest of the content goes nowhere. Each
     /// rendering is charged a fixed cost before it starts and its size after
     /// it finishes, and the budget error, once reached, takes the place of
     /// the rest.</para>
     /// </summary>
-    internal static void RenderInPlace(List<RevisionTarget> targets, List<StyleSpec> styles, System.Action<IRenderOutput> renderHook, RenderRoot liveRoot, MacroContext ctx)
+    internal static void RenderInPlace(List<RevisionTarget> targets, List<StyleSpec> styles, List<Enchantment> inner, System.Action<IRenderOutput> renderHook, RenderRoot liveRoot, MacroContext ctx)
     {
       if (targets.Count == 0) return;
+      if (inner != null && inner.Count > 0 && ctx != null)
+        for (int i = 0; i < targets.Count; i++) EnchantmentPass.AddInner(inner, targets[i].Target as RenderNode, ctx.NextWrapOrders(inner.Count), ctx);
 
       // Nested revisions recurse through the loop, so what comes before it,
       // and what it looks up, is kept off this method's stack frame.
@@ -816,6 +857,7 @@ namespace Harlowe.Runtime
         ArmChanger = spec.ArmChanger,
         ArmLambda = spec.ArmLambda,
         Styles = styles,
+        InnerEnchantments = d.InnerEnchantments,
         RenderDeferredHook = renderHook,
         TempScopes = ctx.Store.CaptureScopeChain(),
         RegionId = regionId
@@ -870,7 +912,7 @@ namespace Harlowe.Runtime
       return ran == null ? this : new Changer(ran) { Source = Source, Calls = Calls, _transitionDeferred = _transitionDeferred };
     }
 
-    /// <summary>Run every patch against a fresh descriptor — the single place the patch list is folded, shared by <see cref="Apply"/> and <see cref="BuildStyles"/>.</summary>
+    /// <summary>Run every patch against a fresh descriptor — the single place the patch list is folded, shared by <see cref="Apply"/> and <see cref="GetStyleLayers"/>.</summary>
     private HookDescriptor BuildDescriptor(bool passageLink = false)
     {
       var descriptor = new HookDescriptor();
@@ -924,15 +966,15 @@ namespace Harlowe.Runtime
       }
     }
 
-    /// <summary>Build the descriptor and return its style layers, which <see cref="EnchantmentPass"/> wraps a target in and <see cref="InteractionPass"/> an armed region. <paramref name="passageLink"/> says the layers set a passage link's transition (<see cref="TargetWraps.InPassageLink"/>). Empty when a composed conditional disabled the descriptor, so <c>(change: ?x, (if: false) + (colour: red))</c> applies nothing.</summary>
-    internal List<StyleSpec> GetStyleLayers(bool passageLink = false) => BuildStyles(passageLink);
-
-    private List<StyleSpec> BuildStyles(bool passageLink = false)
-    {
-      var descriptor = BuildDescriptor(passageLink);
-      if (!descriptor.Enabled) descriptor.Styles.Clear();
-      return descriptor.Styles;
-    }
+    /// <summary>
+    /// The style layers alone, which <see cref="EnchantmentPass"/> wraps a target
+    /// in and <see cref="InteractionPass"/> an armed region.
+    /// <paramref name="passageLink"/> says the layers set a passage link's
+    /// transition (<see cref="TargetWraps.InPassageLink"/>). A false condition
+    /// changes nothing: it stops a hook from rendering, and these style what's
+    /// there already, so <c>(change: ?x, (if: false) + (colour: red))</c> is red.
+    /// </summary>
+    internal List<StyleSpec> GetStyleLayers(bool passageLink = false) => BuildDescriptor(passageLink).Styles;
 
     /// <summary>
     /// Structural equality: two changers are equal iff their patch lists are

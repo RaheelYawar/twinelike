@@ -26,6 +26,8 @@ namespace Harlowe.Runtime.Macros
       var error = EnchantmentMacroSupport.Validate(args, "(enchant:)", out var enchantment);
       if (error != null) return error;
 
+      var inner = EnchantmentMacroSupport.InnerOf(enchantment, context);
+      for (int i = 0; i < inner.Count; i++) context.Enchantments.Add(inner[i]);
       enchantment.Order = context.NextWrapOrder();
       context.Enchantments.Add(enchantment);
       return null;

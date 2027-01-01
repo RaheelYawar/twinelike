@@ -1680,7 +1680,7 @@ namespace Harlowe.Runtime
       }
       // The hook runs with the temp variables it could see when it was armed.
       using (fired.TempScopes != null ? context.Store.EnterScopeChain(fired.TempScopes) : null)
-        Changer.RenderInPlace(places, fired.Styles, fired.RenderDeferredHook, root, context);
+        Changer.RenderInPlace(places, fired.Styles, fired.InnerEnchantments, fired.RenderDeferredHook, root, context);
       if (fired.Mode != null) Changer.TakeOffWraps(places, root);
 
       // A consumed link-changer's label reverts to plain prose: clear the tag

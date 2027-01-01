@@ -42,6 +42,30 @@ namespace Harlowe.Runtime
       }
     }
 
+    /// <summary>This without the parts of a sum that don't start from <c>?page</c>, or null when none does.</summary>
+    internal HookNameValue InPage()
+    {
+      if (Sum == null) return HasPage ? this : null;
+      var kept = new List<HookNameValue>(Sum.Count);
+      bool same = true;
+      for (int i = 0; i < Sum.Count; i++)
+      {
+        var part = Sum[i].InPage();
+        same &= ReferenceEquals(part, Sum[i]);
+        if (part != null) kept.Add(part);
+      }
+      return same ? this : kept.Count == 0 ? null : new HookNameValue { Sum = kept, Steps = Steps };
+    }
+
+    /// <summary>True for <c>?link</c>, and for the page's characters or links: what it matches in one hook is the same whatever else is on the page.</summary>
+    internal bool IsPerPlace
+      => Sum == null && (Steps == null || Steps.Count == 0
+        ? MacroNames.SameName(Name, "link")
+        : Steps.Count == 1 && HasPage && (IsCharacters || Steps[0].Kind == HookStepKind.Links));
+
+    /// <summary>True when it ends in <c>'s chars</c>.</summary>
+    internal bool IsCharacters => Steps != null && Steps.Count > 0 && Steps[Steps.Count - 1].Kind == HookStepKind.Chars;
+
     /// <summary>
     /// The most parts and steps one reference can have, and how deep its sums
     /// can nest: far more than anyone writes. A <c>(folded:)</c> can double one

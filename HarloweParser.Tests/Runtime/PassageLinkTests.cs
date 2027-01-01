@@ -295,7 +295,7 @@ namespace Harlowe.Tests.Runtime
     {
       var changer = Changer.FromTransition(new StyleSpec { TransitionDepart = "fade" }).Compose(Changer.FromTransition(new StyleSpec { TransitionTime = 2000 }));
       var link = new BufferedRenderOutput();
-      changer.Apply(link, output => output.Link("Next", "b"), null, aroundLink: true);
+      changer.ApplyToCommand(link, output => output.Link("Next", "b"), null, aroundLink: true);
       Assert.Equal(new StyleSpec { TransitionDepart = "fade", TransitionTime = 2000, PassageLink = true }, link.Entries[0].Style);
 
       var hook = new BufferedRenderOutput();
@@ -307,7 +307,7 @@ namespace Harlowe.Tests.Runtime
     public void AHostsOwnTransition_IsLeftAsItWas()
     {
       var patch = new HostTransition();
-      Changer.FromPatches(patch).Apply(new BufferedRenderOutput(), _ => { }, null, aroundLink: true);
+      Changer.FromPatches(patch).ApplyToCommand(new BufferedRenderOutput(), _ => { }, null, aroundLink: true);
       Changer.FromPatches(patch).Apply(new BufferedRenderOutput(), _ => { });
       Assert.Equal(new StyleSpec { Transition = "fade", TransitionDepart = "slideleft" }, patch.Shared);
     }

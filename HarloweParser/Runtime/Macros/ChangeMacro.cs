@@ -33,7 +33,11 @@ namespace Harlowe.Runtime.Macros
       // never unwinds them — one-shot semantics.
       var liveRoot = MacroContext.ResolveLiveRoot(context, context.Output);
       if (liveRoot != null)
+      {
+        var inner = EnchantmentMacroSupport.InnerOf(enchantment, context);
+        for (int i = 0; i < inner.Count; i++) EnchantmentPass.Apply(liveRoot, inner[i], context, source: null);
         EnchantmentPass.Apply(liveRoot, enchantment, context, source: null);
+      }
 
       return null;
     }
