@@ -178,6 +178,33 @@ namespace Harlowe.Tests.Runtime.Macros
         if (entry.Kind == BufferedRenderOutput.Kind.PushStyle) Assert.True(entry.Style.WholePage);
     }
 
+    // Each pass looks for its target again, and a page too large for that stops the loop with one error.
+    [Theory]
+    [InlineData("foo", "'foo'")]
+    [InlineData("|a>[foo]", "?a")]
+    public void ALoopThatLooksTooOften_StopsWithOneError(string target, string query)
+    {
+      var page = Play("(str-repeated: 1000000, 'x')" + target + "(for: each _x, ...(range: 1, 200))+(click-append: " + query + ")[y]", "0")[1];
+      int errors = 0;
+      foreach (var entry in page.Entries)
+        if (entry.Kind == BufferedRenderOutput.Kind.Error) errors++;
+      Assert.Equal(1, errors);
+    }
+
+    // A loop over nothing leaves no trace: the line after the click is still one line.
+    [Fact]
+    public void AClickedLoopOverNothing_LeavesItsTargetWhole()
+      => Assert.Equal("axZ", Text(Play("|a>[axb](for: each _x)+(click-replace: ?a's chars's 2nd)[_x](link: 'q')[(append: 'x')[<br>](replace: ?a's lines's 2nd)[Z]]", "0,0")[2]));
+
+    // The end of another declaration isn't the same one.
+    [Theory]
+    [InlineData("background-color:red", "color:red", "background-color:red;color:red;")]
+    [InlineData("color:red", "color:red", "color:red;")]
+    [InlineData("top:0;color:red", "color:red", "top:0;color:red;")]
+    [InlineData("top:0; color:red", "color:red", "top:0; color:red;")]
+    public void CssATargetEndsWith_IsntAddedAgain(string has, string added, string css)
+      => Assert.Equal("{" + css + ":xy}", Layers(Play("(css: '" + has + "')|a>[x](append: ?a)+(css: '" + added + "')[y]", "")[0]));
+
     [Theory]
     [InlineData("x\ny(append: 'xy')[*]", "xy*\n")]
     [InlineData("ab\ncd(replace: 'bc')[*]", "a*\nd")]

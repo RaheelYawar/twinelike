@@ -46,7 +46,7 @@ namespace Harlowe.Runtime
       var merge = new StyleMerge();
       merge.Add(has);
       int turns = merge._into.Rotations.Count;
-      if (css.Css != null && has.Css != null && has.Css.EndsWith(css.Css, StringComparison.Ordinal))
+      if (css.Css != null && has.Css != null && EndsWithAll(has.Css, css.Css))
       {
         css = css.Clone();
         css.Css = null;
@@ -59,6 +59,16 @@ namespace Harlowe.Runtime
         all.RemoveAt(turns);
       }
       return merge.Result();
+    }
+
+    // Whether CSS ends with the same declarations: the end of another one,
+    // such as the color:red of background-color:red, isn't them.
+    private static bool EndsWithAll(string css, string end)
+    {
+      if (!css.EndsWith(end, StringComparison.Ordinal)) return false;
+      int before = css.Length - end.Length - 1;
+      while (before >= 0 && char.IsWhiteSpace(css[before])) before--;
+      return before < 0 || css[before] == ';';
     }
 
     /// <summary>Puts <paramref name="layer"/> over the ones added before it. Null adds nothing.</summary>

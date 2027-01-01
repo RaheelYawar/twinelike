@@ -130,7 +130,7 @@ namespace Harlowe.Runtime.Rendering
       if (css != null)
       {
         int at = own.Styles.FindIndex(style => style != null && style.Transition == null);
-        if (at < 0) own.Styles.Insert(0, css.Clone());
+        if (at < 0) own.Styles.Add(css.Clone());
         else own.Styles[at] = StyleMerge.OnElement(own.Styles[at], css);
       }
       if (transition == null) return;

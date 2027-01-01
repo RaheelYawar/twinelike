@@ -327,9 +327,10 @@ namespace Harlowe.Runtime
       var (r, g, b) = LchToSrgb(l, c, h);
       if (IsValidSrgb(r, g, b)) return (r, g, b);
 
-      double high = c;
+      // Halving infinity would never end.
+      double high = Math.Min(c, double.MaxValue);
       double low = 0;
-      double curC = c / 2.0;
+      double curC = high / 2.0;
       while (high - low > 1e-5)
       {
         (r, g, b) = LchToSrgb(l, curC, h);
@@ -455,13 +456,18 @@ namespace Harlowe.Runtime
       return sb.ToString();
     }
 
+    private const string NoColourSource = "(mix:0,black,0,black)";
+    private const string NoColourButClearSource = "(mix:0.5,transparent,0.5,transparent)";
+
     /// <summary>
     /// Save/load source form: the <c>transparent</c> keyword for the value it
     /// names, an <c>(lch: …)</c> call for a colour that came from LCH and that
     /// the call gives back, else an exact <c>(rgb: …)</c> call. The call rounds
     /// its hue to a whole number, in 3.3.9 too, so a <c>(mix:)</c> between two
-    /// hues would come back a little off. Its RGB comes back the same. Null for
-    /// a colour with a component that isn't a finite number, which no call makes.
+    /// hues would come back a little off. Saved by its RGB it looks the same,
+    /// but its <c>lch</c> is then worked out from that, which for a colour too
+    /// strong for a screen is a weaker one. One with no numbers, which only a
+    /// <c>(mix:)</c> with no weight makes, is saved as such a mix.
     ///
     /// <para>Deliberately narrower than reference's <c>toSource()</c>, which
     /// returns <c>transparent</c> for <em>any</em> zero-alpha colour and so
@@ -472,13 +478,9 @@ namespace Harlowe.Runtime
     public string ToSource()
     {
       if (A == 0 && !HasLch && R == 0 && G == 0 && B == 0) return "transparent";
+      if (double.IsNaN(R) || double.IsNaN(G) || double.IsNaN(B) || double.IsNaN(A)) return A == 0 ? NoColourButClearSource : NoColourSource;
       if (HasLch)
       {
-        if (double.IsNaN(LchL) || double.IsInfinity(LchL)
-          || double.IsNaN(LchC) || double.IsInfinity(LchC)
-          || double.IsNaN(LchH) || double.IsInfinity(LchH)
-          || double.IsNaN(A) || double.IsInfinity(A))
-          return null;
         if (LchL >= 0 && LchL <= 1 && LchC >= 0 && LchC <= 132
           && LchH >= 0 && LchH < 360 && LchH == Math.Floor(LchH))
         {
@@ -490,7 +492,6 @@ namespace Harlowe.Runtime
           return lchSb.Append(')').ToString();
         }
       }
-      if (double.IsNaN(R) || double.IsNaN(G) || double.IsNaN(B) || double.IsNaN(A)) return null;
       var sb = new StringBuilder("(rgb:");
       sb.Append(HarloweValue.FormatNumber(R)).Append(',');
       sb.Append(HarloweValue.FormatNumber(G)).Append(',');

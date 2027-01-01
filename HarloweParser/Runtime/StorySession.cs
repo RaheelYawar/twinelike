@@ -1641,6 +1641,7 @@ namespace Harlowe.Runtime
       // macros run, as reference renders into the target. The composed style
       // layers wrap each rendering: (b)+(click: ?a)[x] bolds the revealed x.
       var places = new List<Changer.RevisionTarget>();
+      bool empty = fired.Loop != null && (fired.Loop.Items == null || fired.Loop.Items.Count == 0);
       if (fired.Mode != null)
       {
         // Combo: every target. A hook-name query is re-resolved fresh,
@@ -1649,10 +1650,11 @@ namespace Harlowe.Runtime
         // the tree (e.g. replaced by a via-lambda error) is simply not found.
         // The consumed region's leftover wrap is harmless: the interaction pass
         // strips all wraps next.
+        // A loop over nothing leaves its targets as they are.
         var targets = new List<Rendering.RenderNode>();
-        if (fired.Target != null)
+        if (!empty && fired.Target != null)
           targets.AddRange(Rendering.HookResolver.Resolve(root, fired.Target, context));
-        else
+        else if (!empty)
           Rendering.RenderNodes.CollectWhere(root,
             n => n is Rendering.RenderHookNode h && h.SourceRegionId == regionId, targets);
         for (int i = 0; i < targets.Count; i++)
@@ -1687,16 +1689,47 @@ namespace Harlowe.Runtime
       // The hook runs with the temp variables it could see when it was armed.
       using (fired.TempScopes != null ? context.Store.EnterScopeChain(fired.TempScopes) : null)
       {
-        Changer.StyleTargets(places, fired.Styles, fired.Mode == null, root, context);
-        Changer.RenderInPlace(places, fired.InnerEnchantments, fired.RenderDeferredHook, root, context);
+        bool again = false, refused = false;
+        void Fill(System.Action<IRenderOutput> render)
+        {
+          // Each pass of a loop looks for its targets anew, so it finds what the last one wrote.
+          if (again && !refused)
+          {
+            refused = !context.TrySpendOnTargetWalk(root);
+            if (refused) context.ShowTargetWalkRefusal(root);
+            else FindAgain(fired, places, root, context);
+          }
+          if (refused) return;
+          again = fired.Mode != null;
+          var filled = new List<Changer.RevisionTarget>(places);
+          Changer.StyleTargets(filled, fired.Styles, fired.Mode == null, root, context);
+          Changer.RenderInPlace(filled, fired.InnerEnchantments, render, root, context);
+          if (fired.Mode != null) Changer.FinishTargets(filled, fired.Styles, root, context);
+        }
+        if (fired.Loop != null && fired.Mode != null) Changer.RunPasses(fired.Loop, Fill, fired.RenderDeferredHook, context);
+        else if (!empty) Fill(fired.RenderDeferredHook);
       }
-      if (fired.Mode != null) Changer.FinishTargets(places, fired.Styles, root, context);
 
       if (label != null) labelled.Children.Insert(0, label);
 
       // A browser passes a click anywhere in a label on to its checkbox, after
       // what was clicked has run.
       if (checkbox != null && !context.NavigationHalt && IsInReach(checkbox, root)) checkbox.Activate();
+    }
+
+    /// <summary>Fills <paramref name="places"/> with the targets of a <c>(click-replace:)</c> or its kin as the page is now.</summary>
+    private static void FindAgain(Interaction fired, List<Changer.RevisionTarget> places, Rendering.RenderRoot root, MacroContext context)
+    {
+      places.Clear();
+      if (fired.Target != null)
+      {
+        var found = Rendering.HookResolver.Resolve(root, fired.Target, context);
+        for (int i = 0; i < found.Count; i++)
+          if (found[i] is Rendering.IRenderContainer container) places.Add(new Changer.RevisionTarget(container, fired.Mode.Value));
+        return;
+      }
+      var wraps = Rendering.TextOccurrenceFinder.FindAndWrap(root, fired.StringTarget, null);
+      for (int i = 0; i < wraps.Count; i++) places.Add(new Changer.RevisionTarget(wraps[i], fired.Mode.Value));
     }
 
     /// <summary>

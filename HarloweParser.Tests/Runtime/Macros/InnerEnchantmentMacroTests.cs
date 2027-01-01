@@ -180,6 +180,29 @@ namespace Harlowe.Tests.Runtime.Macros
     }
 
     [Fact]
+    public void InADialog_ItStaysInItsHook_AndKeepsItsTransition()
+    {
+      var session = Session("(alert: [(enchant-in: ?a + ?page's chars, (opacity: .5))[|a>[x]y]z])");
+      session.OutputFeatures = OutputFeatures.Dialogs;
+      Assert.Equal(Shown("(enchant-in: ?page's chars, (opacity: .5))[|a>[x]y]z"), Shown(session.Render().Dialog.Message));
+
+      session = Session("(dialog: [(enchant-in: ?a + ?page's chars, (t8n: 'dissolve'))[x](link: 'q')[y]])");
+      session.OutputFeatures = OutputFeatures.Dialogs;
+      var message = session.Render().Dialog.Message;
+      long before = TransitionOf(message);
+      string link = null;
+      foreach (var entry in message.Entries) if (entry.Region != null) link = entry.Region.Id;
+      Assert.Equal(before, TransitionOf(session.DispatchEvent(link).Dialog.Message));
+    }
+
+    private static long TransitionOf(RenderResult page)
+    {
+      foreach (var entry in page.Entries)
+        if (entry.Style != null && entry.Style.TransitionId != 0) return entry.Style.TransitionId;
+      return 0;
+    }
+
+    [Fact]
     public void ADialogsLambda_LeavesItAlone()
     {
       var session = Session("(set: $x to 10)(print: $x is 10)(alert: [(char-style: via (opacity: .5))[a]])(print: it)");

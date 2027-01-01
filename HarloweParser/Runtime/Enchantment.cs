@@ -126,8 +126,13 @@ namespace Harlowe.Runtime
         if (target == null) all.RemoveAt(i);
         else if (!ReferenceEquals(target, all[i].Target))
         {
-          all[i] = all[i].Copy(all[i].Order);
+          var whole = all[i];
+          all[i] = whole.Copy(whole.Order);
           all[i].Target = target;
+          all[i].In = whole.In;
+          // Shared, so the ones it gives this time are its own next time.
+          if (whole.TransitionIds == null) whole.TransitionIds = new Dictionary<RenderNode, GivenTransitionIds>();
+          all[i].TransitionIds = whole.TransitionIds;
         }
       }
       Reapply(root, all, ctx);

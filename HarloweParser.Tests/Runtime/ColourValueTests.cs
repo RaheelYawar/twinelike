@@ -299,6 +299,27 @@ namespace Harlowe.Tests.Runtime
       Assert.True(Eval(src).Equals(v));
     }
 
+    // A (mix:) with no weight has no numbers, and saves as such a mix.
+    [Fact]
+    public void AColourWithNoNumbers_RoundTrips()
+    {
+      var none = Eval("(mix: 0, red, 0, blue)");
+      string source = none.ToSource();
+      Assert.Equal("(mix:0,black,0,black)", source);
+      Assert.True(double.IsNaN(Eval(source).AsColour.R));
+
+      var clear = Eval(Eval("(mix: 0.5, transparent, 0.5, transparent)").ToSource()).AsColour;
+      Assert.True(double.IsNaN(clear.R));
+      Assert.Equal(0, clear.A);
+    }
+
+    [Fact]
+    public void InfiniteChroma_Ends()
+    {
+      var colour = ColourValue.FromLch(0.5, double.PositiveInfinity, 40);
+      Assert.InRange(colour.R, 0, 255);
+    }
+
     [Fact]
     public void Colour_ToSource_TransparentIsNamed()
     {

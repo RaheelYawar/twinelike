@@ -1832,7 +1832,7 @@ namespace Harlowe.Runtime
       bool shown = changer.ApplyToHook(_output, target => RenderHookInto(shownHook, target, insideCollapse), _context, own);
       // Hidden, it keeps its own contents: reference stores the source without
       // (verbatim:), so a later (show:) renders it as usual.
-      if (!shown) PlantHiddenHook(hook, collapses: changer.Collapses);
+      if (!shown) PlantHiddenHook(hook, collapses: changer.Collapses, empty: changer.LoopsOverNothing);
       UpdateConditionalPairing(macroName, shown);
     }
 
@@ -1851,7 +1851,7 @@ namespace Harlowe.Runtime
       if (whole.Name == null) return new OwnHook(null, whole.Anchor, null, null);
       var written = whole.ViewOf ?? whole;
       // Waiting for a click is being hidden, in reference as here, unless there's a link to show.
-      bool waits = changer.HasInteraction && !changer.HasLinkInteraction;
+      bool waits = changer.HasInteraction && !changer.HasLinkInteraction && !changer.LoopsOverNothing;
       return new OwnHook(whole.Name, whole.Anchor, OriginalFor(written, whole.ViewCollapses), waits ? HiddenContentFor(written, null, changer.Collapses) : null);
     }
 
@@ -1953,12 +1953,14 @@ namespace Harlowe.Runtime
     /// <c>(replace:)</c> can fill it and <c>(show:)</c> can reveal it, as
     /// reference keeps the hidden <c>&lt;tw-hook&gt;</c> in the DOM.
     /// <paramref name="shownThrough"/> is a changer to apply when it's revealed.
+    /// An <paramref name="empty"/> one, whose loop has no values, isn't hidden: a
+    /// <c>(show:)</c> does nothing and a <c>(rerun:)</c> fills it.
     /// </summary>
-    private void PlantHiddenHook(IBodyNode hook, Changer shownThrough = null, bool collapses = false)
+    private void PlantHiddenHook(IBodyNode hook, Changer shownThrough = null, bool collapses = false, bool empty = false)
     {
       if (!(hook is HookNode named) || named.Name == null) return;
       if (!(_output is Rendering.RenderTreeBuilder builder)) return;
-      var hidden = HiddenContentFor(named, shownThrough, collapses);
+      var hidden = empty ? null : HiddenContentFor(named, shownThrough, collapses);
       builder.BeginHook(named.Name, named.Anchor, hidden);
       // A rerun renders it as its reveal does: 3.3.9 shows a hook a (link:) hid
       // as the link again when it's rerun.
@@ -2079,7 +2081,10 @@ namespace Harlowe.Runtime
           if (shownThrough != null)
           {
             var later = verbatim ? new HookNode { Children = children } : body;
-            shownThrough.Apply(target, inner => renderer.RenderHookInto(later, inner, insideCollapse), context);
+            // A link goes in the hook itself, as it does when the hook isn't hidden.
+            var into = (target as Rendering.RenderTreeBuilder)?.CurrentContainer as Rendering.RenderHookNode;
+            if (into != null && shownThrough.NeedsOwnHook) shownThrough.ApplyToHook(target, inner => renderer.RenderHookInto(later, inner, insideCollapse), context, new OwnHook(into));
+            else shownThrough.Apply(target, inner => renderer.RenderHookInto(later, inner, insideCollapse), context);
             return;
           }
           if ((collapse || collapses) && !context.CollapseEachRender)

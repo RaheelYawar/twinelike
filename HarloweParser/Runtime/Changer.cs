@@ -433,6 +433,16 @@ namespace Harlowe.Runtime
     /// <summary>The enchantments it gives the hook it's attached to, from the <c>(enchant-in:)</c> family.</summary>
     internal List<Enchantment> InnerEnchantments => BuildDescriptor().InnerEnchantments;
 
+    /// <summary>Whether its <c>(for:)</c> loop has no values, which leaves the hook empty rather than hidden.</summary>
+    internal bool LoopsOverNothing
+    {
+      get
+      {
+        var loop = BuildDescriptor().Iteration;
+        return loop != null && (loop.Items == null || loop.Items.Count == 0);
+      }
+    }
+
     /// <summary>What the changer's <c>(live:)</c> or <c>(after:)</c> asks for, or null when it has neither.</summary>
     internal LiveSpec Live => BuildDescriptor().Live;
 
@@ -467,7 +477,8 @@ namespace Harlowe.Runtime
         renderHook = Inside(transition, renderHook);
       }
       // One element holds every pass, as reference's renderInto loops inside it.
-      if (descriptor.Iteration != null && descriptor.Revisions.Count == 0) renderHook = EachPass(descriptor.Iteration, renderHook, ctx);
+      // A (click-replace:) or its kin fills its targets again for each instead.
+      if (descriptor.Iteration != null && descriptor.Revisions.Count == 0 && descriptor.Interaction?.Mode == null) renderHook = EachPass(descriptor.Iteration, renderHook, ctx);
 
       if (descriptor.Interaction != null) RunInteraction(descriptor, output, renderHook, ctx, own);
       else if (descriptor.Revisions.Count > 0)
@@ -500,9 +511,10 @@ namespace Harlowe.Runtime
 
     /// <summary><paramref name="render"/>, run for each of a (for:) loop's values, which <see cref="ForRun"/> has picked already, setting <c>it</c>.</summary>
     private static System.Action<IRenderOutput> EachPass(IterationSpec iter, System.Action<IRenderOutput> render, MacroContext ctx)
-      => output => RunPasses(iter, output, render, ctx);
+      => output => RunPasses(iter, run => run(output), render, ctx);
 
-    private static void RunPasses(IterationSpec iter, IRenderOutput output, System.Action<IRenderOutput> render, MacroContext ctx)
+    /// <summary>Runs a (for:) loop's passes, each through <paramref name="show"/>, which is given what a pass renders.</summary>
+    internal static void RunPasses(IterationSpec iter, System.Action<System.Action<IRenderOutput>> show, System.Action<IRenderOutput> render, MacroContext ctx)
     {
       var items = iter.Items;
       for (int i = 0; items != null && i < items.Count; i++)
@@ -512,11 +524,11 @@ namespace Harlowe.Runtime
         // Loops multiply when nested, so each pass counts toward the render's budget.
         if (!ctx.TrySpendOnSplice(MacroContext.LoopIterationCost))
         {
-          output.Error(MacroContext.OverBudgetMessage);
+          show(output => output.Error(MacroContext.OverBudgetMessage));
           return;
         }
         var item = items[i];
-        if (item != null && item.IsError) { output.Error(item.ErrorMessage); continue; }
+        if (item != null && item.IsError) { show(output => output.Error(item.ErrorMessage)); continue; }
         // The iteration's own scope holds the loop variable, so a click armed
         // inside the loop still finds this iteration's value when it fires.
         // `pos` belongs to lambda clauses alone, so the hook can't read it.
@@ -527,7 +539,7 @@ namespace Harlowe.Runtime
           System.IDisposable storyBinding = null;
           if (iter.ParamIsTemporary) ctx.Store.SetInCurrentScope(iter.ParamName, true, item);
           else storyBinding = ctx.Store.PushBinding(iter.ParamName, false, item);
-          using (storyBinding) render?.Invoke(output);
+          using (storyBinding) show(output => render?.Invoke(output));
         }
       }
     }
@@ -747,9 +759,17 @@ namespace Harlowe.Runtime
       }
     }
 
-    /// <summary>As <see cref="StyleTargets"/>, for a hook that's about to be filled again, by a <c>(show:)</c>, a <c>(rerun:)</c> or a <c>(live:)</c> of its own.</summary>
+    /// <summary>
+    /// As <see cref="StyleTargets"/>, for a hook that's about to be filled again,
+    /// by a <c>(show:)</c>, a <c>(rerun:)</c> or a <c>(live:)</c> of its own. Does
+    /// nothing without a <paramref name="root"/>: what another hook did when it
+    /// was shown has taken this one off the page.
+    /// </summary>
     internal static void StyleFilled(RenderHookNode hook, List<StyleSpec> styles, RenderRoot root, MacroContext ctx)
-      => StyleTargets(new List<RevisionTarget> { new RevisionTarget(hook, RevisionMode.Replace) }, styles, false, root, ctx);
+    {
+      if (root == null) return;
+      StyleTargets(new List<RevisionTarget> { new RevisionTarget(hook, RevisionMode.Replace) }, styles, false, root, ctx);
+    }
 
     /// <summary>
     /// Renders <paramref name="renderHook"/> into each target, as reference
@@ -953,6 +973,7 @@ namespace Harlowe.Runtime
         ArmLambda = spec.ArmLambda,
         Styles = styles,
         InnerEnchantments = d.InnerEnchantments,
+        Loop = d.Iteration,
         KeepsLabel = spec.LinkText != null && !spec.Once && spec.RevealMode == RevisionMode.Replace,
         RenderDeferredHook = renderHook,
         TempScopes = ctx.Store.CaptureScopeChain(),

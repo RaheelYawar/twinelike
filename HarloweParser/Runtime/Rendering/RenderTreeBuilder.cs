@@ -252,8 +252,13 @@ namespace Harlowe.Runtime.Rendering
     internal bool WritesIntoCutContent()
     {
       if (_placeholders == null) return false;
-      var top = _stack[_stack.Count - 1];
-      if (_placeholders.TryGetValue(top, out var stoodIn)) return !stoodIn.Children.Contains((RenderNode)top);
+      IRenderContainer stoodIn;
+      for (int i = _stack.Count - 1; i >= 0; i--)
+      {
+        if (_placeholders.TryGetValue(_stack[i], out stoodIn)) return !stoodIn.Children.Contains((RenderNode)_stack[i]);
+        // A pass of a (for:) has no element, so it's no level either.
+        if (!(_stack[i] is RenderHookNode { IsLayer: true })) break;
+      }
       var bottom = _stack[0];
       if (_stack.Count <= _layers && _placeholders.TryGetValue(bottom, out stoodIn)) return !stoodIn.Children.Contains((RenderNode)bottom);
       return false;

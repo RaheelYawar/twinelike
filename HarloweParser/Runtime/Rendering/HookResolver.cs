@@ -102,18 +102,18 @@ namespace Harlowe.Runtime.Rendering
     internal static List<HookMatch> Matches(RenderNode tree, HookNameValue name, MacroContext ctx)
       => new Query(new[] { tree }, ctx).Select(name);
 
-    /// <summary>Counts the characters and the links that come before each of <paramref name="hooks"/> on the page.</summary>
+    /// <summary>Counts the characters and the links that come before what's inside each of <paramref name="hooks"/> on the page, the hook itself among them when it's a link.</summary>
     internal static void CountBefore(RenderNode page, HashSet<RenderNode> hooks, Dictionary<RenderNode, int> characters, Dictionary<RenderNode, int> links)
     {
       int seenCharacters = 0, seenLinks = 0;
       for (var walk = new PageWalk(HookPiece.Whole(null, page)); walk.Next(out var piece);)
       {
+        if (IsLink(piece.Node)) seenLinks++;
         if (hooks.Contains(piece.Node))
         {
           characters[piece.Node] = seenCharacters;
           links[piece.Node] = seenLinks;
         }
-        if (IsLink(piece.Node)) seenLinks++;
         if (!(piece.Node is RenderTextNode text) || text.Content == null) continue;
         for (int i = 0; i < text.Content.Length; i++)
           if (!char.IsWhiteSpace(text.Content[i]) && !(char.IsLowSurrogate(text.Content[i]) && i > 0 && char.IsHighSurrogate(text.Content[i - 1]))) seenCharacters++;
