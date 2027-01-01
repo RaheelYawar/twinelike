@@ -241,6 +241,91 @@ namespace Harlowe.Runtime
     /// <summary>The next in the one order enchantments, interactions and <c>(change:)</c>s are applied in, which decides how their wraps nest (<see cref="Rendering.TargetWraps"/>).</summary>
     internal long NextWrapOrder() => ++_wrapOrders;
 
+    // What follows each story variable and each temp variable, by name.
+    private readonly Dictionary<string, List<IFollowsVariable>> _storyFollowers = new Dictionary<string, List<IFollowsVariable>>();
+    private readonly Dictionary<string, List<IFollowsVariable>> _tempFollowers = new Dictionary<string, List<IFollowsVariable>>();
+
+    /// <summary>Tells <paramref name="follower"/> of every write to the variable <paramref name="bind"/> is in while this passage lasts.</summary>
+    internal void Follow(VarBindValue bind, IFollowsVariable follower)
+    {
+      var byName = bind.Root.IsTemporary ? _tempFollowers : _storyFollowers;
+      if (!byName.TryGetValue(bind.Root.Name, out var followers)) byName[bind.Root.Name] = followers = new List<IFollowsVariable>();
+      followers.Add(follower);
+    }
+
+    /// <summary>How many times one render or dispatch tells something of a write: a story can put thousands of links on a page and write to their variable thousands of times.</summary>
+    private const int MaxFollowersTold = 1000000;
+
+    /// <summary>How many it has told so far.</summary>
+    internal int FollowersTold;
+
+    /// <summary>A variable was written to, whole or in part. Reference's <c>VarRef.on("set")</c>, which its <c>2bind</c>s listen to.</summary>
+    internal void VariableWritten(string name, bool isTemporary)
+    {
+      if (!(isTemporary ? _tempFollowers : _storyFollowers).TryGetValue(name, out var followers)) return;
+      // One that's added while these catch up already has the new value.
+      int count = followers.Count;
+      for (int i = 0; i < count && !NavigationHalt; i++)
+      {
+        if (FollowersTold >= MaxFollowersTold)
+        {
+          ShowTargetWalkRefusal(LiveRoot);
+          return;
+        }
+        FollowersTold++;
+        followers[i].VariableWritten();
+      }
+    }
+
+    /// <summary>
+    /// Whether <paramref name="builder"/> writes on the page. A custom macro's
+    /// body renders out of sight, and only what it gives <c>(output:)</c> gets
+    /// to the page, so a control made there isn't one a player can use.
+    /// </summary>
+    internal bool IsPage(Rendering.RenderTreeBuilder builder) => LiveRoot != null && ReferenceEquals(builder.Root, LiveRoot);
+
+    /// <summary>Whether <paramref name="node"/> is on the page now, not hidden or replaced. Searching costs as much as finding a macro's targets, and shows the same error once the budget for that is spent.</summary>
+    internal bool IsOnPage(Rendering.RenderNode node)
+    {
+      if (!TrySpendOnTargetWalk(LiveRoot))
+      {
+        ShowTargetWalkRefusal(LiveRoot);
+        return false;
+      }
+      var found = new List<Rendering.RenderNode>();
+      Rendering.RenderNodes.CollectWhere(LiveRoot, n => ReferenceEquals(n, node), found);
+      return found.Count > 0;
+    }
+
+    /// <summary>
+    /// Runs <paramref name="render"/>, which writes somewhere else on the page,
+    /// in the middle of whatever story code is running, which carries on after
+    /// it as if it hadn't happened. <paramref name="tempScopes"/> are the temp
+    /// variables it sees.
+    /// </summary>
+    internal void RenderAside(object tempScopes, Action render)
+    {
+      var output = Output;
+      var macro = CurrentCustomMacro;
+      var conditional = LastConditional;
+      string evaluating = EvaluatingOnly;
+      bool inside = RendersInsideCollapse, printed = RendersInPrintedOutput;
+      var it = Store?.It;
+      Output = null;
+      CurrentCustomMacro = null;
+      LastConditional = null;
+      EvaluatingOnly = null;
+      RendersInsideCollapse = RendersInPrintedOutput = false;
+      using (tempScopes != null ? Store.EnterScopeChain(tempScopes) : null) render();
+      Store?.SetIt(it);
+      Output = output;
+      CurrentCustomMacro = macro;
+      LastConditional = conditional;
+      EvaluatingOnly = evaluating;
+      RendersInsideCollapse = inside;
+      RendersInPrintedOutput = printed;
+    }
+
     /// <summary>The passage's waiting <c>(live:)</c> and <c>(after:)</c> hooks, which <see cref="StorySession.Tick(double, bool)"/> renders as time passes. Fresh per render.</summary>
     internal List<LiveHook> LiveHooks = new List<LiveHook>();
 

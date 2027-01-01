@@ -14,6 +14,7 @@
 //   live-errors   the same, keeping each error's message
 //   styles        the elements around each snippet's first x, outermost first, each as the style layer it amounts to
 //   link-t8n      the passage transition each snippet's first link plays: depart, arrive and milliseconds
+//   controls      { source, do: [step, …] }: the page after each step, with each control's state
 //   moves         how the page leaves and the next one arrives when a step, or a command in it, changes passage
 //   walks         seeded random walks of the pinned stories that have "walks", into .cache/walks
 //
@@ -469,6 +470,89 @@ async function moves() {
   return out;
 }
 
+// ----- input controls -----
+
+// Runs in the page. Each control as ⟦input LEFT WIDTH:text⟧, ⟦box LEFT WIDTH HEIGHT:text⟧, ⟦select:a|*chosen|-⟧ with a
+// separator as -, ⟦check x:label⟧ and ⟦meter LEFT WIDTH FILL ALIGN:label⟧, and a link as ⟦link:…⟧.
+function pageWithControls() {
+  const number = s => +parseFloat(s).toFixed(1);
+  const place = el => { const own = el.closest('tw-expression')?.style; return `${number(own?.marginLeft || 0)} ${number(own?.width || 0)}`; };
+  const shown = node => {
+    let out = '';
+    for (const c of node.childNodes) {
+      if (c.nodeType === 3) { out += c.data; continue; }
+      if (c.nodeType !== 1) continue;
+      const t = c.tagName;
+      if (t === 'TW-SIDEBAR' || t === 'SCRIPT' || t === 'STYLE') continue;
+      if (t === 'TW-ERROR') out += '⟦error⟧';
+      else if (t === 'BR' || t === 'TW-CONSECUTIVE-BR') out += '\n';
+      else if (t === 'TW-LINK') out += `⟦link:${shown(c)}⟧`;
+      else if (t === 'SELECT') out += `⟦select:${[...c.options].map(o => o.disabled ? '-' : (o.selected ? '*' : '') + o.text).join('|')}⟧`;
+      else if (t === 'TEXTAREA') out += `⟦box ${place(c)} ${c.rows}:${c.value}⟧`;
+      else if (t === 'INPUT' && c.type === 'checkbox') out += `⟦check${c.checked ? ' x' : ''}${c.disabled ? ' off' : ''}:${c.nextSibling?.tagName === 'LABEL' ? shown(c.nextSibling) : ''}⟧`;
+      else if (t === 'LABEL' && c.previousSibling?.type === 'checkbox') continue;
+      else if (t === 'INPUT') out += `⟦input ${place(c)}:${c.value}⟧`;
+      else if (t === 'TW-METER') {
+        const sizes = c.style.backgroundSize.split(',').map(s => number(s));
+        out += `⟦meter ${place(c)} ${sizes.reduce((a, b) => a + b, 0)} ${c.style.textAlign}:${shown(c)}⟧`;
+      }
+      else out += shown(c);
+    }
+    return out;
+  };
+  return shown([...document.querySelectorAll('tw-story > tw-passage')].pop());
+}
+
+// Runs in the page. Does one step the way a player does, and says whether there was anything to do it to.
+function useControl(step) {
+  const [, verb, at, rest] = /^(\w+) (\d+) ?([^]*)$/.exec(step);
+  const passage = [...document.querySelectorAll('tw-story > tw-passage')].pop();
+  const el = passage.querySelectorAll({ click: 'tw-link, .enchantment-link', type: 'textarea, input[type=text]', check: 'input[type=checkbox]', choose: 'select' }[verb])[at];
+  if (!el) return false;
+  if (verb === 'click' || verb === 'check') el.click();
+  else {
+    if (verb === 'type') el.value = rest;
+    else el.selectedIndex = +rest;
+    for (const t of ['input', 'change']) el.dispatchEvent(new Event(t, { bubbles: true }));
+  }
+  return true;
+}
+
+async function controls() {
+  const cases = readJson(casesFile);
+  const browser = await launch();
+  const out = [];
+  let next = 0;
+  await Promise.all(Array.from({ length: 8 }, async () => {
+    const { page } = await openPage(browser, blank());
+    await settle(page);
+    await page.clock.pauseAt(1_000_000);
+    for (let i; (i = next++) < cases.length;) {
+      await page.evaluate(({ source }) => {
+        const { $, State, Engine, Passages } = window.__H;
+        const put = (name, text) => Passages.set(name, Passages.create($(`<div name="${name}" tags="">`).text(text)));
+        $('tw-story').empty();
+        State.reset();
+        Passages.clear();
+        put('b', 'B');
+        put('test', source);
+        Engine.goToPassage('test');
+      }, cases[i]);
+      const log = [await page.evaluate(pageWithControls)];
+      for (const step of cases[i].do ?? []) {
+        const wait = /^wait (\d+)$/.exec(step);
+        if (wait) await page.clock.runFor(+wait[1]);
+        else if (!await page.evaluate(useControl, step)) { log.push('(nothing there)'); continue; }
+        else await page.clock.runFor(1);
+        log.push(await page.evaluate(pageWithControls));
+      }
+      out[i] = log;
+    }
+  }));
+  await browser.close();
+  return out;
+}
+
 // ----- walks -----
 
 // Two hand-written pages: one of each kind of choice, and fifty seeded draws.
@@ -541,7 +625,7 @@ async function walks(only) {
 
 const kinds = {
   markup: () => snippets('markup'), lists: () => snippets('lists'), errors: () => snippets('errors'),
-  clicks, nav, live: () => live(false), 'live-errors': () => live(true), styles, 'link-t8n': linkTransitions, moves,
+  clicks, nav, live: () => live(false), 'live-errors': () => live(true), styles, 'link-t8n': linkTransitions, moves, controls,
 };
 if (kind === 'walks') await walks(casesFile ? casesFile.split(',') : null);
 else if (kinds[kind] && casesFile && outFile) {
@@ -556,6 +640,7 @@ else if (kinds[kind] && casesFile && outFile) {
   markup, lists, errors   cases: ["snippet", …]
   styles, link-t8n        cases: ["snippet", …]
   clicks                  cases: [{ "source": "…", "clicks": [linkIndex, …] }, …]
+  controls                cases: [{ "source": "…", "do": ["click N" | "type N text" | "check N" | "choose N option" | "wait <ms>", …] }, …]
   moves                   cases: [{ "source": "…", "passages": { "name": "text" }?, "step": "load" | "click" | "hover" | "leave" | "wait <ms>" }, …]
   nav                     cases: [{ "passages": { "name": ["tags", "text"] }, "go": ["name" | "<undo>" | "<redo>" | "<click N>", …], "debug": true? }, …]
   live, live-errors       cases: [{ "source": "…", "steps": [ms, …], "clicks": { "step": linkIndex }, "holds": { "step": true } }, …]`);

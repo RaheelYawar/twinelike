@@ -1474,7 +1474,7 @@ namespace Harlowe.Runtime
     private RenderResult Dispatch(string regionId)
     {
       if (_liveRoot == null || _liveContext == null) return EmptyResult(_currentPassage, true);
-      if (regionId == null || !_liveContext.ClickHandlers.TryGetValue(regionId, out var fired))
+      if (regionId == null || !_liveContext.ClickHandlers.TryGetValue(regionId, out var fired) || fired.Inert)
         return BuildResultFromLiveTree(true);
 
       // Command variants ((click-goto:)/(click-undo:) and the hover mirrors):
@@ -1490,6 +1490,11 @@ namespace Harlowe.Runtime
         return GoTo(fired.GotoPassage, fired.Move);
       if (fired.Undo)
         return UndoTurn() ? RenderInternal(0, move: fired.Move) : BuildResultFromLiveTree(true);
+
+      // Reference's clickLinkEvent: "If a link's body contains a <tw-error>,
+      // then don't allow it to be clicked anymore".
+      if (fired.LabelTarget && Rendering.RenderNodes.LabelHasError(_liveRoot, regionId))
+        return BuildResultFromLiveTree(true);
 
       // Consume — single-use unless (click-rerun:). Remove the fired
       // interaction from the persistent list so the interaction pass below
@@ -1622,6 +1627,7 @@ namespace Harlowe.Runtime
     private void ResetBudgets()
     {
       _liveContext.NestedRenderCost = 0;
+      _liveContext.FollowersTold = 0;
       _liveContext.ResetTargetWalk(_liveRoot);
       _liveContext.RenderNesting = 0;
       _liveContext.DisplayDepth = 0;

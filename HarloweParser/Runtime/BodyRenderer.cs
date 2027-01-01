@@ -660,6 +660,8 @@ namespace Harlowe.Runtime
               else if (changer.IsVerbatim) ApplyToCommand(changer, renderer => renderer.RunVerbatim(command.BuiltinName, command.Arguments));
               else ApplyToCommand(changer, renderer => renderer.RunBuiltin(command.BuiltinName, command.Arguments));
             };
+          else if (role == CommandRole.Controls)
+            adjacent.Attach = changer => RunControl(command, changer);
           else if (role == CommandRole.Reveals)
             adjacent.Attach = changer => RevealWith(changer, command.BuiltinName, command.Arguments);
           else if (role == CommandRole.Moves)
@@ -667,6 +669,23 @@ namespace Harlowe.Runtime
           break;
       }
       return adjacent;
+    }
+
+    /// <summary>
+    /// An input control with a changer before it. It's made first, which sets
+    /// the variable whatever the changer then does with it. The changer's
+    /// transition waits for what a click shows, as reference's
+    /// <c>transitionDeferred</c> makes it.
+    /// </summary>
+    private void RunControl(CommandValue command, Changer changer)
+    {
+      var control = _registry.ControlMacro(command.BuiltinName).Make(command.Arguments, _context, changer, out var error);
+      if (control == null) _output.Error(error.ErrorMessage);
+      else ApplyToCommand(changer.WithTransitionDeferred(), renderer => renderer.RunLink(() =>
+      {
+        control.Show(_context);
+        return null;
+      }));
     }
 
     private AdjacentExpression EvaluateAdjacentMacro(MacroNode macro)
@@ -1069,30 +1088,46 @@ namespace Harlowe.Runtime
     /// Plants the link of a <c>(link:)</c>-family macro with its label rendered
     /// as markup, as reference writes it inside the <c>&lt;tw-link&gt;</c>, and
     /// returns the label. See <see cref="Rendering.RenderTreeBuilder.BeginLinkLabel"/>.
+    /// <paramref name="isVerbatim"/> shows it as written instead.
     /// </summary>
-    internal static Rendering.RenderHookNode PlantLink(Rendering.RenderTreeBuilder builder, string regionId, string text, bool revealReplacesLabel, MacroContext context)
+    internal static Rendering.RenderHookNode PlantLink(Rendering.RenderTreeBuilder builder, string regionId, string text, bool revealReplacesLabel, MacroContext context, bool isVerbatim = false)
     {
       var label = builder.BeginLinkLabel(regionId, revealReplacesLabel);
-      if (MayContainMarkup(text) && context.Invoker is MacroRegistry registry)
-      {
-        bool insideCollapse = context.UsesCollapsedWhitespace && builder.InsideCollapse;
-        new BodyRenderer(builder, registry, context, insideCollapse).RenderPrintedMarkup(text, isLabel: true);
-      }
-      else
-      {
-        builder.Text(CharacterReferences.DecodeText(text));
-      }
+      PrintLabel(text, builder, context, isVerbatim);
       builder.EndLinkLabel();
       return label;
     }
 
-    /// <summary>Shows a link's label where there's no link to put it in: a <c>(link-undo:)</c> or <c>(link-show:)</c> written to a plain sink.</summary>
-    internal static void PrintLabel(string text, IRenderOutput output, MacroContext context)
+    /// <summary>Shows a link's label, on its own where there's no link to put it in: a <c>(link-undo:)</c> or <c>(link-show:)</c> written to a plain sink, or the end of a <c>(seq-link:)</c>.</summary>
+    internal static void PrintLabel(string text, IRenderOutput output, MacroContext context, bool isVerbatim = false)
     {
-      if (MayContainMarkup(text) && context.Invoker is MacroRegistry registry)
-        new BodyRenderer(output, registry, context).RenderPrintedMarkup(text, isLabel: true);
+      if (isVerbatim)
+      {
+        output.Text(text);
+      }
+      else if (MayContainMarkup(text) && context.Invoker is MacroRegistry registry)
+      {
+        bool insideCollapse = context.UsesCollapsedWhitespace && output is Rendering.RenderTreeBuilder builder && builder.InsideCollapse;
+        new BodyRenderer(output, registry, context, insideCollapse).RenderPrintedMarkup(text, isLabel: true);
+      }
       else
+      {
         output.Text(CharacterReferences.DecodeText(text));
+      }
+    }
+
+    /// <summary>
+    /// Collapses the <c>{…}</c> spans in <paramref name="label"/>, which a click
+    /// or a write to a variable has just filled. Nothing else in it collapses,
+    /// inside a span or not, as measured on 3.3.9. While the passage itself
+    /// renders, the collapse at its end does this.
+    /// </summary>
+    internal static void CollapseLabel(Rendering.RenderHookNode label, MacroContext context)
+    {
+      if (!context.CollapseEachRender || !context.UsesCollapsedWhitespace) return;
+      if (!Rendering.WhitespaceCollapser.CollapseRendered(context.LiveRoot, label, null, false,
+          Rendering.WhitespaceCollapser.PendingText.None, null, context))
+        context.ShowTargetWalkRefusal(context.LiveRoot);
     }
 
     /// <summary>What a link's target is called in the errors for what it can't hold.</summary>

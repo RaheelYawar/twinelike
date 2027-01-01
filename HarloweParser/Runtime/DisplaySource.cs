@@ -108,6 +108,9 @@ namespace Harlowe.Runtime
           return Write(((DatatypeValue)value.Raw).ToSource());
         case HarloweValueKind.CodeHook:
           return Write(((CodeHookValue)value.Raw).Source);
+        case HarloweValueKind.VarBind:
+          string bind = value.AsVarBind.ToSource();
+          return bind != null ? Write(bind) : Fail($"I can't show {value.ObjectName} as source.");
         case HarloweValueKind.TypedVar:
           return AppendTypedVar((TypedVarValue)value.Raw, depth);
         case HarloweValueKind.CustomMacro:

@@ -212,7 +212,7 @@ A story keeps the semantics of the Harlowe major it declares. `format-version` s
 |---|---|
 | Variables (`$story`, `_temp`) and full expression grammar | ✓ |
 | Colour values: `red`, `#a4e`, `(rgb:)`/`(hsl:)`, `+` mixing, `'s r`/`'s h` data names | ✓ |
-| Every operator from the Harlowe 3.3.9 precedence table, but `bind` and `2bind`, which wait for the input macros | ✓ |
+| Every operator from the Harlowe 3.3.9 precedence table | ✓ |
 | Property access (`'s`, `of`, `its`) | ✓ |
 | Ordinal indexing (`1st`, `last`, `Nthlast`) and ranges (`2ndto4th`, `1sttolast`); computed positions (`$a's (-1)`, `$a's ("last")`) and arrays of positions (`$a's (a: 1, 3)`, `$a's (range: 2, 3)`) | ✓ |
 | Hooks: anonymous `[…]`, `\|name>[…]`, `[…]<name\|`, unclosed `[=` | ✓ |
@@ -269,7 +269,8 @@ A story keeps the semantics of the Harlowe major it declares. `format-version` s
 | `(mouseover:)` and `-replace`/`-append`/`-prepend`/`-goto`/`-undo` variants | ✓ |
 | `(mouseout:)` and `-replace`/`-append`/`-prepend`/`-goto`/`-undo` variants | ✓ |
 | `(link:)`, `(link-replace:)`, `(link-reveal:)`, `(link-append:)`, `(link-repeat:)`, `(link-rerun:)`, `(link-goto:)`, `(link-undo:)` | ✓ |
-| `(link-reveal-goto:)`, `(cycling-link:)`, `(seq-link:)`, `(link-fullscreen:)`, `(link-storylet:)` | ✗ |
+| `(cycling-link:)`, `(seq-link:)` / `(sequence-link:)`, with `bind` and `2bind` | ✓ |
+| `(link-reveal-goto:)`, `(link-fullscreen:)`, `(link-storylet:)` | ✗ |
 | `(live:)`, `(stop:)`, `(after:)` — on the host's clock, through `StorySession.Tick` | ✓ |
 | `(event:)`, `(more:)`, `exits` | ✗ |
 | `(hidden:)`, `(show:)`, `(hide:)`, `(rerun:)`, `(link-show:)`, `(hook:)` | ✓ |

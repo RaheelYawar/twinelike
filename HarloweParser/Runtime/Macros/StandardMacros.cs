@@ -88,6 +88,9 @@ namespace Harlowe.Runtime.Macros
       registry.Register(new CollapseMacro());
       registry.Register(new HookMacro());
       registry.Register(new LinkShowMacro());
+      registry.Register(new CyclingLinkMacro(isSequence: false));
+      registry.Register(new CyclingLinkMacro(isSequence: true));
+      registry.Register(new CyclingLinkMacro(isSequence: true, name: "sequence-link"));
       registry.Register(new RerunMacro());
       // "data-names" also covers reference's "datanames", which normalizes the same.
       registry.Register(new DatamapListMacro("dm-names", DatamapListMacro.Part.Names));

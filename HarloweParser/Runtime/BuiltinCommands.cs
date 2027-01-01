@@ -11,6 +11,9 @@ namespace Harlowe.Runtime
     /// <summary>The changer applies to what the command prints.</summary>
     Takes,
 
+    /// <summary>The changer applies to an input control, which is made and sets its variable even when the changer hides it. See <see cref="IControlMacro"/>.</summary>
+    Controls,
+
     /// <summary>The changer applies to the hooks the command reveals.</summary>
     Reveals,
 
@@ -45,6 +48,8 @@ namespace Harlowe.Runtime
       Add(table, CommandRole.Takes, "print", "display", "link-undo", "verbatim-print", "verbatim-source", "link-show", "undo");
       Alias(table, "v6m-print", "verbatim-print");
       Alias(table, "v6m-source", "verbatim-source");
+      Add(table, CommandRole.Controls, "cycling-link", "seq-link");
+      Alias(table, "sequence-link", "seq-link");
       Add(table, CommandRole.Reveals, "show", "rerun");
       Add(table, CommandRole.Moves, "go-to", "click-goto", "click-undo",
         "mouseover-goto", "mouseover-undo", "mouseout-goto", "mouseout-undo");

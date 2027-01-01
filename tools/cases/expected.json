@@ -24,8 +24,8 @@
     "compared": 138
   },
   "clicks": {
-    "matched": 136,
-    "compared": 138
+    "matched": 142,
+    "compared": 144
   },
   "nav": {
     "matched": 173,
@@ -94,5 +94,9 @@
   "moves": {
     "matched": 251,
     "compared": 251
+  },
+  "bind": {
+    "matched": 269,
+    "compared": 283
   }
 }

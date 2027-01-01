@@ -618,6 +618,16 @@ namespace Harlowe.Runtime.Rendering
       }
     }
 
+    /// <summary>Whether the label of the <c>(link:)</c>-family link that fires <paramref name="regionId"/> shows an error.</summary>
+    internal static bool LabelHasError(IRenderContainer root, string regionId)
+    {
+      var labels = new List<RenderNode>();
+      CollectWhere(root, n => n is RenderHookNode h && h.LabelRegionId == regionId, labels);
+      var errors = new List<RenderNode>();
+      for (int i = 0; i < labels.Count; i++) CollectWhere((RenderHookNode)labels[i], n => n is RenderErrorNode, errors);
+      return errors.Count > 0;
+    }
+
     /// <summary>
     /// Find <paramref name="target"/> among <paramref name="root"/>'s descendants
     /// (by reference) and replace it in place with <paramref name="replacement"/>;

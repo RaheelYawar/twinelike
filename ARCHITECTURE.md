@@ -465,6 +465,8 @@ In an expression a built-in command is a `CommandValue` (`[[…]]` is `(link-got
 
 A deferred hook keeps the temp scopes it was armed in (`IVariableStore.CaptureScopeChain`), and each `(for:)` pass has its own scope, so a click finds its pass's value.
 
+**Links bound to a variable.** `bind $v` evaluates to a `VarBindValue`: the variable, or its chain of data names with computed ones worked out, and for a temp variable the scopes in view where it was written. Only an `IControlMacro` or `(partial:)` takes one. Such a macro makes its control and sets the variable when the command runs, before a changer attached to it can hide the control (`CommandRole.Controls`), then shows it. `CyclingLinkMacro`'s label sits in a reveal anchor of its own, which each click renders the next string into. After every write to a variable `MacroContext.VariableWritten` tells the page's `2bind`s, which render again at once if they're still on the page.
+
 ## Timed hooks
 
 `(live:)` and `(after:)` set `HookDescriptor.Live`, and the renderer registers a `LiveHook` instead of rendering. Each `StorySession.Tick` is one frame, as each animation frame is for reference's `runLiveHook` in `ts/section.ts`: a `(live:)` hook starts counting on the first frame after it's made, renders once its delay has passed, replacing what it showed, and counts again, so it renders at most once a frame; a render that runs `(stop:)` ends it. An `(after:)` hook renders once, on the first frame after `time` passes its delay, and a held input takes its second number off the delay. A hook whose node was replaced keeps rendering off the page, as reference's does, so its macros still run. `time` reads the clock `Tick` moves, reset when a passage is entered.
@@ -530,6 +532,7 @@ Serialisation is **source-based**, as in reference's `varscope.ts`: `HarloweValu
 | `Datatype` | `DatatypeValue` | One interned instance per type name, reference's `ts/datatypes/datatype.ts`. |
 | `CodeHook` | `CodeHookValue` | A `[markup]` value; prints as its markup and compares by source. |
 | `TypedVar` | `TypedVarValue` | A `-type` binding, for `(macro:)` parameters and restricted assignment. |
+| `VarBind` | `VarBindValue` | `bind $v` or `2bind $v`, for input macros. |
 | `CustomMacro` | `CustomMacroValue` | What `(macro:)` returns. |
 | `Command` | `CommandValue` | A built-in or custom command waiting to reach prose. |
 | `Determiner` | `DeterminerValue` | `some of $a`, `all of $a`, `start of $a` or `end of $a`, for comparisons only; can't be stored or given to a macro. Compared by reference. |

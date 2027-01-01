@@ -1,0 +1,8 @@
+[
+{"source":"(link: \"(print: 2 + 'foo')\")[x]y","clicks":[0]},
+{"source":"(link-repeat: \"a(print: 2 + 'foo')\")[x]y","clicks":[0,0]},
+{"source":"(cycling-link: \"a(print: 2 + 'foo')\", \"b\")y","clicks":[0,0]},
+{"source":"(cycling-link: \"a(nosuch:)\", \"b\")y","clicks":[0,0]},
+{"source":"(click: ?a)[x]|a>[(print: 2 + 'foo')]y","clicks":[0]},
+{"source":"(click-replace: ?a)[x]|a>[q(print: 2 + 'foo')]y","clicks":[0]}
+]

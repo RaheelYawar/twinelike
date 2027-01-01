@@ -103,7 +103,7 @@ namespace Harlowe.Tests.Runtime
     }
 
     [Fact]
-    public void AnErrorInALabel_LeavesTheLinkWorking()
+    public void AnErrorInALabel_LeavesAPassageLinkWorking_AndStopsALinkToAHook()
     {
       string shown = Render("[[a (print: 1/0) c->b]]");
       Assert.StartsWith("[a !", shown);
@@ -111,7 +111,7 @@ namespace Harlowe.Tests.Runtime
       var session = Session("(link: \"(nope:)\")[x]");
       var before = session.Render();
       Assert.Equal("{!unknown macro 'nope'!}", Shown(before));
-      Assert.Equal("x", Shown(session.DispatchEvent(FirstRegion(before))));
+      Assert.Equal("{!unknown macro 'nope'!}", Shown(session.DispatchEvent(FirstRegion(before))));
     }
 
     [Fact]

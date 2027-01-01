@@ -93,6 +93,9 @@ namespace Harlowe.Runtime
     /// <c>some of $a</c>, <c>all of $a</c>, <c>start of $a</c> or <c>end of $a</c>, which stands for the values of an array,
     /// string or dataset in a comparison. Can't be stored, printed or given to a macro. Stored as a <see cref="DeterminerValue"/>.
     /// </summary>
-    Determiner
+    Determiner,
+
+    /// <summary><c>bind $v</c> or <c>2bind $v</c>, which only an input macro such as <c>(cycling-link:)</c> takes. Can't be stored.</summary>
+    VarBind
   }
 }

@@ -54,6 +54,8 @@ namespace Harlowe.Runtime
       => Host != null && Host.TryGet(MacroNames.Normalize(name), out var macro) && macro.Kind == HostMacroKind.Command ? macro : null;
 
     /// <summary>How a changer before this macro applies. The game's commands take one as <c>(print:)</c> does.</summary>
+    internal IControlMacro ControlMacro(string name) => _macros.TryGetValue(MacroNames.Normalize(name), out var macro) ? macro as IControlMacro : null;
+
     internal CommandRole RoleOf(string name)
     {
       var role = BuiltinCommands.RoleOf(name);
@@ -139,11 +141,13 @@ namespace Harlowe.Runtime
           if (args[i].IsError) return args[i];
           // A typed variable name is unstorable, which reference's `Any` type
           // rejects. These macros take `Everything` instead, or take one by design.
-          // A determiner, `some of $a`, is unstorable too and no macro takes one.
+          // A determiner, `some of $a`, is unstorable too and no macro takes one,
+          // and only the input macros and (partial:) take a bound variable.
           bool refused = args[i].Kind == HarloweValueKind.TypedVar
             ? !AcceptsTypedVars(MacroNames.Normalize(name))
             : args[i].Kind == HarloweValueKind.Determiner
-              || args[i].Kind == HarloweValueKind.HookName && !(macro is ITakesHookNames);
+              || args[i].Kind == HarloweValueKind.HookName && !(macro is ITakesHookNames)
+              || args[i].Kind == HarloweValueKind.VarBind && !(macro is ITakesBoundVariables);
           if (refused)
             return HarloweValue.OfError($"The ({name}:) macro's {i + 1}{OrdinalSuffix(i + 1)} value, {args[i].ObjectName}, is not valid data for this macro.");
         }

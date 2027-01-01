@@ -160,8 +160,8 @@ namespace Harlowe.Runtime
     /// </summary>
     object CaptureScopeChain();
 
-    /// <summary>Makes a captured chain current, with a fresh scope on top, until disposed.</summary>
-    IDisposable EnterScopeChain(object chain);
+    /// <summary>Makes a captured chain current until disposed, with a fresh scope on top unless <paramref name="newScope"/> is false.</summary>
+    IDisposable EnterScopeChain(object chain, bool newScope = true);
 
     /// <summary>Every temp variable visible from the current scope, as a fresh map.</summary>
     System.Collections.Generic.Dictionary<string, HarloweValue> CaptureTemps();

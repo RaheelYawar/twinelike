@@ -2,7 +2,7 @@
 
 What an author or player can see differ between Twinelike and real Harlowe 3.3.9, in macros and syntax that work in both. Missing macros and bugs worth fixing are in `TODO.md`. Differences between Harlowe's own majors are in `COMPATIBILITY.md`, so ask which major a behaviour belongs to before adding it here.
 
-**40 active, all low severity: 17 deliberate, one partly (#55).** Numbers are permanent, because code, tests and other docs cite them. A fixed entry moves to the [table at the end](#fixed), and #27 was never used.
+**41 active, all low severity: 18 deliberate, one partly (#55).** Numbers are permanent, because code, tests and other docs cite them. A fixed entry moves to the [table at the end](#fixed), and #27 was never used.
 
 ## What a host will notice
 
@@ -16,7 +16,7 @@ Most entries need an unusual passage to show. These affect the game around the s
 | Scripts | A story's JavaScript never runs (#53) |
 | Text | A stray `<name\|` shows as text (#45), and `"\0"` is a NUL character, which can cut a string short in native code (#55) |
 | Printed values | A datamap is `name:value` text in name order, not a table (#26) |
-| Clicks | One click fires one region, so `(for:)` with `(click:)` is an error (#43) |
+| Clicks | One click fires one region, so `(for:)` with `(click:)` is an error (#43). A `(cycling-link:)` changes at each click whatever is attached to it (#69) |
 | Styles | A transition on `?page` plays once (#67), `(enchant:)` can't `(collapse:)` (#48), and four combinations of styles come out differently (#68) |
 
 ## Active
@@ -212,6 +212,19 @@ A composition's styles go on one element, the later winning property by property
 - **A flip beside a block.** `mirror` and `upside-down` set `display: inline-block`, which undoes the block of an `(align:)` or `(box:)` before them, and of a `(button:)` on either side. Here the block stays.
 - **A box's height after a float box.** `(float-box: "X", "X=")+(box: "X", 2)` makes the panel two lines tall there. `FloatBoxSpec` measures against the window, so here the panel keeps its own height.
 - **A size before a superscript or subscript.** `(text-size: 2)+(text-style: "superscript")` keeps the size's line height there, so its line is 72 pixels tall instead of 44. Here nothing says how tall the line was.
+
+### 69. `(cycling-link:)` with another macro's changer keeps working (deliberate)
+
+3.3.9 builds each label as HTML and looks for its click on the element around it, so some changers on a `(cycling-link:)` or `(seq-link:)` break it. Here the link changes at each click, as it does without them.
+
+| Attached | 3.3.9 |
+|---|---|
+| `(verbatim:)` | The page shows `<tw-link>//a//</tw-link>`, which can't be clicked |
+| `(click: ?h)` and the like | The link it shows does nothing |
+| `(append: ?h)`, `(prepend: ?h)` | Each click adds the next string beside the last |
+| `(link-repeat:)`, `(link-rerun:)` | The first click of one or other link removes the repeated link for good |
+
+`(source:)` of a link bound to several positions writes `bind $a's (1,2)` there, which Harlowe can't read, and `bind $a's (a:1,2)` here.
 
 ## Fixed
 

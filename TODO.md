@@ -20,12 +20,9 @@ The tests and the bench run on desktop .NET, and `TEST-BENCH-PLAN.md` has the st
 
 In suggested order.
 
-### 1. `bind` and the input controls (L)
+### 1. Input controls (L)
 
-`(input-box:)`, `(input:)`, `(dropdown:)`, `(checkbox:)`, `(cycling-link:)`, `(seq-link:)` and `(meter:)`, with their `force-` and `-fullscreen` forms. Files-005, egg.exe and Lamplight use them. `bind` and `2bind` parse, but there's no `VarBind` value for them to make, so that comes first. Then:
-
-1. `(cycling-link:)` and `(seq-link:)` need no new channel, as each is a click region whose label changes.
-2. The rest need an optional output feature, built as `ARCHITECTURE.md` says ("A new render channel"): an event with the control's id, kind, value and options, and a session method that takes the player's value back. A `2bind` control also changes when the story sets its variable.
+`(input-box:)`, `(input:)`, `(dropdown:)`, `(checkbox:)` and `(meter:)`, with their `force-` and `-fullscreen` forms. Files-005, egg.exe and Lamplight use them. `bind` and `2bind` work, in `(cycling-link:)` and `(seq-link:)`. These need an optional output feature, built as `ARCHITECTURE.md` says ("A new render channel"): an event with the control's id, kind, value and options, and a session method that takes the player's value back. A `2bind` control also changes when the story sets its variable.
 
 ### 2. Dialogs that stop the passage (L)
 

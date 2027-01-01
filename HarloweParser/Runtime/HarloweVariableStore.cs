@@ -188,12 +188,17 @@ namespace Harlowe.Runtime
       };
     }
 
-    public IDisposable EnterScopeChain(object chain)
+    public IDisposable EnterScopeChain(object chain, bool newScope = true)
     {
       var captured = (ScopeChain)chain;
       var frame = new IsolatedScopeFrame(this, _tempStack, _tempTypes);
-      _tempStack = new List<Dictionary<string, HarloweValue>>(captured.Stack) { new Dictionary<string, HarloweValue>() };
-      _tempTypes = new List<Dictionary<string, HarloweValue>>(captured.Types) { null };
+      _tempStack = new List<Dictionary<string, HarloweValue>>(captured.Stack);
+      _tempTypes = new List<Dictionary<string, HarloweValue>>(captured.Types);
+      if (newScope)
+      {
+        _tempStack.Add(new Dictionary<string, HarloweValue>());
+        _tempTypes.Add(null);
+      }
       return frame;
     }
 

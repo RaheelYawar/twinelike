@@ -202,6 +202,10 @@ namespace Harlowe.Runtime
           _result = operand;
           return;
         }
+        case "bind":
+        case "2bind":
+          _result = Bind(node.Operand, node.Operator == "2bind");
+          return;
         case "...":
           // A spread at the top of a macro argument is expanded by
           // EvaluateMacroArguments and never reaches here. Reference's Spreader
@@ -887,6 +891,7 @@ namespace Harlowe.Runtime
         if (storable != null) return storable;
         var named = NamedForStorage(value, typed.VariableSource);
         _store.SetInCurrentScope(typed.Name, typed.IsTemporary, named);
+        _registry?.Context?.VariableWritten(typed.Name, typed.IsTemporary);
         return null;
       }
       return WriteVariable(typed.Name, typed.IsTemporary, value);
@@ -905,6 +910,7 @@ namespace Harlowe.Runtime
       var refusal = UnstorableError(value) ?? RestrictionError(store, name, isTemporary, value, context);
       if (refusal != null) return refusal;
       store.Set(name, isTemporary, NamedForStorage(value, (isTemporary ? "_" : "$") + name));
+      context?.VariableWritten(name, isTemporary);
       return null;
     }
 
@@ -946,7 +952,7 @@ namespace Harlowe.Runtime
       return value;
     }
 
-    /// <summary>A typed variable name, hook name or determiner can't be kept in a variable, even inside a collection. Returns reference's error, or null.</summary>
+    /// <summary>A typed variable name, bound variable, hook name or determiner can't be kept in a variable, even inside a collection. Returns reference's error, or null.</summary>
     internal static HarloweValue UnstorableError(HarloweValue value)
     {
       var unstorable = FindUnstorable(value, 0);
@@ -956,11 +962,13 @@ namespace Harlowe.Runtime
         : $"{value.ObjectName} can't be stored because it holds {unstorable.ObjectName}.");
     }
 
-    /// <summary>Reference's <c>typeName</c> of a hook name or determiner, the values that can't be stored but a typed variable name.</summary>
+    /// <summary>What kind of value this is, for one that can't be stored and isn't a typed variable name.</summary>
     private static string UnstorableTypeName(HarloweValue value)
-      => value.Kind == HarloweValueKind.Determiner ? value.AsDeterminer.TypeName : "a hook name (like ?this)";
+      => value.Kind == HarloweValueKind.Determiner ? value.AsDeterminer.TypeName
+        : value.Kind == HarloweValueKind.VarBind ? InputControls.BoundVariable
+        : "a hook name (like ?this)";
 
-    /// <summary>The value, or the first one it holds, that can't be stored: a typed variable name, hook name or determiner. Null when there is none.</summary>
+    /// <summary>The value, or the first one it holds, that can't be stored: a typed variable name, bound variable, hook name or determiner. Null when there is none.</summary>
     internal static HarloweValue FindUnstorable(HarloweValue value) => FindUnstorable(value, 0);
 
     private static HarloweValue FindUnstorable(HarloweValue value, int depth)
@@ -971,6 +979,7 @@ namespace Harlowe.Runtime
         case HarloweValueKind.TypedVar:
         case HarloweValueKind.HookName:
         case HarloweValueKind.Determiner:
+        case HarloweValueKind.VarBind:
           return value;
         case HarloweValueKind.Array:
           var items = value.AsArray;
@@ -1402,6 +1411,113 @@ namespace Harlowe.Runtime
       root = v;
       accessors = list;
       return true;
+    }
+
+    /// <summary>
+    /// <c>bind</c> or <c>2bind</c>: reference's <c>VarBind.create</c>. A chain's
+    /// computed names are worked out now, and everything but the last name has
+    /// to be there to read, as its <c>compilePropertyChain</c> needs.
+    /// </summary>
+    private HarloweValue Bind(IExpressionNode operand, bool isTwoWay)
+    {
+      if (operand is VariableRefNode variable) return BoundTo(variable, variable, isTwoWay);
+      if (operand is IdentifierNode) return HarloweValue.OfError("I can't 'bind' identifiers, only variables.");
+      if (!TryDecomposeAssignmentTarget(operand, out var root, out var accessors))
+      {
+        var value = Evaluate(operand);
+        return value.IsError ? value : HarloweValue.OfError($"I can only 'bind' a variable, not {value.ObjectName}.");
+      }
+
+      // A save is read before its variables are back, and was checked when it was made.
+      bool isSave = _registry?.Context != null && _registry.Context.IsRestoringSave;
+      IExpressionNode target = root;
+      var container = isSave ? null : Evaluate(root);
+      for (int i = 0; i < accessors.Count; i++)
+      {
+        if (container != null && container.IsError) return container;
+        var name = BoundName(accessors[i], container, out var error);
+        if (error != null) return error;
+        target = new BinaryOpNode { Operator = "'s", Left = target, Right = name };
+        if (container != null && i < accessors.Count - 1) container = ResolveProperty(container, name);
+      }
+      return BoundTo(target, root, isTwoWay);
+    }
+
+    private HarloweValue BoundTo(IExpressionNode target, VariableRefNode root, bool isTwoWay)
+      => HarloweValue.OfVarBind(new VarBindValue(target, root, isTwoWay, root.IsTemporary ? _store.CaptureScopeChain() : null));
+
+    /// <summary>One data name of a bound chain, with its value in place of an expression. <paramref name="container"/> is what it's read from, or null when that isn't known.</summary>
+    private IExpressionNode BoundName(IExpressionNode accessor, HarloweValue container, out HarloweValue error)
+    {
+      error = null;
+      string written = WrittenName(accessor);
+      var key = written != null ? HarloweValue.OfString(written) : Evaluate(accessor);
+      if (key.IsError)
+      {
+        error = key;
+        return null;
+      }
+      if (container != null && !TakesPropertyArray(container.Kind))
+      {
+        error = HarloweValue.OfError($"You can't get any data values, let alone {key.ObjectName}, from {container.ObjectName}.");
+        return null;
+      }
+      switch (key.Kind)
+      {
+        case HarloweValueKind.Number:
+          return new LiteralNode { Kind = LiteralKind.Number, Value = key.AsNumber };
+        case HarloweValueKind.String:
+          if (IsRandomPosition(key, container)) return RandomPosition(container, out error);
+          return written != null ? accessor : new LiteralNode { Kind = LiteralKind.String, Value = key.AsString };
+        case HarloweValueKind.Array:
+          var names = new List<IExpressionNode>();
+          foreach (var item in key.AsArray)
+          {
+            if (item.Kind != HarloweValueKind.Number && item.Kind != HarloweValueKind.String) break;
+            if (IsRandomPosition(item, container))
+            {
+              var position = RandomPosition(container, out error);
+              if (error != null) return null;
+              names.Add(position);
+              continue;
+            }
+            names.Add(new LiteralNode { Kind = item.Kind == HarloweValueKind.Number ? LiteralKind.Number : LiteralKind.String, Value = item.Raw });
+          }
+          if (names.Count == key.AsArray.Count) return new MacroCallNode { Name = "a", Arguments = names };
+          break;
+      }
+      error = HarloweValue.OfError($"I can't use {key.ObjectName} as a data name to 'bind'.");
+      return null;
+    }
+
+    private static bool IsRandomPosition(HarloweValue name, HarloweValue container)
+      => name.Kind == HarloweValueKind.String && name.AsString == "random" && container != null
+        && (container.Kind == HarloweValueKind.Array || container.Kind == HarloweValueKind.String);
+
+    /// <summary>The position <c>random</c> stands for in a bound chain, which stays the same from then on.</summary>
+    private LiteralNode RandomPosition(HarloweValue container, out HarloweValue error)
+    {
+      bool isArray = container.Kind == HarloweValueKind.Array;
+      int count = isArray ? container.AsArray.Count : CodePointCount(container.AsString);
+      error = count > 0 ? null : EmptyRandomError(isArray ? "array" : "string");
+      return count > 0 ? new LiteralNode { Kind = LiteralKind.Number, Value = (double)RandomIndex(count) } : null;
+    }
+
+    /// <summary>A bound variable's value now, or the error reading it gives.</summary>
+    internal HarloweValue ReadBound(VarBindValue bind)
+    {
+      using (bind.Scopes != null ? _store.EnterScopeChain(bind.Scopes, newScope: false) : null)
+        return Evaluate(bind.Target);
+    }
+
+    /// <summary>Sets a bound variable as an assignment would, and returns the error or null.</summary>
+    internal HarloweValue WriteBound(VarBindValue bind, HarloweValue value)
+    {
+      using (bind.Scopes != null ? _store.EnterScopeChain(bind.Scopes, newScope: false) : null)
+      {
+        AssignEvaluatedTo(bind.Target, value);
+        return _result.IsError ? _result : null;
+      }
     }
 
     /// <summary>
@@ -2020,7 +2136,10 @@ namespace Harlowe.Runtime
       if (throughString)
         return HarloweValue.OfError("I can't move a value out of a character of a string, because a string's characters can't be changed individually.");
       if (!restricted)
+      {
         _store.SetInCurrentScope(srcRoot.Name, srcRoot.IsTemporary, ApplyDelete(steps));
+        _registry?.Context?.VariableWritten(srcRoot.Name, srcRoot.IsTemporary);
+      }
       return null;
     }
 

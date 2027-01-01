@@ -400,6 +400,21 @@ namespace Harlowe.Runtime.Rendering
       return node;
     }
 
+    /// <summary>Plants a <see cref="PlantAnchor"/> that starts with content: what's written until <see cref="EndAnchor"/>, which its region's dispatch replaces.</summary>
+    internal RenderHookNode BeginAnchor(string revealRegionId)
+    {
+      var anchor = PlantAnchor(revealRegionId);
+      RenderNodes.StartBuilding(anchor, this);
+      _stack.Add(anchor);
+      return anchor;
+    }
+
+    /// <summary>Closes the anchor <see cref="BeginAnchor"/> opened.</summary>
+    internal void EndAnchor()
+    {
+      if (_stack.Count > 1) Pop();
+    }
+
     /// <summary>
     /// Opens a <c>(link:)</c>-family label at the current position: an
     /// anonymous hook tagged <see cref="RenderHookNode.LabelRegionId"/>, which
