@@ -88,6 +88,9 @@ namespace Harlowe.Runtime
     /// </summary>
     public bool Undo;
 
+    /// <summary>The passage transitions attached to a <see cref="GotoPassage"/> or <see cref="Undo"/> command. Null for <c>(link-undo:)</c>, whose link's layers carry them.</summary>
+    internal PassageMove Move;
+
     /// <summary>
     /// <c>(link-undo:)</c>'s second string, or null without one: what replaces
     /// its label when <c>(forget-undos:)</c> erases the last turn that could be

@@ -9,7 +9,7 @@ What's left to test, game engines first. The bench compares Twinelike on desktop
 | Unit tests | 7,143 pass on .NET 8 and on .NET Framework 4.8 |
 | Generated markup | 103,463 of 103,470 comparable snippets match 3.3.9 |
 | Style layers | 6,566 of 6,753 match, and 185 of the misses are divergence #68 |
-| Passage transitions on links | 1,187 of 1,200 match |
+| Passage transitions | 1,187 of 1,200 match on links, and all 228 from commands |
 | Recorded walks | Service Suspended, harlowe-demo and Early in the Morning match on all 1,449 steps. Files-005 matches 22 of 28, parting where it asks for `(input:)` |
 | Reference's own specs | 5,737 of the 7,001 checks that need no browser pass. Real 3.3.9 passes 6,732 |
 | `twinelike.dll`, fully trimmed or compiled with Native AOT | The same output as a normal build on all 133,021 bench cases. Done by hand on 2026-12-28 |

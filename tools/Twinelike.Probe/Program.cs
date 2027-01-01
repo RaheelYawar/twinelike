@@ -23,6 +23,7 @@ namespace Twinelike.Probe
       "  live <cases.json> <out.json>                 tick 16 ms frames, with clicks and held input\n" +
       "  styles <cases.json> <out.json>               the layers around each snippet's first x\n" +
       "  link-t8n <cases.json> <out.json>             the passage transition each snippet's first link plays\n" +
+      "  moves <cases.json> <out.json>                how the page leaves and the next arrives when a step or a command in it moves the story\n" +
       "  walks <cases.json> <out.json>                replay walks recorded on real Harlowe\n" +
       "  specs <specs.json> <version> <out-dir> <label>  replay the reference spec checks\n" +
       "  fuzz <feature-coverage.twee> <report.txt> <count> <seed> [cases.json ...]\n" +
@@ -62,6 +63,8 @@ namespace Twinelike.Probe
           return Styles.Run(args[1], args[2]);
         case "link-t8n" when args.Length == 3:
           return Styles.LinkTransitions(args[1], args[2]);
+        case "moves" when args.Length == 3:
+          return Moves.Run(args[1], args[2]);
         case "walks" when args.Length == 3:
           return Walks.Run(args[1], args[2]);
         case "specs" when args.Length == 5:

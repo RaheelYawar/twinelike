@@ -30,24 +30,20 @@ A session builds a private `MacroRegistry`, so a game can't give a story macros 
 - **Replays:** undo, redo and load render a turn again, so a macro that gives an item or plays a sound has to be able to tell a replay from the first time.
 - **Saves:** a saved value is Harlowe source, evaluated on load with the session's macros, and a changer is saved as the call that made it. So a host macro that makes a changer must run during a restore, and one with side effects mustn't. `MacroContext.IsRestoringSave` is internal today.
 
-### 2. Passage transitions from commands (S)
-
-A link tells the host how the page should change. The same `(transition-depart:)`, `(transition-arrive:)` or `(transition-time:)` on `(goto:)`, `(undo:)`, `(click-goto:)`, `(click-undo:)` or their mouse versions is lost: `(t8n-depart: "slide-left")(goto: "b")` reaches the host as plain text. A command has no layer to put it on, so it needs a field on `RenderResult`, read when `InPlace` is false.
-
-### 3. `bind` and the input controls (L)
+### 2. `bind` and the input controls (L)
 
 `(input-box:)`, `(input:)`, `(dropdown:)`, `(checkbox:)`, `(cycling-link:)`, `(seq-link:)` and `(meter:)`, with their `force-` and `-fullscreen` forms. Files-005, egg.exe and Lamplight use them. `bind` and `2bind` parse, but there's no `VarBind` value for them to make, so that comes first. Then:
 
 1. `(cycling-link:)` and `(seq-link:)` need no new channel, as each is a click region whose label changes.
 2. The rest need an optional output feature, built as `ARCHITECTURE.md` says ("A new render channel"): an event with the control's id, kind, value and options, and a session method that takes the player's value back. A `2bind` control also changes when the story sets its variable.
 
-### 4. Dialogs that stop the passage (L)
+### 3. Dialogs that stop the passage (L)
 
 `(prompt:)`, `(confirm:)`, `(alert:)` and `(dialog:)`. `(prompt:)` is the missing macro most surveyed stories use, 16 of 156. In 3.3.9 the passage stops at the call and carries on with the answer. A render here runs to its end in one call, and an engine can't wait inside a frame.
 
 One way that fits: end the render at the dialog, let the host ask, then render the turn from its start with the answers so far, as undo and load already do. A dialog in a click or timed hook needs the page as it was before that hook ran, which nothing keeps yet. This also settles divergence #52, the offer to delete a save that can't load.
 
-### 5. Smaller gaps
+### 4. Smaller gaps
 
 | Gap | 3.3.9 | Here | Size |
 |---|---|---|---|

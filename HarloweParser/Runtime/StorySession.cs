@@ -356,7 +356,10 @@ namespace Harlowe.Runtime
     /// string here, and a passage can be removed through the editing API between
     /// render and click.)</para>
     /// </summary>
-    public RenderResult Goto(string passageName)
+    public RenderResult Goto(string passageName) => GoTo(passageName, null);
+
+    /// <summary><see cref="Goto"/> with the transitions of the command that asked for it, or null when the host did.</summary>
+    private RenderResult GoTo(string passageName, PassageMove move)
     {
       if (_story.GetPassage(passageName) == null)
       {
@@ -421,7 +424,7 @@ namespace Harlowe.Runtime
         _turnStartSeed = _rng.Seed;
       }
       EnterPassage(passageName);
-      return RenderInternal(0);
+      return RenderInternal(0, move: move);
     }
 
     /// <summary>
@@ -1091,7 +1094,8 @@ namespace Harlowe.Runtime
       if (_present.StoreDelta == null) RenderInternal(0, followUndo: false);
     }
 
-    private RenderResult RenderInternal(int depth, bool followUndo = true)
+    /// <summary><paramref name="move"/> is how the story came to this passage: a command's transitions, or null when the host moved it.</summary>
+    private RenderResult RenderInternal(int depth, bool followUndo = true, PassageMove move = null)
     {
       bool loadedInRender = _loadedGame;
       while (true)
@@ -1205,6 +1209,7 @@ namespace Harlowe.Runtime
           var loaded = ctx.PendingLoad;
           ctx.PendingLoad = null;
           InstallTimeline(loaded);
+          move = PassageMove.Then(move, PassageMove.Plain);
           loadedInRender = true;
           depth = 0;
           continue;
@@ -1224,6 +1229,7 @@ namespace Harlowe.Runtime
             // a game, so a load -> (undo:) -> (load-game:) cycle reports an
             // error rather than looping forever.
             if (loadedInRender) _loadedGame = true;
+            move = PassageMove.Then(move, ctx.PendingMove);
             depth = 0;
             continue;
           }
@@ -1251,6 +1257,7 @@ namespace Harlowe.Runtime
           }
           RecordRedirect(ctx.PendingGoto);
           EnterPassage(ctx.PendingGoto);
+          move = PassageMove.Then(move, ctx.PendingMove);
           depth++;
           continue;
         }
@@ -1275,7 +1282,10 @@ namespace Harlowe.Runtime
         _liveRoot = builder.Root;
         _liveContext = ctx;
 
-        return BuildResultFromLiveTree(false);
+        var result = BuildResultFromLiveTree(false);
+        result.Depart = move?.Depart;
+        result.Arrive = move?.Arrive;
+        return result;
       }
     }
 
@@ -1349,9 +1359,9 @@ namespace Harlowe.Runtime
       // the macro rejects first-turn registration, but guarded — a true no-op
       // with the region still armed.
       if (fired.GotoPassage != null)
-        return Goto(fired.GotoPassage);
+        return GoTo(fired.GotoPassage, fired.Move);
       if (fired.Undo)
-        return Undo() ? Render() : BuildResultFromLiveTree(true);
+        return Undo() ? RenderInternal(0, move: fired.Move) : BuildResultFromLiveTree(true);
 
       // Consume — single-use unless (click-rerun:). Remove the fired
       // interaction from the persistent list so the interaction pass below
@@ -1458,14 +1468,15 @@ namespace Harlowe.Runtime
         var loaded = _liveContext.PendingLoad;
         _liveContext.PendingLoad = null;
         InstallTimeline(loaded);
-        return RenderInternal(0);
+        return RenderInternal(0, move: PassageMove.Plain);
       }
 
       // An (undo:) inside the deferred hook undoes the turn now.
       if (_liveContext.PendingUndo)
       {
         _liveContext.PendingUndo = false;
-        if (Undo()) return Render();
+        var move = _liveContext.PendingMove;
+        if (Undo()) return RenderInternal(0, move: move);
       }
 
       // A (goto:) inside the deferred hook navigates now.
@@ -1473,7 +1484,7 @@ namespace Harlowe.Runtime
       {
         var target = _liveContext.PendingGoto;
         _liveContext.PendingGoto = null;
-        return Goto(target);
+        return GoTo(target, _liveContext.PendingMove);
       }
 
       return BuildResultFromLiveTree(true);
@@ -1579,18 +1590,19 @@ namespace Harlowe.Runtime
         var loaded = _liveContext.PendingLoad;
         _liveContext.PendingLoad = null;
         InstallTimeline(loaded);
-        return RenderInternal(0);
+        return RenderInternal(0, move: PassageMove.Plain);
       }
       if (_liveContext.PendingUndo)
       {
         _liveContext.PendingUndo = false;
-        if (Undo()) return Render();
+        var move = _liveContext.PendingMove;
+        if (Undo()) return RenderInternal(0, move: move);
       }
       if (_liveContext.PendingGoto != null)
       {
         var target = _liveContext.PendingGoto;
         _liveContext.PendingGoto = null;
-        return Goto(target);
+        return GoTo(target, _liveContext.PendingMove);
       }
       return BuildResultFromLiveTree(true);
     }

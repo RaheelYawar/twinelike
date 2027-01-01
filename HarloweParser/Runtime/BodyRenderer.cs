@@ -638,11 +638,11 @@ namespace Harlowe.Runtime
             adjacent.Attach = changer =>
             {
               // (undo:) takes a changer only for the text it shows when there
-              // is no turn to undo: an undo ignores it, (if: false) included,
-              // as 3.3.9 measured. (output:) still captures or blocks first, as
+              // is no turn to undo: an undo takes its passage transitions and
+              // ignores the rest, (if: false) included, as 3.3.9 measured. (output:) still captures or blocks first, as
               // reference's changer.run() runs before the command does.
               if (BuiltinCommands.CanonicalName(command.BuiltinName) == "undo" && Macros.UndoMacro.CanUndo(_context) && !changer.HasOutputPatch)
-                RunBuiltin(command.BuiltinName, command.Arguments);
+                RunMove(command, changer);
               // The link takes the changer's styles; what it reveals takes all of it.
               else if (BuiltinCommands.CanonicalName(command.BuiltinName) == "link-show" && !changer.HasOutputPatch)
                 ApplyToCommand(changer.WithTransitionDeferred(), renderer => renderer.RunLink(() => Macros.LinkShowMacro.Plant(command.Arguments, _context, changer)));
@@ -657,8 +657,8 @@ namespace Harlowe.Runtime
             };
           else if (role == CommandRole.Reveals)
             adjacent.Attach = changer => RevealWith(changer, command.BuiltinName, command.Arguments);
-          else if (role == CommandRole.Ignores)
-            adjacent.Attach = _ => RunBuiltin(command.BuiltinName, command.Arguments);
+          else if (role == CommandRole.Moves)
+            adjacent.Attach = changer => RunMove(command, changer);
           break;
       }
       return adjacent;
@@ -868,6 +868,15 @@ namespace Harlowe.Runtime
       preserved?.EndWhitespace();
       _context.Output = priorOutput;
       if (error != null && error.IsError) _output.Error(error.ErrorMessage);
+    }
+
+    /// <summary>A command that changes passage, now or on a click, which takes only the passage transitions of the changer attached to it.</summary>
+    private void RunMove(CommandValue command, Changer attached)
+    {
+      var prior = _context.AttachedMove;
+      _context.AttachedMove = attached.PassageMove();
+      RunBuiltin(command.BuiltinName, command.Arguments);
+      _context.AttachedMove = prior;
     }
 
     /// <summary>A built-in command, with its arguments already evaluated, printing what it returns.</summary>

@@ -14,8 +14,8 @@ namespace Harlowe.Runtime
     /// <summary>The changer applies to the hooks the command reveals.</summary>
     Reveals,
 
-    /// <summary>Attaching is allowed, but the command runs as if it weren't there, even under <c>(if: false)</c>.</summary>
-    Ignores,
+    /// <summary>A command that changes passage. It takes the changer's passage transitions and ignores the rest, even an <c>(if: false)</c>.</summary>
+    Moves,
 
     /// <summary>A command that can't have changers attached.</summary>
     Refuses,
@@ -46,7 +46,7 @@ namespace Harlowe.Runtime
       Alias(table, "v6m-print", "verbatim-print");
       Alias(table, "v6m-source", "verbatim-source");
       Add(table, CommandRole.Reveals, "show", "rerun");
-      Add(table, CommandRole.Ignores, "go-to", "click-goto", "click-undo",
+      Add(table, CommandRole.Moves, "go-to", "click-goto", "click-undo",
         "mouseover-goto", "mouseover-undo", "mouseout-goto", "mouseout-undo");
       Add(table, CommandRole.Refuses, "load-game", "change", "enchant", "hide", "stop", "seed", "forget-undos", "forget-visits", "mock-visits", "mock-turns");
       Add(table, CommandRole.Operation, "set", "put", "move", "unpack");

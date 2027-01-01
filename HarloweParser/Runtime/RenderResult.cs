@@ -31,6 +31,28 @@ namespace Harlowe.Runtime
     public bool InPlace;
 
     /// <summary>
+    /// How the page shown until now leaves, when a command in it changed passage:
+    /// a <c>(goto:)</c>, <c>(undo:)</c> or <c>(load-game:)</c>, or a click or hover
+    /// one such as <c>(click-goto:)</c>, with the <c>(transition-depart:)</c> and
+    /// <c>(transition-time:)</c> attached to it, or Harlowe's instant.
+    ///
+    /// <para>Null when <see cref="InPlace"/> is true, and when the host or a link
+    /// moved the story: with <see cref="StorySession.Goto"/>,
+    /// <see cref="StorySession.Undo"/>, <see cref="StorySession.Redo"/>, a loaded
+    /// game, or a click on a <c>(link-undo:)</c>. A link's own layers say how the
+    /// page leaves then: see <see cref="StyleSpec.PassageLink"/>.</para>
+    /// </summary>
+    public PassageTransition Depart;
+
+    /// <summary>
+    /// How this page arrives, when a command changed passage, or null, as for
+    /// <see cref="Depart"/>. It can be set when <see cref="Depart"/> is null: a
+    /// link to a passage that goes straight on to another leaves as the link says,
+    /// and the last passage arrives as the last command says.
+    /// </summary>
+    public PassageTransition Arrive;
+
+    /// <summary>
     /// Concatenated prose: all <c>Text</c> and <c>Html</c> fragments joined in
     /// source order. Links and errors are not included here; inspect
     /// <see cref="Entries"/> to find them.

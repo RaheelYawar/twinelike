@@ -56,20 +56,27 @@ namespace Twinelike.Probe
       {
         var layers = LayersOfFirstLink(AfterB(source));
         if (layers == null) { output.Add("(no passage followed)"); continue; }
-        string depart = "instant", arrive = "dissolve";
-        double time = 800;
-        foreach (var layer in layers)
-        {
-          if (!layer.PassageLink) continue;
-          depart = layer.TransitionDepart ?? depart;
-          arrive = layer.TransitionArrive ?? arrive;
-          time = layer.TransitionTime ?? time;
-        }
+        var (depart, arrive, time) = PassageTransitionOf(layers);
         if (depart == "instant" && arrive == "instant") time = 0;
         output.Add(depart + " " + arrive + " " + Number(time, 0));
       }
       Program.WriteJson(outFile, output);
       return 0;
+    }
+
+    /// <summary>The passage transition that the marked layers of a link come to.</summary>
+    internal static (string Depart, string Arrive, double Time) PassageTransitionOf(List<StyleSpec> layers)
+    {
+      string depart = "instant", arrive = "dissolve";
+      double time = 800;
+      foreach (var layer in layers)
+      {
+        if (!layer.PassageLink) continue;
+        depart = layer.TransitionDepart ?? depart;
+        arrive = layer.TransitionArrive ?? arrive;
+        time = layer.TransitionTime ?? time;
+      }
+      return (depart, arrive, time);
     }
 
     private static RenderResult AfterB(string source)
@@ -97,7 +104,7 @@ namespace Twinelike.Probe
     }
 
     /// <summary>The layers around the page's first link, a passage link or a <c>(link:)</c>'s or <c>(link-undo:)</c>'s, outermost first, then those in its label, in order, or null.</summary>
-    private static List<StyleSpec> LayersOfFirstLink(RenderResult result)
+    internal static List<StyleSpec> LayersOfFirstLink(RenderResult result)
     {
       var layers = new List<StyleSpec>();
       // The link's own bracket, and those open in its label.
@@ -161,7 +168,7 @@ namespace Twinelike.Probe
       return string.Join("; ", parts);
     }
 
-    private static string Number(double value, int places = 1) => Math.Round(value, places).ToString(CultureInfo.InvariantCulture);
+    internal static string Number(double value, int places = 1) => Math.Round(value, places).ToString(CultureInfo.InvariantCulture);
 
     /// <summary>A colour as a browser prints it, <c>rgb(…)</c> when it's opaque.</summary>
     private static string Css(string colour) => Regex.Replace(colour, @"^rgba\((.*), 1\)$", "rgb($1)");

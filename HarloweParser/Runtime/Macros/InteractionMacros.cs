@@ -170,6 +170,7 @@ namespace Harlowe.Runtime.Macros
         Kind = _kind,
         GotoPassage = passage,
         Undo = _undo,
+        Move = context.AttachedMove,
         RegionId = context.AllocateRegionId()
       });
       return null;

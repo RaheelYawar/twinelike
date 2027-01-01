@@ -90,5 +90,9 @@
   "labels": {
     "matched": 227,
     "compared": 227
+  },
+  "moves": {
+    "matched": 228,
+    "compared": 228
   }
 }

@@ -231,7 +231,7 @@ A story keeps the semantics of the Harlowe major it declares. `format-version` s
 | `(font:)`, `(text-size:)` / `(size:)`, `(opacity:)`, `(box:)`, `(float-box:)`, `(button:)` | ✓ |
 | `(align:)` | ✓ |
 | `(border:)`, `(border-colour:)`, `(border-size:)`, `(corner-radius:)`, `(text-indent:)`, `(text-rotate:)`, `(css:)` | ✗ |
-| `(hover-style:)`, `(line-style:)`, `(char-style:)`, `(link-style:)` | ✗ |
+| `(hover-style:)`, `(line-style:)`, `(char-style:)`, `(link-style:)`, `(animate:)` | ✗ |
 | `(replace:)`, `(append:)`, `(prepend:)` | ✓ |
 | `(change:)`, `(enchant:)` — hook-name or string targets, `via`-lambdas | ✓ |
 | `(click:)` / `-replace` / `-append` / `-prepend` / `(click-rerun:)` / `(click-goto:)` / `(click-undo:)` | ✓ |
@@ -243,7 +243,7 @@ A story keeps the semantics of the Harlowe major it declares. `format-version` s
 | `(event:)`, `(more:)`, `exits` | ✗ |
 | `(hidden:)`, `(show:)`, `(hide:)`, `(rerun:)`, `(link-show:)`, `(hook:)` | ✓ |
 | `(collapse:)` (not yet through `(enchant:)` or `(change:)`) | ⚠ |
-| `(transition:)` / `(t8n:)`, `(transition-time:)`, `-delay`, `-skip`, `-depart`, `-arrive` (on `(goto:)` and other commands, and `(animate:)`, pending) | ⚠ |
+| `(transition:)` / `(t8n:)`, `(transition-time:)`, `-delay`, `-skip`, `-depart`, `-arrive` | ✓ |
 | Custom macros: `(macro:)`, `(output:)`, `(output-data:)`, `(error:)`, `(partial:)`, `($name:)` calls, typed variables, code hooks, `startup` passages | ✓ |
 | Macros the host game adds | ✗ |
 | Input: `(input-box:)`, `(input:)`, `(dropdown:)`, `(checkbox:)`, `(meter:)` | ✗ |

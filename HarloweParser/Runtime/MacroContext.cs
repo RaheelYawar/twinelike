@@ -158,6 +158,12 @@ namespace Harlowe.Runtime
     /// </summary>
     public bool PendingUndo;
 
+    /// <summary>The transitions of the navigation asked for with <see cref="RequestGoto"/> or <see cref="RequestUndo"/>, from the changer attached to the command.</summary>
+    internal PassageMove PendingMove = PassageMove.Plain;
+
+    /// <summary>The transitions attached to the command that's running. Plain without any.</summary>
+    internal PassageMove AttachedMove = PassageMove.Plain;
+
     /// <summary>True when render should stop and hand control back to the session for a navigation — a pending <c>(goto:)</c>, <c>(undo:)</c> or <c>(load-game:)</c>.</summary>
     public bool NavigationHalt => PendingGoto != null || PendingUndo || PendingLoad != null;
 
@@ -509,10 +515,18 @@ namespace Harlowe.Runtime
     internal bool CollapseEachRender;
 
     /// <summary>Convenience setter for <see cref="PendingGoto"/>; equivalent to <c>ctx.PendingGoto = name</c> but reads better in macro implementations.</summary>
-    public void RequestGoto(string passageName) => PendingGoto = passageName;
+    public void RequestGoto(string passageName)
+    {
+      PendingGoto = passageName;
+      PendingMove = AttachedMove;
+    }
 
     /// <summary>Sets <see cref="PendingUndo"/>: the session undoes the turn once the render halts.</summary>
-    public void RequestUndo() => PendingUndo = true;
+    public void RequestUndo()
+    {
+      PendingUndo = true;
+      PendingMove = AttachedMove;
+    }
 
     /// <summary>Pull and consume the next unique region id for an interactive wrap. Format <c>"r-N"</c>.</summary>
     public string AllocateRegionId() => "r-" + NextRegionIndex++;
@@ -541,6 +555,7 @@ namespace Harlowe.Runtime
       private readonly MacroContext _ctx;
       private readonly string _pendingGoto;
       private readonly bool _pendingUndo;
+      private readonly PassageMove _pendingMove;
       private readonly Saving.DeserialiseResult _pendingLoad;
       private readonly int _enchantments;
       private readonly int _interactions;
@@ -553,6 +568,7 @@ namespace Harlowe.Runtime
         _ctx = ctx;
         _pendingGoto = ctx.PendingGoto;
         _pendingUndo = ctx.PendingUndo;
+        _pendingMove = ctx.PendingMove;
         _pendingLoad = ctx.PendingLoad;
         _enchantments = ctx.Enchantments?.Count ?? 0;
         _interactions = ctx.Interactions?.Count ?? 0;
@@ -565,6 +581,7 @@ namespace Harlowe.Runtime
       {
         _ctx.PendingGoto = _pendingGoto;
         _ctx.PendingUndo = _pendingUndo;
+        _ctx.PendingMove = _pendingMove;
         _ctx.PendingLoad = _pendingLoad;
         Truncate(_ctx.Enchantments, _enchantments);
         Truncate(_ctx.Interactions, _interactions);

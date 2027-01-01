@@ -838,6 +838,16 @@ namespace Harlowe.Runtime
       styles.Add(merge.Result());
     }
 
+    /// <summary>The passage transitions it gives a command that changes passage, which reads nothing else of it, an <c>(if: false)</c> included.</summary>
+    internal PassageMove PassageMove()
+    {
+      var descriptor = new HookDescriptor();
+      for (int i = 0; i < _patches.Count; i++)
+        if (_patches[i] is TransitionPatch) _patches[i].Apply(descriptor);
+      var t = descriptor.Transition;
+      return t == null ? Runtime.PassageMove.Plain : new PassageMove(t.TransitionDepart, t.TransitionArrive, t.TransitionTime);
+    }
+
     /// <summary>True when the composition has a <c>(transition:)</c>, which reference refuses on a passage link.</summary>
     internal bool HasHookTransition
     {

@@ -14,6 +14,7 @@
 //   live-errors   the same, keeping each error's message
 //   styles        the elements around each snippet's first x, outermost first, each as the style layer it amounts to
 //   link-t8n      the passage transition each snippet's first link plays: depart, arrive and milliseconds
+//   moves         how the page leaves and the next one arrives when a step, or a command in it, changes passage
 //   walks         seeded random walks of the pinned stories that have "walks", into .cache/walks
 //
 // Each case renders as passage "test". Snippets also get a passage "b" = B, and live
@@ -402,6 +403,72 @@ const linkTransitions = () => afterB(async page => {
   return passage === 'b' ? `${depart?.[0] ?? 'instant'} ${arrive?.[0] ?? 'instant'} ${Math.max(depart?.[1] ?? 0, arrive?.[1] ?? 0)}` : '(no passage followed)';
 });
 
+// Runs in the page. Shows "b" and then "test", unless that's the step to watch, and notes the transition containers
+// the page shown by then leaves in and every passage arrives in.
+function showForMove({ source, passages, step }) {
+  const { $, State, Engine, Passages } = window.__H;
+  const put = (name, text) => Passages.set(name, Passages.create($(`<div name="${name}" tags="">`).text(text)));
+  window.__observer?.disconnect();
+  $('tw-story').empty();
+  State.reset();
+  Passages.clear();
+  put('b', 'B');
+  put('test', source);
+  for (const [name, text] of Object.entries(passages ?? {})) put(name, text);
+  Engine.goToPassage('b');
+  if (step !== 'load') Engine.goToPassage('test');
+  const shown = [...document.querySelectorAll('tw-passage')].pop();
+  const seen = window.__moves = { shown, arrivals: new Map() };
+  window.__observer = new MutationObserver(changes => {
+    for (const { target } of changes) {
+      if (!target.dataset?.t8n) continue;
+      const t8n = [target.dataset.t8n, parseFloat(target.style.animationDuration) || 0].join(' ');
+      if (target.classList.contains('transition-out')) { if (target.contains(shown)) seen.depart = t8n; }
+      else if (target.parentElement?.tagName === 'TW-PASSAGE') seen.arrivals.set(target.parentElement, t8n);
+    }
+  });
+  window.__observer.observe(document.querySelector('tw-story'), { subtree: true, attributes: true, childList: true });
+  if (step === 'load') Engine.goToPassage('test');
+}
+
+// How the page shown before a step leaves and the one after it arrives, when a command may have moved the story.
+async function moves() {
+  const cases = readJson(casesFile);
+  const browser = await launch();
+  const out = [];
+  let next = 0;
+  await Promise.all(Array.from({ length: 8 }, async () => {
+    const { page } = await openPage(browser, blank());
+    await settle(page);
+    await page.clock.pauseAt(1_000_000);
+    for (let i; (i = next++) < cases.length;) {
+      const { step } = cases[i], wait = /^wait (\d+)$/.exec(step);
+      await page.evaluate(showForMove, cases[i]);
+      // Past the transitions of the page that's shown.
+      if (!wait && step !== 'load') await page.clock.runFor(6000);
+      await page.evaluate(step => {
+        const passage = [...document.querySelectorAll('tw-passage')].pop();
+        const on = selector => passage.querySelector(selector);
+        const fire = (el, ...types) => types.forEach(t => el?.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, view: window })));
+        if (step === 'click') on('tw-link, .enchantment-link')?.click();
+        else if (step === 'hover') fire(on('.enchantment-mouseover'), 'mouseover', 'mouseenter');
+        else if (step === 'leave') fire(on('.enchantment-mouseout'), 'mouseover', 'mouseout', 'mouseleave');
+      }, step);
+      await page.clock.runFor(wait ? +wait[1] + 100 : 100);
+      out[i] = await page.evaluate(() => {
+        const { shown, depart, arrivals } = window.__moves;
+        const now = [...document.querySelectorAll('tw-passage')].filter(p => !p.closest('.transition-out')).pop();
+        if (now === shown) return '(stayed)';
+        // An instant transition's container can be gone before the observer hears of it. One with a time stays, invisible.
+        const named = t8n => !t8n || t8n.startsWith('instant') ? 'instant' : t8n;
+        return `${window.__H.State.passage}: ${named(depart)}, ${named(arrivals.get(now))}`;
+      });
+    }
+  }));
+  await browser.close();
+  return out;
+}
+
 // ----- walks -----
 
 // Two hand-written pages: one of each kind of choice, and fifty seeded draws.
@@ -474,7 +541,7 @@ async function walks(only) {
 
 const kinds = {
   markup: () => snippets('markup'), lists: () => snippets('lists'), errors: () => snippets('errors'),
-  clicks, nav, live: () => live(false), 'live-errors': () => live(true), styles, 'link-t8n': linkTransitions,
+  clicks, nav, live: () => live(false), 'live-errors': () => live(true), styles, 'link-t8n': linkTransitions, moves,
 };
 if (kind === 'walks') await walks(casesFile ? casesFile.split(',') : null);
 else if (kinds[kind] && casesFile && outFile) {
@@ -489,6 +556,7 @@ else if (kinds[kind] && casesFile && outFile) {
   markup, lists, errors   cases: ["snippet", …]
   styles, link-t8n        cases: ["snippet", …]
   clicks                  cases: [{ "source": "…", "clicks": [linkIndex, …] }, …]
+  moves                   cases: [{ "source": "…", "passages": { "name": "text" }?, "step": "load" | "click" | "hover" | "leave" | "wait <ms>" }, …]
   nav                     cases: [{ "passages": { "name": ["tags", "text"] }, "go": ["name" | "<undo>" | "<redo>" | "<click N>", …], "debug": true? }, …]
   live, live-errors       cases: [{ "source": "…", "steps": [ms, …], "clicks": { "step": linkIndex }, "holds": { "step": true } }, …]`);
   process.exit(2);
