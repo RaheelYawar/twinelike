@@ -94,5 +94,8 @@ namespace Harlowe.Runtime
     /// <see cref="Saving.SaveBlobVersion.TurnData"/>).
     /// </summary>
     public string TurnData;
+
+    /// <summary>True once the turn has begun to render, or when it came from a save, so rendering it again is a replay. See <see cref="MacroCall.IsReplay"/>.</summary>
+    internal bool Played;
   }
 }

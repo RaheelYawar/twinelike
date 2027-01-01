@@ -20,30 +20,20 @@ The tests and the bench run on desktop .NET, and `TEST-BENCH-PLAN.md` has the st
 
 In suggested order.
 
-### 1. Macros from the host (M)
-
-A session builds a private `MacroRegistry`, so a game can't give a story macros for sound, an inventory or a scene change. `(track:)`, from the Harlowe Audio Library, shows the cost: it's missing in 69 of the 72 egg.exe passages a random walk reaches, and the only error in at least 66 of them. 10 of 156 surveyed public stories call it.
-
-`IMacro` and `MacroRegistry.Register` are already public. Still to design:
-
-- **Registration:** macros go to the session before its first render, and can't take a built-in's name.
-- **Replays:** undo, redo and load render a turn again, so a macro that gives an item or plays a sound has to be able to tell a replay from the first time.
-- **Saves:** a saved value is Harlowe source, evaluated on load with the session's macros, and a changer is saved as the call that made it. So a host macro that makes a changer must run during a restore, and one with side effects mustn't. `MacroContext.IsRestoringSave` is internal today.
-
-### 2. `bind` and the input controls (L)
+### 1. `bind` and the input controls (L)
 
 `(input-box:)`, `(input:)`, `(dropdown:)`, `(checkbox:)`, `(cycling-link:)`, `(seq-link:)` and `(meter:)`, with their `force-` and `-fullscreen` forms. Files-005, egg.exe and Lamplight use them. `bind` and `2bind` parse, but there's no `VarBind` value for them to make, so that comes first. Then:
 
 1. `(cycling-link:)` and `(seq-link:)` need no new channel, as each is a click region whose label changes.
 2. The rest need an optional output feature, built as `ARCHITECTURE.md` says ("A new render channel"): an event with the control's id, kind, value and options, and a session method that takes the player's value back. A `2bind` control also changes when the story sets its variable.
 
-### 3. Dialogs that stop the passage (L)
+### 2. Dialogs that stop the passage (L)
 
 `(prompt:)`, `(confirm:)`, `(alert:)` and `(dialog:)`. `(prompt:)` is the missing macro most surveyed stories use, 16 of 156. In 3.3.9 the passage stops at the call and carries on with the answer. A render here runs to its end in one call, and an engine can't wait inside a frame.
 
 One way that fits: end the render at the dialog, let the host ask, then render the turn from its start with the answers so far, as undo and load already do. A dialog in a click or timed hook needs the page as it was before that hook ran, which nothing keeps yet. This also settles divergence #52, the offer to delete a save that can't load.
 
-### 4. Smaller gaps
+### 3. Smaller gaps
 
 | Gap | 3.3.9 | Here | Size |
 |---|---|---|---|

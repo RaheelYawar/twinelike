@@ -113,8 +113,10 @@ namespace Harlowe.Runtime
     /// and the passage after them. So any startup passage with content in it
     /// makes the piece more than text, and its references are decoded. So does
     /// the link element around a label, <paramref name="isLabel"/>.
+    /// <paramref name="startupsReplay"/> is true when they have run before, even
+    /// if the passage hasn't.
     /// </summary>
-    internal void RenderWithStartups(IList<PassageBody> startups, PassageBody body, bool isLabel = false)
+    internal void RenderWithStartups(IList<PassageBody> startups, PassageBody body, bool isLabel = false, bool startupsReplay = false)
     {
       bool included = false;
       if (startups != null)
@@ -127,6 +129,8 @@ namespace Harlowe.Runtime
       _decodes = included || isLabel || !IsPlainPiece(body?.Children);
       if (included)
       {
+        bool replay = _context.IsReplay;
+        _context.IsReplay = replay || startupsReplay;
         for (int i = 0; i < startups.Count; i++)
         {
           if (!HasContent(startups[i])) continue;
@@ -134,6 +138,7 @@ namespace Harlowe.Runtime
           RenderChildren(startups[i].Children);
           _pieces.End(_output);
         }
+        _context.IsReplay = replay;
       }
       if (body?.Children != null) RenderChildren(body.Children);
       _decodes = priorDecodes;
@@ -635,7 +640,7 @@ namespace Harlowe.Runtime
           };
           break;
         case CommandKind.Builtin:
-          var role = BuiltinCommands.RoleOf(command.BuiltinName);
+          var role = _registry.RoleOf(command.BuiltinName);
           if (role == CommandRole.Takes)
             adjacent.Attach = changer =>
             {
@@ -812,6 +817,16 @@ namespace Harlowe.Runtime
     /// </summary>
     private void RunVerbatim(string name, List<HarloweValue> args)
     {
+      var host = _registry.HostCommand(name);
+      if (host != null)
+      {
+        // What the game's command gives is text, as (print:)'s would be.
+        var result = host.Run(args, _context);
+        if (result == null) return;
+        if (result.IsError) _output.Error(result.ErrorMessage);
+        else RunBuiltin("verbatim-print", new List<HarloweValue> { result });
+        return;
+      }
       switch (BuiltinCommands.CanonicalName(name))
       {
         case "print":
@@ -1457,7 +1472,7 @@ namespace Harlowe.Runtime
         }
       }
 
-      if (_context.EvaluatingOnly != null && BuiltinCommands.IsCommand(node.Name))
+      if (_context.EvaluatingOnly != null && _registry.IsCommand(node.Name))
       {
         RefusedInName(isChanger: false);
         return;

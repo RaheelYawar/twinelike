@@ -180,6 +180,9 @@ namespace Harlowe.Runtime
     /// </summary>
     internal string EvaluatingOnly;
 
+    /// <summary>True while the passage renders for a turn that has played before. See <see cref="MacroCall.IsReplay"/>.</summary>
+    internal bool IsReplay;
+
     /// <summary>True in the sandbox context a save is read back through, the only place the engine's own <c>(custom-command:)</c> macro runs.</summary>
     internal bool IsRestoringSave;
 

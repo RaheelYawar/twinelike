@@ -898,26 +898,32 @@ namespace Harlowe.Runtime
     /// or null.
     /// </summary>
     private HarloweValue WriteVariable(string name, bool isTemporary, HarloweValue value)
+      => StoreVariable(_store, name, isTemporary, value, _registry?.Context);
+
+    internal static HarloweValue StoreVariable(IVariableStore store, string name, bool isTemporary, HarloweValue value, MacroContext context)
     {
-      var refusal = UnstorableError(value) ?? RestrictionError(name, isTemporary, value);
+      var refusal = UnstorableError(value) ?? RestrictionError(store, name, isTemporary, value, context);
       if (refusal != null) return refusal;
-      _store.Set(name, isTemporary, NamedForStorage(value, (isTemporary ? "_" : "$") + name));
+      store.Set(name, isTemporary, NamedForStorage(value, (isTemporary ? "_" : "$") + name));
       return null;
     }
 
     /// <summary>The variable's type restriction refusing <paramref name="value"/>, or null.</summary>
     private HarloweValue RestrictionError(string name, bool isTemporary, HarloweValue value)
+      => RestrictionError(_store, name, isTemporary, value, _registry?.Context);
+
+    private static HarloweValue RestrictionError(IVariableStore store, string name, bool isTemporary, HarloweValue value, MacroContext context)
     {
-      var restriction = _store.GetTypeRestriction(name, isTemporary);
+      var restriction = store.GetTypeRestriction(name, isTemporary);
       if (restriction == null) return null;
       string variable = (isTemporary ? "_" : "$") + name;
       if (restriction.Kind == HarloweValueKind.Datatype && restriction.AsDatatype.Name == "const")
       {
-        return _store.Get(name, isTemporary) != null
+        return store.Get(name, isTemporary) != null
           ? HarloweValue.OfError($"I can't alter {variable} because it's been restricted to a constant value.")
           : null;
       }
-      return Matches(value, restriction, _registry?.Context)
+      return Matches(value, restriction, context)
         ? null
         : HarloweValue.OfError($"I can't set {variable} to {value.ObjectName} because it's been restricted to {restriction.ToSource()}-type data.");
     }
@@ -2878,7 +2884,7 @@ namespace Harlowe.Runtime
       // A command in an expression is a value, and only does something when it
       // reaches prose. An assignment has already happened by this point: 3.3.9
       // assigns while evaluating it, then refuses it as data.
-      var role = _registry != null ? BuiltinCommands.RoleOf(node.Name) : CommandRole.None;
+      var role = _registry != null ? _registry.RoleOf(node.Name) : CommandRole.None;
       if (role == CommandRole.Operation)
       {
         _result = HarloweValue.OfError($"A ({BuiltinCommands.CanonicalName(node.Name)}:) operation can't be used as a value.");
@@ -2888,7 +2894,7 @@ namespace Harlowe.Runtime
       {
         _result = _registry.CheckCall(node.Name, args)
           ?? _registry.CheckCommand(node.Name, args, _registry.Context)
-          ?? HarloweValue.OfCommand(CommandValue.ForBuiltin(node.Name, args));
+          ?? HarloweValue.OfCommand(CommandValue.ForBuiltin(_registry.CommandName(node.Name), args));
         return;
       }
 
@@ -2927,8 +2933,11 @@ namespace Harlowe.Runtime
     {
       if (result == null || result.Kind != HarloweValueKind.Changer) return;
       var changer = result.AsChanger;
+      // Made before, and only passed on by this macro, as (either:) passes on a
+      // stored one. It keeps how it was made, even if that can't be saved.
+      if (changer.Calls != null) return;
       // The display form first: it doesn't depend on every argument having a save form.
-      if (changer.Calls == null) changer.Calls = new List<ChangerCall> { ChangerCall.Of(macroName, args) };
+      changer.Calls = new List<ChangerCall> { ChangerCall.Of(macroName, args) };
       if (changer.Source != null) return;
       var sb = new System.Text.StringBuilder();
       sb.Append('(').Append(macroName).Append(':');

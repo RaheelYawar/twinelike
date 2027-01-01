@@ -25,6 +25,9 @@ namespace Harlowe.Runtime
     /// </summary>
     internal int EvaluationDepth;
 
+    /// <summary>The game's own macros, looked up after Harlowe's. Null when it has none.</summary>
+    internal HostMacros Host;
+
     /// <summary>Add or replace a macro under its declared <see cref="IMacro.Name"/>, normalized so case/dash/underscore variants resolve to it. Re-registration is allowed so tests can swap implementations.</summary>
     public void Register(IMacro macro)
     {
@@ -32,11 +35,40 @@ namespace Harlowe.Runtime
     }
 
     /// <summary>True if a macro with this name is registered (case/dash-insensitive). Used by the body renderer to disambiguate command macros from "macro-shaped" prose.</summary>
-    public bool Contains(string name) => _macros.ContainsKey(MacroNames.Normalize(name));
+    public bool Contains(string name) => TryFind(name, out _);
+
+    private bool TryFind(string name, out IMacro macro)
+    {
+      string key = MacroNames.Normalize(name);
+      if (_macros.TryGetValue(key, out macro)) return true;
+      if (Host == null || !Host.TryGet(key, out var host)) return false;
+      macro = host;
+      return true;
+    }
+
+    /// <summary>True when <paramref name="name"/> is a command of the game's own.</summary>
+    internal bool IsHostCommand(string name) => HostCommand(name) != null;
+
+    /// <summary>The game's command of this name, or null.</summary>
+    internal HostMacro HostCommand(string name)
+      => Host != null && Host.TryGet(MacroNames.Normalize(name), out var macro) && macro.Kind == HostMacroKind.Command ? macro : null;
+
+    /// <summary>How a changer before this macro applies. The game's commands take one as <c>(print:)</c> does.</summary>
+    internal CommandRole RoleOf(string name)
+    {
+      var role = BuiltinCommands.RoleOf(name);
+      return role == CommandRole.None && IsHostCommand(name) ? CommandRole.Takes : role;
+    }
+
+    /// <summary>True for a command, which an assignment such as <c>(set:)</c> isn't.</summary>
+    internal bool IsCommand(string name) => BuiltinCommands.IsCommand(name) || IsHostCommand(name);
+
+    /// <summary>The name to keep a command under: the game's as it was added, so each spelling saves and compares the same.</summary>
+    internal string CommandName(string name) => IsHostCommand(name) ? RegisteredName(name) : name;
 
     /// <summary>The spelling the macro <paramref name="name"/> calls was registered under, such as <c>text-style</c> for <c>(TEXT_STYLE:)</c>. The name itself when nothing is registered.</summary>
     internal string RegisteredName(string name)
-      => _macros.TryGetValue(MacroNames.Normalize(name), out var macro) && !string.IsNullOrEmpty(macro.Name) ? macro.Name : name;
+      => TryFind(name, out var macro) && !string.IsNullOrEmpty(macro.Name) ? macro.Name : name;
 
     /// <summary>Every registered macro name in <see cref="MacroNames.Normalize"/>d form — the lookup keys.</summary>
     public IEnumerable<string> RegisteredNames => _macros.Keys;
@@ -71,10 +103,10 @@ namespace Harlowe.Runtime
     /// </summary>
     public HarloweValue Invoke(string name, List<HarloweValue> args, MacroContext context)
     {
-      var callError = CheckCall(name, args);
+      var callError = CheckCall(name, args, out var macro);
       if (callError != null) return callError;
 
-      var result = _macros[MacroNames.Normalize(name)].Invoke(args ?? new List<HarloweValue>(), context);
+      var result = macro.Invoke(args ?? new List<HarloweValue>(), context);
       return result ?? HarloweValue.OfString(string.Empty);
     }
 
@@ -82,9 +114,11 @@ namespace Harlowe.Runtime
     /// What would stop this call before the macro runs: an unknown name, the
     /// wrong number of arguments, or an invalid argument. Null when it can run.
     /// </summary>
-    internal HarloweValue CheckCall(string name, List<HarloweValue> args)
+    internal HarloweValue CheckCall(string name, List<HarloweValue> args) => CheckCall(name, args, out _);
+
+    private HarloweValue CheckCall(string name, List<HarloweValue> args, out IMacro macro)
     {
-      if (!_macros.TryGetValue(MacroNames.Normalize(name), out var macro))
+      if (!TryFind(name, out macro))
         return HarloweValue.OfError($"unknown macro '{name}'");
 
       int got = args != null ? args.Count : 0;
@@ -113,7 +147,7 @@ namespace Harlowe.Runtime
           if (refused)
             return HarloweValue.OfError($"The ({name}:) macro's {i + 1}{OrdinalSuffix(i + 1)} value, {args[i].ObjectName}, is not valid data for this macro.");
         }
-      return null;
+      return macro is HostMacro host && args != null ? host.CheckTypes(args) : null;
     }
 
     /// <summary>What a built-in command reports when it's made, or null. See <see cref="ICommandCheck"/>.</summary>

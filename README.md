@@ -8,7 +8,7 @@ A C# library for parsing and running [Twine/Harlowe](https://twinery.org/) inter
 
 It accepts Twine 2 HTML exports and Twee 3 source, parses the full Harlowe markup language, evaluates author-written macros at runtime, and surfaces rendered content through an engine-agnostic `IRenderOutput` interface — plain text, navigation links, semantic styles, and interactive regions. Implement that interface against your engine's text renderer (TextMeshPro, RichTextLabel, raw HTML, plain console) and you have a working interactive story.
 
-**Status:** Targets `netstandard2.0`, which Unity 2018.1+, Godot 3 & 4, .NET Framework 4.6.1+, .NET 5+, Mono, and Xamarin can all load. It's tested on .NET 8 and .NET Framework 4.8 but not yet inside Unity, and [`TODO.md`](https://github.com/RaheelYawar/twinelike/blob/main/TODO.md) has what that needs. Tracks Harlowe 3.3.9 semantics, audited against the 4.0 development branch; when 4.0 ships, a story keeps the semantics of the major version it declares (see `COMPATIBILITY.md`).
+**Status:** Targets `netstandard2.0`, which Unity 2018.1+, Godot 3 & 4, .NET Framework 4.6.1+, .NET 5+, Mono, and Xamarin can all load. It's tested on .NET 8, .NET Framework 4.8 and a Windows Unity IL2CPP player, and [`TODO.md`](https://github.com/RaheelYawar/twinelike/blob/main/TODO.md) has what each engine still needs. Tracks Harlowe 3.3.9 semantics, audited against the 4.0 development branch; when 4.0 ships, a story keeps the semantics of the major version it declares (see `COMPATIBILITY.md`).
 
 ---
 
@@ -169,6 +169,37 @@ foreach (var turn in session.GetTimeline())  // oldest first, ending with the pr
 
 A save blob is stamped with the lowest format version that can represent it, so a session that never sets turn data writes blobs that builds without the feature can still load.
 
+### Giving stories your own macros
+
+A story can call macros your game adds, for sound, an inventory or a text effect, as it calls Harlowe's:
+
+```csharp
+var macros = new HostMacros();
+
+// (play-sound: "bell") or (play-sound: "bell", 0.5)
+macros.AddCommand("play-sound", "str, num?", call =>
+{
+  double volume = call.Values.Count > 1 ? call.Values[1].AsNumber : 1;
+  if (!call.IsReplay) audio.Play(call.Values[0].AsString, volume);
+});
+
+// (if: (has-item: "rope"))[You climb down.]
+macros.AddValue("has-item", "str", call =>
+  HarloweValue.OfBool(inventory.Contains(call.Values[0].AsString)));
+
+// (wave: 3)[Hello] arrives as style.HostStyles: the name "wave" and the value 3
+macros.AddChanger("wave", "num?");
+
+var session = new StorySession(story) { HostMacros = macros };
+```
+
+The second argument lists the values the macro takes, as Harlowe datatypes: `?` marks one that may be left out, `...str`, last in the list, takes any number, and `""` is for a macro that takes none. A call with other values shows an error in the prose, and your code doesn't run.
+
+- **Commands** run where they appear in the prose, so one in a link's hook waits for the click, and one in a variable waits until the variable is shown. Return a value to print it, as `(print:)` would, markup included, or `HarloweValue.OfError` to report a mistake in the story.
+- **Undo, redo and loading play a turn again**, commands included. Keep what should follow the story in its own variables, with `call.SetVariable`. For the rest, `call.IsReplay` is true while a turn replays: its documentation says what to skip and what not to.
+- **A macro can't move the story.** `Goto`, `Undo`, `LoadGame` and the like throw while one runs, so start a battle or a scene change from the macro, and move on once `Render`, `DispatchEvent` or `Tick` has returned.
+- **An exception in your code** comes out of the session method that was running it, and the turn goes back to its start, so call `Render` to play it again.
+
 ## Supported Harlowe features
 
 A story keeps the semantics of the Harlowe major it declares. `format-version` selects a compatibility profile at load — so a 3.x story gets 3.x behaviour even where Harlowe 4 changed the language — and a host can override it: `new HarloweStory(html, HarloweProfile.V3)` or `new TweeReader(HarloweProfile.V3)`. `story.GetCompatibilityNotices()` reports anything unusual about the declared version.
@@ -245,7 +276,7 @@ A story keeps the semantics of the Harlowe major it declares. `format-version` s
 | `(collapse:)` (not yet through `(enchant:)` or `(change:)`) | ⚠ |
 | `(transition:)` / `(t8n:)`, `(transition-time:)`, `-delay`, `-skip`, `-depart`, `-arrive` | ✓ |
 | Custom macros: `(macro:)`, `(output:)`, `(output-data:)`, `(error:)`, `(partial:)`, `($name:)` calls, typed variables, code hooks, `startup` passages | ✓ |
-| Macros the host game adds | ✗ |
+| Macros the host game adds (`HostMacros`) | ✓ |
 | Input: `(input-box:)`, `(input:)`, `(dropdown:)`, `(checkbox:)`, `(meter:)` | ✗ |
 | Dialogs: `(prompt:)`, `(confirm:)`, `(alert:)`, `(dialog:)` | ✗ |
 | `(visited:)`, `(redirect:)`, `(restart:)`, the `(doubleclick-…:)` macros, dates, sidebar icons, storylets | ✗ |

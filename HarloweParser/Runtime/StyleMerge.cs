@@ -70,6 +70,7 @@ namespace Harlowe.Runtime
       _into.FontSize = layer.FontSize ?? _into.FontSize;
 
       AddShape(layer);
+      for (int i = 0; i < layer.HostStyles.Count; i++) AddHostStyle(layer.HostStyles[i]);
 
       // Twinelike's own macros never put these on a layer that's merged. A
       // composition's transition is kept apart, on HookDescriptor.Transition,
@@ -118,6 +119,13 @@ namespace Harlowe.Runtime
       // A box or float box that's also a button is one element, so the button fills it.
       if (_isButton) _into.Button = _floatBox != null || _isBox ? new ButtonSpec(100, null) : new ButtonSpec(width, margin);
       return _into;
+    }
+
+    private void AddHostStyle(HostStyle style)
+    {
+      for (int i = _into.HostStyles.Count - 1; i >= 0; i--)
+        if (_into.HostStyles[i].Name == style.Name) _into.HostStyles.RemoveAt(i);
+      _into.HostStyles.Add(style);
     }
 
     private void AddShape(StyleSpec layer)

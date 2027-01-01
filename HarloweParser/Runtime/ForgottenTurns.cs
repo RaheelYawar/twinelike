@@ -49,5 +49,19 @@ namespace Harlowe.Runtime
 
     /// <summary>The count the last erased turn to run <c>(mock-turns:)</c> gave, or null.</summary>
     public double? MockTurns;
+
+    /// <summary>A copy to add more turns to, which leaves this one as it is.</summary>
+    internal ForgottenTurns Copy() => new ForgottenTurns
+    {
+      Count = Count,
+      Visits = new List<List<string>>(Visits),
+      ForgetVisits = ForgetVisits,
+      Store = new Dictionary<string, HarloweValue>(Store),
+      Types = new Dictionary<string, HarloweValue>(Types),
+      Seed = Seed,
+      SeedIter = SeedIter,
+      MockVisits = MockVisits,
+      MockTurns = MockTurns,
+    };
   }
 }

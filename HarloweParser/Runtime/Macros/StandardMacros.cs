@@ -8,6 +8,22 @@ namespace Harlowe.Runtime.Macros
   /// </summary>
   public static class StandardMacros
   {
+    /// <summary>Every standard macro, made on first use, once, whichever thread asks.</summary>
+    private static class All
+    {
+      public static readonly MacroRegistry Registry = Make();
+
+      private static MacroRegistry Make()
+      {
+        var all = new MacroRegistry();
+        RegisterAll(all);
+        return all;
+      }
+    }
+
+    /// <summary>True when <paramref name="name"/> is one of the macros <see cref="RegisterAll"/> registers, in any spelling.</summary>
+    internal static bool Includes(string name) => All.Registry.Contains(name);
+
     /// <summary>
     /// Register every standard macro on <paramref name="registry"/>. Order
     /// does not matter; the registry is a flat name lookup. Re-registering

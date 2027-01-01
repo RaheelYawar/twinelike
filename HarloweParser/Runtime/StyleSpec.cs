@@ -178,6 +178,14 @@ namespace Harlowe.Runtime
     public readonly List<TextEffect> Effects = new List<TextEffect>();
 
     /// <summary>
+    /// The marks of the game's own changers, added with
+    /// <see cref="HostMacros.AddChanger"/>, in the order they were written. One
+    /// of each name: a later <c>(wave: 5)</c> replaces a <c>(wave: 3)</c> in the
+    /// same composition. Empty, never null, and filled like <see cref="Effects"/>.
+    /// </summary>
+    public readonly List<HostStyle> HostStyles = new List<HostStyle>();
+
+    /// <summary>
     /// True on a layer around the whole page: one that <c>(enchant:)</c> or
     /// <c>(change:)</c> aimed at <c>?page</c> or <c>?passage</c>, or the styling
     /// of a click or hover region there, as in <c>(click: ?page, (bg: black))</c>.
@@ -196,7 +204,7 @@ namespace Harlowe.Runtime
       Transition == null && TransitionTime == null && TransitionDelay == null && TransitionSkip == null &&
       TransitionDepart == null && TransitionArrive == null && TransitionId == 0 &&
       Box == null && FloatBox == null && Button == null &&
-      (Effects == null || Effects.Count == 0);
+      (Effects == null || Effects.Count == 0) && HostStyles.Count == 0;
 
     public override bool Equals(object obj)
     {
@@ -225,8 +233,11 @@ namespace Harlowe.Runtime
           || !Equals(FloatBox, other.FloatBox)
           || !Equals(Button, other.Button)
           || WholePage != other.WholePage
-          || PassageLink != other.PassageLink)
+          || PassageLink != other.PassageLink
+          || HostStyles.Count != other.HostStyles.Count)
         return false;
+      for (int i = 0; i < HostStyles.Count; i++)
+        if (!HostStyles[i].Equals(other.HostStyles[i])) return false;
       return EffectsEqual(Effects, other.Effects);
     }
 
@@ -264,6 +275,7 @@ namespace Harlowe.Runtime
         for (int i = 0; i < Effects.Count; i++)
           h = (h * 397) ^ (int)Effects[i];
       }
+      for (int i = 0; i < HostStyles.Count; i++) h = (h * 397) ^ HostStyles[i].GetHashCode();
       return h;
     }
 
@@ -316,6 +328,7 @@ namespace Harlowe.Runtime
         PassageLink = PassageLink,
       };
       for (int i = 0; i < Effects.Count; i++) copy.Effects.Add(Effects[i]);
+      for (int i = 0; i < HostStyles.Count; i++) copy.HostStyles.Add(HostStyles[i].Copy());
       return copy;
     }
   }

@@ -193,6 +193,37 @@ namespace Harlowe.Runtime
     /// </summary>
     public OutputFeatures OutputFeatures { get; set; }
 
+    /// <summary>
+    /// The game's own macros, or null for none. Set it before the first render
+    /// and before loading a save: a passage that calls a macro the session
+    /// doesn't have shows an error, as for any unknown macro, and a save that
+    /// holds one doesn't load.
+    /// </summary>
+    public HostMacros HostMacros
+    {
+      get => _registry.Host;
+      set => _registry.Host = value;
+    }
+
+    /// <summary>True while story code may be running, and with it the game's own macros.</summary>
+    private bool _running;
+
+    /// <summary>Whether the turn being rendered had played before, which an exception from one of the game's macros puts back.</summary>
+    private bool _playedBefore;
+
+    /// <summary>The past as it was before this turn's first <c>(forget-undos:)</c>, which an exception puts back too. Null when the turn has run none.</summary>
+    private List<Moment> _pastBeforeForget;
+
+    /// <summary>With <see cref="_pastBeforeForget"/>: what earlier turns had already erased.</summary>
+    private ForgottenTurns _forgottenBefore;
+
+    /// <summary>Refuses to move the story from inside one of the game's macros, which would pull the page from under the render that called it.</summary>
+    private void RefuseWhileRunning(string method)
+    {
+      if (_running)
+        throw new InvalidOperationException($"{method} can't be called while a macro runs. Call it once the session method that's running the macro returns.");
+    }
+
     /// <summary>Name of the passage currently loaded into the session.</summary>
     public string CurrentPassage => _currentPassage;
 
@@ -337,7 +368,11 @@ namespace Harlowe.Runtime
     /// effect if a redirect fires). Call this for the initial render and after
     /// <see cref="Undo"/>.
     /// </summary>
-    public RenderResult Render() => RenderInternal(0);
+    public RenderResult Render()
+    {
+      RefuseWhileRunning(nameof(Render));
+      return RenderInternal(0);
+    }
 
     /// <summary>
     /// Navigates to <paramref name="passageName"/>, records the leaving turn's
@@ -356,7 +391,11 @@ namespace Harlowe.Runtime
     /// string here, and a passage can be removed through the editing API between
     /// render and click.)</para>
     /// </summary>
-    public RenderResult Goto(string passageName) => GoTo(passageName, null);
+    public RenderResult Goto(string passageName)
+    {
+      RefuseWhileRunning(nameof(Goto));
+      return GoTo(passageName, null);
+    }
 
     /// <summary><see cref="Goto"/> with the transitions of the command that asked for it, or null when the host did.</summary>
     private RenderResult GoTo(string passageName, PassageMove move)
@@ -447,7 +486,13 @@ namespace Harlowe.Runtime
     /// re-registered fresh.
     /// </para>
     /// </summary>
-    public bool Undo() => Move(_past, _future);
+    public bool Undo()
+    {
+      RefuseWhileRunning(nameof(Undo));
+      return UndoTurn();
+    }
+
+    private bool UndoTurn() => Move(_past, _future);
 
     /// <summary>Alias for <see cref="Undo"/> (reference Harlowe's <c>rewind</c>).</summary>
     public bool Rewind() => Undo();
@@ -461,7 +506,11 @@ namespace Harlowe.Runtime
     /// <c>true</c>, call <see cref="Render"/> to redisplay; the live tree is rebuilt
     /// on that render exactly as for undo.
     /// </summary>
-    public bool Redo() => Move(_future, _past);
+    public bool Redo()
+    {
+      RefuseWhileRunning(nameof(Redo));
+      return Move(_future, _past);
+    }
 
     /// <summary>Alias for <see cref="Redo"/> (reference Harlowe's <c>fastForward</c>).</summary>
     public bool FastForward() => Redo();
@@ -510,7 +559,12 @@ namespace Harlowe.Runtime
       int erase = index >= _past.Count ? _past.Count : index <= 0 ? 0 : (int)index;
       if (erase == 0) return false;
 
-      var forgotten = _forgotten ?? new ForgottenTurns();
+      if (_pastBeforeForget == null)
+      {
+        _pastBeforeForget = new List<Moment>(_past);
+        _forgottenBefore = _forgotten;
+      }
+      var forgotten = _forgotten == null ? new ForgottenTurns() : _forgotten.Copy();
       for (int i = 0; i < erase; i++)
       {
         var moment = _past[i];
@@ -567,9 +621,9 @@ namespace Harlowe.Runtime
 
     // ----- Host-facing state: turn data and variable reads -----
     //
-    // Additive host extensions, deliberately invisible to story code: no macro or
-    // expression reads turn data, and nothing here writes story state, so Harlowe
-    // semantics are untouched whether or not a host uses them.
+    // Additive host extensions, invisible to story code: none of Harlowe's macros
+    // or expressions reads turn data, and nothing here writes story state, so
+    // Harlowe semantics are untouched whether or not a host uses them.
 
     /// <summary>
     /// Opaque host data attached to the present turn, or null if none. The runtime
@@ -619,7 +673,8 @@ namespace Harlowe.Runtime
     /// <para>The value is a deep copy: mutating its arrays or datamaps can't alter the
     /// story's state. Reads have no side effects — they don't touch <c>it</c>, the
     /// turn's variable delta, or the RNG — so state changes stay with the story's own
-    /// macros, where undo and saving can see them.</para>
+    /// macros and the game's commands (<see cref="MacroCall.SetVariable"/>), where undo
+    /// and saving can see them.</para>
     ///
     /// <para>Reads the live store. After <see cref="Render"/>, <see cref="Goto"/>, or
     /// <see cref="DispatchEvent"/> that's the state the player is looking at. Between an
@@ -770,6 +825,7 @@ namespace Harlowe.Runtime
     /// </summary>
     public bool LoadGame(string slot)
     {
+      RefuseWhileRunning(nameof(LoadGame));
       var result = PrepareLoad(slot);
       if (!result.Ok) return false;
       InstallTimeline(result);
@@ -788,6 +844,7 @@ namespace Harlowe.Runtime
     public bool LoadGameFromString(string save)
     {
       if (save == null) throw new ArgumentNullException(nameof(save));
+      RefuseWhileRunning(nameof(LoadGameFromString));
       LastLoadError = null;
       var result = Saving.SaveSerializer.DeserialiseTimeline(save, _story, _registry, NewSaveContext());
       if (!result.Ok) { LastLoadError = result.Error; return false; }
@@ -856,6 +913,8 @@ namespace Harlowe.Runtime
       if (past != null) _past.AddRange(past);
       _future.Clear();
       _present = loaded.Present;
+      _present.Played = true;
+      for (int i = 0; i < _past.Count; i++) _past[i].Played = true;
       _forgotten = loaded.Forgotten;
       // Each turn's seed is the one at its end, so the seed the first turn
       // started from is the first turn's own unless a (seed:) there changed it,
@@ -992,6 +1051,24 @@ namespace Harlowe.Runtime
     }
 
     /// <summary>
+    /// Takes the present turn back to its start after an exception, which only
+    /// the game's own macros throw, so rendering it again does nothing twice.
+    /// Its <see cref="TurnData"/> stays, as it's the game's own, and a macro that
+    /// sees <see cref="MacroCall.IsReplay"/> may need it.
+    /// </summary>
+    private void RewindTurn()
+    {
+      if (_pastBeforeForget != null)
+      {
+        _past.Clear();
+        _past.AddRange(_pastBeforeForget);
+        _forgotten = _forgottenBefore;
+        _pastBeforeForget = null;
+      }
+      RestoreToPresent();
+    }
+
+    /// <summary>
     /// Positions the RNG at the <em>start</em> of the turn now in the present slot
     /// — whether freshly entered (a <see cref="Goto"/>, whose new turn starts where
     /// the previous one ended) or restored by undo/redo (so a re-render reproduces
@@ -1097,10 +1174,39 @@ namespace Harlowe.Runtime
     /// <summary><paramref name="move"/> is how the story came to this passage: a command's transitions, or null when the host moved it.</summary>
     private RenderResult RenderInternal(int depth, bool followUndo = true, PassageMove move = null)
     {
+      bool prior = _running;
+      _running = true;
+      bool finished = false;
+      try
+      {
+        var result = RenderTurn(depth, followUndo, move);
+        finished = true;
+        return result;
+      }
+      finally
+      {
+        _running = prior;
+        if (!finished)
+        {
+          RewindTurn();
+          _present.Played = _playedBefore;
+        }
+      }
+    }
+
+    private RenderResult RenderTurn(int depth, bool followUndo, PassageMove move)
+    {
       bool loadedInRender = _loadedGame;
+      bool replay = false;
       while (true)
       {
-        if (depth == 0) _loadedPresentUnplayed = false;
+        if (depth == 0)
+        {
+          _loadedPresentUnplayed = false;
+          _pastBeforeForget = null;
+          replay = _playedBefore = _present.Played;
+          _present.Played = true;
+        }
         // Reset live state at the start of each top-level render. If this
         // render fails (missing passage, goto-depth exceeded), there is no
         // tree for DispatchEvent to mutate — and dispatching into a stale
@@ -1177,6 +1283,7 @@ namespace Harlowe.Runtime
         ctx.SavedGames = SavedGames;
         ctx.PrepareLoad = PrepareLoad;
         ctx.LoadedGame = _loadedGame;
+        ctx.IsReplay = replay;
         _registry.Context = ctx;
 
         // Render into a tree, then flush the finished tree to the buffer the
@@ -1193,8 +1300,8 @@ namespace Harlowe.Runtime
         Rendering.RenderNodes.StartBuilding(builder.Root, builder);
         ctx.RenderingPassage = true;
         var startups = depth == 0 && ((_past.Count == 0 && ForgottenCount == 0) || !_startupHasRun) ? StartupPassages() : null;
+        renderer.RenderWithStartups(startups, passage.Ast, startupsReplay: _startupHasRun);
         _startupHasRun = true;
-        renderer.RenderWithStartups(startups, passage.Ast);
         ctx.RenderingPassage = false;
         builder.FinishBase();
         // Before any early return below: an abandoned render's ids stay spent.
@@ -1223,7 +1330,7 @@ namespace Harlowe.Runtime
         if (ctx.PendingUndo)
         {
           ctx.PendingUndo = false;
-          if (followUndo && Undo())
+          if (followUndo && UndoTurn())
           {
             // Keep the load-game loop guard armed if this render already loaded
             // a game, so a load -> (undo:) -> (load-game:) cycle reports an
@@ -1277,6 +1384,9 @@ namespace Harlowe.Runtime
         InteractionPass.Update(builder.Root, ctx.Interactions, ctx.ClickHandlers, ctx);
         EnchantmentPass.Update(builder.Root, ctx.Enchantments, ctx);
         _nextRegionIndex = ctx.NextRegionIndex;
+
+        // What a click or a timed hook runs from here on is new.
+        ctx.IsReplay = false;
 
         // Remember the live tree + context for DispatchEvent.
         _liveRoot = builder.Root;
@@ -1345,6 +1455,24 @@ namespace Harlowe.Runtime
     /// </summary>
     public RenderResult DispatchEvent(string regionId)
     {
+      RefuseWhileRunning(nameof(DispatchEvent));
+      _running = true;
+      bool finished = false;
+      try
+      {
+        var result = Dispatch(regionId);
+        finished = true;
+        return result;
+      }
+      finally
+      {
+        _running = false;
+        if (!finished) RewindTurn();
+      }
+    }
+
+    private RenderResult Dispatch(string regionId)
+    {
       if (_liveRoot == null || _liveContext == null) return EmptyResult(_currentPassage, true);
       if (regionId == null || !_liveContext.ClickHandlers.TryGetValue(regionId, out var fired))
         return BuildResultFromLiveTree(true);
@@ -1361,7 +1489,7 @@ namespace Harlowe.Runtime
       if (fired.GotoPassage != null)
         return GoTo(fired.GotoPassage, fired.Move);
       if (fired.Undo)
-        return Undo() ? RenderInternal(0, move: fired.Move) : BuildResultFromLiveTree(true);
+        return UndoTurn() ? RenderInternal(0, move: fired.Move) : BuildResultFromLiveTree(true);
 
       // Consume — single-use unless (click-rerun:). Remove the fired
       // interaction from the persistent list so the interaction pass below
@@ -1476,7 +1604,7 @@ namespace Harlowe.Runtime
       {
         _liveContext.PendingUndo = false;
         var move = _liveContext.PendingMove;
-        if (Undo()) return RenderInternal(0, move: move);
+        if (UndoTurn()) return RenderInternal(0, move: move);
       }
 
       // A (goto:) inside the deferred hook navigates now.
@@ -1533,6 +1661,24 @@ namespace Harlowe.Runtime
     /// isn't part of a save, which reproduces the turn by rendering it again.</para>
     /// </summary>
     public RenderResult Tick(double elapsedMilliseconds, bool inputHeld)
+    {
+      RefuseWhileRunning(nameof(Tick));
+      _running = true;
+      bool finished = false;
+      try
+      {
+        var result = RunLiveHooks(elapsedMilliseconds, inputHeld);
+        finished = true;
+        return result;
+      }
+      finally
+      {
+        _running = false;
+        if (!finished) RewindTurn();
+      }
+    }
+
+    private RenderResult RunLiveHooks(double elapsedMilliseconds, bool inputHeld)
     {
       if (double.IsNaN(elapsedMilliseconds) || double.IsInfinity(elapsedMilliseconds) || elapsedMilliseconds < 0)
         elapsedMilliseconds = 0;
@@ -1596,7 +1742,7 @@ namespace Harlowe.Runtime
       {
         _liveContext.PendingUndo = false;
         var move = _liveContext.PendingMove;
-        if (Undo()) return RenderInternal(0, move: move);
+        if (UndoTurn()) return RenderInternal(0, move: move);
       }
       if (_liveContext.PendingGoto != null)
       {

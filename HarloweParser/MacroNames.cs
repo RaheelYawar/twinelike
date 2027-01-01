@@ -88,5 +88,14 @@ namespace Harlowe
     /// </summary>
     public static bool IsCustomCall(string name)
       => !string.IsNullOrEmpty(name) && (name[0] == '$' || name[0] == '_');
+
+    /// <summary>True when a story can call a macro of this name as <c>(name:)</c>: the characters the tokenizer reads before a macro's colon, and not a custom macro's.</summary>
+    internal static bool IsCallable(string name)
+    {
+      if (IsCustomCall(name) || Normalize(name).Length == 0) return false;
+      for (int i = 0; i < name.Length; i++)
+        if (!char.IsLetterOrDigit(name[i]) && name[i] != '-' && name[i] != '_') return false;
+      return true;
+    }
   }
 }

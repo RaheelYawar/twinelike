@@ -222,6 +222,7 @@ namespace Harlowe.Tests.Runtime
     {
       var type = field.FieldType;
       if (field.Name == nameof(StyleSpec.Effects)) spec.Effects.Add(TextEffect.Blur);
+      else if (field.Name == nameof(StyleSpec.HostStyles)) spec.HostStyles.Add(new HostStyle("wave", new[] { HarloweValue.OfNumber(3) }));
       else if (type == typeof(bool)) field.SetValue(spec, true);
       else if (type == typeof(string)) field.SetValue(spec, "x");
       else if (type == typeof(double?)) field.SetValue(spec, 0.5);
