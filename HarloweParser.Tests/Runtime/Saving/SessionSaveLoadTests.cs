@@ -358,12 +358,46 @@ namespace Harlowe.Tests.Runtime.Saving
     [Fact]
     public void SaveGameToString_UnsaveableState_ReturnsNull_SetsError()
     {
-      // Infinity has no Harlowe source, so a turn that stored it can't be saved.
-      var session = new StorySession(Story("(set: $x to (num: \"Infinity\"))", "p2"));
+      // An array nested this deep isn't written, so the turn that stored it can't be saved.
+      var session = new StorySession(Story("(set: $x to (a:))(for: each _i, ...(range: 1, 300))[(set: $x to (a: $x))]", "p2"));
       session.Render();
       session.Goto("P2");
       Assert.Null(session.SaveGameToString());
       Assert.Equal("the story state holds a value that can't be saved", session.LastSaveError);
+    }
+
+    // 3.3.9 saves these too, but reading one after a load is an error there.
+    [Fact]
+    public void InfinityAndNaN_SurviveASaveAndLoad()
+    {
+      const string body = "(set: $up to 1e308 * 10)(set: $down to -$up, $none to $up - $up, $held to (dm: \"a\", (a: $up)))[[Go->P2]]";
+      const string read = "$up $down $none (print: $held's a's 1st) (print: $up + 1 is $up) (source: $up)";
+      var session = new StorySession(Story(body, read));
+      session.Render();
+      string before = session.Goto("P2").Text;
+      string save = session.SaveGameToString();
+      Assert.True(save != null, session.LastSaveError);
+      var loaded = new StorySession(Story(body, read));
+      Assert.True(loaded.LoadGameFromString(save), loaded.LastSaveError);
+      Assert.Equal("Infinity -Infinity NaN Infinity true null", before);
+      Assert.Equal(before, loaded.Render().Text);
+    }
+
+    // A lambda's number and a hook's position come back too. Printing still says what it did.
+    [Fact]
+    public void InfinityInALambdaOrAHookName_SurvivesASaveAndLoad()
+    {
+      const string body = "(set: $f to _x via 1e999, $c to (append: ?a's (1e308 * 10)))[[Go->P2]]";
+      const string read = "(print: (altered: $f, 1)'s 1st) (set: $s to \"a\")(print: (partial: \"a\", 1e308 * 10))";
+      var session = new StorySession(Story(body, read));
+      session.Render();
+      string before = session.Goto("P2").Text;
+      Assert.Equal("Infinity [a (partial:) custom macro of (a:Infinity)]", before);
+      string save = session.SaveGameToString();
+      Assert.True(save != null, session.LastSaveError);
+      var loaded = new StorySession(Story(body, read));
+      Assert.True(loaded.LoadGameFromString(save), loaded.LastSaveError);
+      Assert.Equal(before, loaded.Render().Text);
     }
 
     // --- A backend that says why it failed ---

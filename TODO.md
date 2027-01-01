@@ -88,7 +88,6 @@ The timings and stack sizes are from 2026-11-26 unless dated.
 
 ## Decisions to make
 
-- **Saving infinity and NaN.** They come from overflow, such as `1e308 * 10`, and act as in 3.3.9 until a save. `(save-game:)` then fails here, with the reason in `LastSaveError`. 3.3.9 saves, and only reading that variable after a load is an error, which costs the player less.
 - **Recursion limits.** 3.3.9 stops at about 50 levels of anything that renders, plain hooks included (`this.stack.length >= 50` in `ts/section.ts`). Ours are separate: 20 redirects, 20 displays (a host can raise it) and 128 nested renders. Separate limits say what ran away, but a story can stop at a different point here.
 - **Typed errors.** Reference's `TwineError` has a kind, such as `syntax` or `datatype`, that `(assert:)` and debug mode use. Ours is a string.
 

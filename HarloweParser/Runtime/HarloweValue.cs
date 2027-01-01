@@ -395,6 +395,28 @@ namespace Harlowe.Runtime
     /// </summary>
     public string ToSource() => ToSource(0);
 
+    /// <summary>
+    /// As <see cref="ToSource()"/>, for a save: a non-finite number, or one in an
+    /// array, a datamap or a dataset, is written as <see cref="NumberSource"/> does.
+    /// One inside anything else, such as a changer, still has no source.
+    /// </summary>
+    internal string ToSaveSource() => ToSource(0, true);
+
+    /// <summary>
+    /// A number as Harlowe source that gives it back. Harlowe has no word for
+    /// infinity or NaN, but a literal too big for a number is infinity, and NaN is
+    /// one infinity less another. 3.3.9 writes <c>null</c> for both in a save, which
+    /// is an error once the variable is read after a load.
+    /// </summary>
+    internal static string NumberSource(double d)
+    {
+      if (double.IsNaN(d)) return "(" + InfinitySource + " - " + InfinitySource + ")";
+      if (double.IsInfinity(d)) return d > 0 ? InfinitySource : "-" + InfinitySource;
+      return FormatNumber(d);
+    }
+
+    private const string InfinitySource = "1e999";
+
     private const int MaxSourceDepth = 256;
 
     /// <summary>
@@ -404,7 +426,7 @@ namespace Harlowe.Runtime
     /// uncatchable <see cref="System.StackOverflowException"/>, matching the depth
     /// caps elsewhere (DeepCopyValue, the parsers, JsonReader).
     /// </summary>
-    internal string ToSource(int depth)
+    internal string ToSource(int depth, bool save = false)
     {
       if (depth >= MaxSourceDepth) return null;
       switch (Kind)
@@ -412,8 +434,8 @@ namespace Harlowe.Runtime
         case HarloweValueKind.Number:
         {
           double d = (double)Raw;
-          if (double.IsNaN(d) || double.IsInfinity(d)) return null;
-          return FormatNumber(d);
+          if (!save && (double.IsNaN(d) || double.IsInfinity(d))) return null;
+          return NumberSource(d);
         }
         case HarloweValueKind.String:
           // Literal text with no recreating expression can't be saved: as a
@@ -422,11 +444,11 @@ namespace Harlowe.Runtime
         case HarloweValueKind.Bool:
           return (bool)Raw ? "true" : "false";
         case HarloweValueKind.Array:
-          return ArrayToSource((List<HarloweValue>)Raw, depth);
+          return ArrayToSource((List<HarloweValue>)Raw, depth, save);
         case HarloweValueKind.Datamap:
-          return DatamapToSource((Dictionary<DataName, HarloweValue>)Raw, depth);
+          return DatamapToSource((Dictionary<DataName, HarloweValue>)Raw, depth, save);
         case HarloweValueKind.Dataset:
-          return DatasetToSource((List<HarloweValue>)Raw, depth);
+          return DatasetToSource((List<HarloweValue>)Raw, depth, save);
         case HarloweValueKind.Changer:
           return ((Changer)Raw).Source;
         case HarloweValueKind.Lambda:
@@ -455,13 +477,13 @@ namespace Harlowe.Runtime
       return null;
     }
 
-    private static string ArrayToSource(List<HarloweValue> items, int depth)
+    private static string ArrayToSource(List<HarloweValue> items, int depth, bool save)
     {
       var sb = new StringBuilder("(a:");
       for (int i = 0; i < items.Count; i++)
       {
         if (i > 0) sb.Append(',');
-        string s = items[i].ToSource(depth + 1);
+        string s = items[i].ToSource(depth + 1, save);
         if (s == null) return null;
         sb.Append(s);
       }
@@ -469,14 +491,14 @@ namespace Harlowe.Runtime
     }
 
     /// <summary>Sorted, as reference's <c>toSource</c> writes a dataset, so one read back from a save prints in sorted order there too.</summary>
-    private static string DatasetToSource(List<HarloweValue> items, int depth)
+    private static string DatasetToSource(List<HarloweValue> items, int depth, bool save)
     {
       var sorted = Datasets.SpreadOrder(items);
       var sb = new StringBuilder("(ds:");
       for (int i = 0; i < sorted.Count; i++)
       {
         if (i > 0) sb.Append(',');
-        string s = sorted[i].ToSource(depth + 1);
+        string s = sorted[i].ToSource(depth + 1, save);
         if (s == null) return null;
         sb.Append(s);
       }
@@ -488,7 +510,7 @@ namespace Harlowe.Runtime
     /// as equal reversed, so a datamap read back from a save holds its names in
     /// the order it would there.
     /// </summary>
-    private static string DatamapToSource(Dictionary<DataName, HarloweValue> map, int depth)
+    private static string DatamapToSource(Dictionary<DataName, HarloweValue> map, int depth, bool save)
     {
       var keys = NaturalOrder.DatamapNames(map, equalNamesReversed: true);
       var sb = new StringBuilder("(dm:");
@@ -496,7 +518,7 @@ namespace Harlowe.Runtime
       {
         if (i > 0) sb.Append(',');
         string ks = keys[i].ToSource();
-        string vs = map[keys[i]].ToSource(depth + 1);
+        string vs = map[keys[i]].ToSource(depth + 1, save);
         if (ks == null || vs == null) return null;
         sb.Append(ks).Append(',').Append(vs);
       }

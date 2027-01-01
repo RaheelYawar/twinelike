@@ -77,6 +77,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - **`(for:)` works with links and clicks.** `(for: each _i, 1, 2)+(link: "x")[_i]` shows one link, which reveals every pass, as in 3.3.9. It was an error. One hook holds all the passes of a loop, so `(append:)` to it adds once.
+- **A story holding infinity or NaN can be saved**, and a load gives them back. They come from overflow, such as `1e308 * 10` or `(log: 0)`, and the save failed.
 - **A string target runs on across line breaks**, as in 3.3.9: `(replace: "xy")` finds an `x` at the end of a line and a `y` at the start of the next.
 - **A false condition in `(enchant:)` or `(change:)` no longer drops its styles.** `(enchant: ?a, (if: false)+(text-colour: red))` is red, as in 3.3.9.
 - **A repeated `(replace:)` keeps working.** Each run nested the page a level deeper, so a clock such as `(live: 1s)[(replace: "0:59")[…]]` stopped with an error after about four minutes.

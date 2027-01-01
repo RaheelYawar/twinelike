@@ -19,12 +19,12 @@ namespace Harlowe.Runtime.Saving
   public static class SaveSerializer
   {
     /// <summary>
-    /// Value → Harlowe source, or <c>null</c> when the value has no source form — a
-    /// non-finite number, an <see cref="HarloweValueKind.Error"/>, or a Changer whose
-    /// source was never stamped (see <see cref="HarloweValue.ToSource()"/>). A caller
+    /// Value → Harlowe source, or <c>null</c> when the value has no source form — an
+    /// <see cref="HarloweValueKind.Error"/>, a changer, command or data name holding a
+    /// non-finite number, or a Changer whose source was never stamped (see <see cref="HarloweValue.ToSource()"/>). A caller
     /// fails the save loudly on null rather than emitting unparseable source.
     /// </summary>
-    public static string Serialise(HarloweValue value) => value?.ToSource();
+    public static string Serialise(HarloweValue value) => value?.ToSaveSource();
 
     /// <summary>
     /// Source → value: re-lex, parse, and evaluate the source back to a value.

@@ -323,7 +323,7 @@ namespace Harlowe.Twee
           // Round-trip precision (shared with value display) so a dirty
           // passage's numeric literals reserialize without truncation; the
           // tokenizer accepts the exponent forms this can emit.
-          _sb.Append(HarloweValue.FormatNumber((double)node.Value));
+          _sb.Append(HarloweValue.NumberSource((double)node.Value));
           break;
         case LiteralKind.String:
           AppendStringLiteral((string)node.Value);

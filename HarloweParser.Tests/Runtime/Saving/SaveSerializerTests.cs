@@ -39,12 +39,17 @@ namespace Harlowe.Tests.Runtime.Saving
       Assert.Equal(n, back.AsNumber);
     }
 
-    [Fact]
-    public void NonFiniteNumber_HasNoSource()
+    [Theory]
+    [InlineData(double.PositiveInfinity, "1e999")]
+    [InlineData(double.NegativeInfinity, "-1e999")]
+    [InlineData(double.NaN, "(1e999 - 1e999)")]
+    public void NonFiniteNumber_RoundTrips(double n, string source)
     {
-      Assert.Null(HarloweValue.OfNumber(double.NaN).ToSource());
-      Assert.Null(HarloweValue.OfNumber(double.PositiveInfinity).ToSource());
-      Assert.Null(HarloweValue.OfNumber(double.NegativeInfinity).ToSource());
+      var value = HarloweValue.OfNumber(n);
+      // Only a save writes it: nothing a player reads does.
+      Assert.Null(value.ToSource());
+      Assert.Equal(source, SaveSerializer.Serialise(value));
+      Assert.Equal(n, Deser(source).AsNumber);
     }
 
     [Theory]
@@ -144,11 +149,21 @@ namespace Harlowe.Tests.Runtime.Saving
     }
 
     [Fact]
-    public void Array_WithNonFiniteElement_HasNoSource()
+    public void Array_WithAnError_HasNoSource()
     {
       var v = HarloweValue.OfArray(new System.Collections.Generic.List<HarloweValue>
-        { HarloweValue.OfNumber(1), HarloweValue.OfNumber(double.NaN) });
+        { HarloweValue.OfNumber(1), HarloweValue.OfError("no") });
       Assert.Null(v.ToSource());
+    }
+
+    [Fact]
+    public void NonFiniteElements_RoundTrip()
+    {
+      var v = HarloweValue.OfDatamap(new System.Collections.Generic.Dictionary<DataName, HarloweValue>
+      {
+        { DataName.Of("a"), HarloweValue.OfArray(new System.Collections.Generic.List<HarloweValue> { HarloweValue.OfNumber(1), HarloweValue.OfNumber(double.PositiveInfinity) }) },
+      });
+      Assert.Equal(v, Deser(SaveSerializer.Serialise(v)));
     }
 
     [Fact]

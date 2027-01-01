@@ -743,7 +743,7 @@ namespace Harlowe.Runtime
     /// empty when null, as in Harlowe. The slot is IFID-namespaced internally
     /// (<see cref="Saving.SaveKeys"/>). Returns false — setting
     /// <see cref="LastSaveError"/> — if saving is disabled (null backend), the state
-    /// holds an unsaveable value (a non-finite number, an unstamped changer), a
+    /// holds an unsaveable value (a changer holding infinity, or an unstamped one), a
     /// timeline passage no longer exists in the story (the resulting blob could never
     /// pass <c>LoadGame</c>'s validation), or the backend refuses the write.
     ///

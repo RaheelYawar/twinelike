@@ -146,12 +146,12 @@ namespace Harlowe.Tests.Runtime.Saving
     }
 
     [Fact]
-    public void NonFiniteVar_FailsSerialise()
+    public void VarWithNoSource_FailsSerialise()
     {
       var present = new Moment
       {
         PassageName = "P1",
-        StoreDelta = new Dictionary<string, HarloweValue> { { "x", HarloweValue.OfNumber(double.PositiveInfinity) } },
+        StoreDelta = new Dictionary<string, HarloweValue> { { "x", HarloweValue.OfError("no") } },
       };
       Assert.Null(SaveSerializer.SerialiseTimeline(new List<Moment>(), present));
     }

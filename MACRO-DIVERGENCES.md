@@ -2,7 +2,7 @@
 
 What an author or player can see differ between Twinelike and real Harlowe 3.3.9, in macros and syntax that work in both. Missing macros and bugs worth fixing are in `TODO.md`. Differences between Harlowe's own majors are in `COMPATIBILITY.md`, so ask which major a behaviour belongs to before adding it here.
 
-**45 active, all low severity: 24 deliberate, one partly (#55).** Numbers are permanent, because code, tests and other docs cite them. A fixed entry moves to the [table at the end](#fixed), and #27 was never used.
+**46 active, all low severity: 25 deliberate, one partly (#55).** Numbers are permanent, because code, tests and other docs cite them. A fixed entry moves to the [table at the end](#fixed), and #27 was never used.
 
 ## What a host will notice
 
@@ -283,6 +283,10 @@ For `(char-style:)`, `(line-style:)`, `(link-style:)` and `(enchant-in:)`:
 - **`(enchant: ?a, (bg: red))(text-size: 2)|a>[x]`** has both styles. In 3.3.9 any `(enchant:)`, `(change:)` or `(click:)` that names a hook first puts its wrap between the hook and its own changer, which then fails with an error.
 - **`(enchant: ?link, …)` on a `(link-rerun:)`** stays after a click. 3.3.9 puts the link back without it until something else renders.
 - **`(replace:)` twice with a `(t8n:)`** plays the second one's transition. 3.3.9 nests the first around it if it's still playing.
+
+### 76. Infinity and NaN survive a save (deliberate)
+
+Both come from overflow, such as `1e308 * 10`. 3.3.9 writes them into a save as `null`, so reading the variable after a load is an error. Here they're written as `1e999` and `(1e999 - 1e999)`, which a load reads back as they were. That goes for variables, and for values in arrays, datamaps and datasets. A changer, command or data name holding one still fails the save, with the reason in `LastSaveError`.
 
 ## Fixed
 

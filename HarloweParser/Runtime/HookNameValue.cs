@@ -248,12 +248,12 @@ namespace Harlowe.Runtime
         case HookStepKind.Visited: return "visited";
         case HookStepKind.Range: return Ordinals.NameOf(Positions[0]) + "to" + Ordinals.NameOf(Positions[1]);
       }
-      if (!_list) return Ordinals.NameOf(Positions[0]) ?? "(" + HarloweValue.FormatNumber(Positions[0]) + ")";
+      if (!_list) return Ordinals.NameOf(Positions[0]) ?? "(" + HarloweValue.NumberSource(Positions[0]) + ")";
       var sb = new StringBuilder("(a:");
       for (int i = 0; i < Positions.Count; i++)
       {
         if (i > 0) sb.Append(',');
-        sb.Append(HarloweValue.FormatNumber(Positions[i]));
+        sb.Append(HarloweValue.NumberSource(Positions[i]));
       }
       return sb.Append(')').ToString();
     }
