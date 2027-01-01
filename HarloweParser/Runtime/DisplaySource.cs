@@ -289,7 +289,8 @@ namespace Harlowe.Runtime
       => sb.Append("\\u").Append(((int)c).ToString("x4", System.Globalization.CultureInfo.InvariantCulture));
 
     /// <summary>
-    /// Reference's <c>Colour.toSource</c>: <c>transparent</c> when alpha is 0; else
+    /// Reference <c>colour.ts</c>'s <c>toSource</c>: <c>transparent</c> when
+    /// alpha is 0; <c>(lch:…)</c> when the colour carries canonical LCH; else
     /// from the colour's HSL, <c>white</c>, <c>black</c> or <c>gray</c> for those
     /// grays, a named hue for the ten Harlowe colours at lightness 0.5 and
     /// saturation in [0.8, 0.804), and <c>(hsl:…)</c> otherwise. A named colour
@@ -299,6 +300,15 @@ namespace Harlowe.Runtime
     internal static string Colour(ColourValue colour)
     {
       if (colour.A == 0) return "transparent";
+      if (colour.HasLch)
+      {
+        var lchSb = new StringBuilder("(lch:");
+        lchSb.Append(HarloweValue.FormatNumber(colour.LchL)).Append(',');
+        lchSb.Append(HarloweValue.FormatNumber(colour.LchC)).Append(',');
+        lchSb.Append(HarloweValue.FormatNumber(colour.LchH));
+        if (colour.A != 1) lchSb.Append(',').Append(HarloweValue.FormatNumber(colour.A));
+        return lchSb.Append(')').ToString();
+      }
       var (h, s, l) = colour.ToHsl();
       if (l == 1 && h == 0 && s == 0) return "white";
       if (l == 0 && h == 0 && s == 0) return "black";

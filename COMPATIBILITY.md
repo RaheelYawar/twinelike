@@ -33,15 +33,16 @@ A new major is a new column here and a new profile with a value for every switch
 | 3 | Colour `is` tolerance | RGB within 1e-3, alpha exact | all data values within 0.01 | **V3** | `colour.ts` `is()`; 4.0 Alterations → Macros |
 | 4 | `'s` with surrounding spaces (`$a 's 1st`); `it's` as `its` synonym | rejected | accepted | see note | 4.0 Alterations → Coding |
 | 5 | `any` array/dataset data name | works (renamed `some` in 3.3.0, alias kept) | removed, conflicts with the `any` datatype | **both** (`HarloweProfile.AnyDeterminer`) | 4.0 Compatibility; `objectOrMapGet` in `ts/internaltypes/varref.ts` |
-| 6 | `(mix:)` colour model | LCH | OKLCH by default; optional leading model string | — | 4.0 Alterations → Macros |
-| 7 | `(complement:)` colour model | LCH | OKLCH | — | 4.0 Alterations → Macros |
-| 8 | `(lch:)` maximum C | 132 | 150 | — | 4.0 Alterations → Macros |
+| 6 | `(mix:)` colour model | LCH | OKLCH by default; optional leading model string | **V3** | 4.0 Alterations → Macros |
+| 7 | `(complement:)` colour model | LCH | OKLCH | **V3** | 4.0 Alterations → Macros |
+| 8 | `(lch:)` maximum C | 132 | 150 | **V3** | 4.0 Alterations → Macros |
 | 9 | Colour `oklch` data name | absent | present, alongside `lch` | — | 4.0 Alterations → Coding |
 | 10 | Measurement datatype in `(text-size:)`, `(border-size:)`, `(corner-radius:)`, `(text-indent:)`, `(box:)`, `(scroll:)`, … | number-based "scale" arguments | CSS-style measurements | **V3** for `(text-size:)`, `(border-size:)`, `(corner-radius:)`, `(text-indent:)` and `(box:)`'s height; rest unimplemented | 4.0 Additions → Coding; `MACRO-DIVERGENCES.md` #7 |
 | 11 | Unclosed `[=` or `{=` in a `startup` or `header` passage, or in the passage before its footers | holds the passages after it too, kept "for compatibility reasons" | ends with its own passage | **both** (`HarloweProfile.UnclosedMarkupRunsOn`) | 4.0 Bugfixes → Macros |
 | 12 | `(move:)` of a temp variable declared in an enclosing hook | the source stays readable | the source reads as deleted until that hook ends | **V3** | `delete` in `ts/internaltypes/varscope.ts` |
 | 13 | `(move:)` out of a type-restricted variable | only copies, the source keeps its value | deletes | **V3** | `delete()` in `ts/internaltypes/varref.ts` passes `value ?? undefined` to `canSet` |
 | 14 | A data pattern as a variable's type, `(a: num)-type $a` | restricts later writes | doesn't, only a plain datatype does | **V3** | `defineType` in `ts/datatypes/typedvar.ts` |
+| 15 | `(log: 0)`, `(pow: 10, 400)` and other maths with an infinite result | infinity | error | **V3** | `mathFilter` in `ts/macrolib/values.ts` |
 
 Row 5's `any` *datatype* shipped with the Datatype slice (2026-07-25) under both profiles, per the new-in-N rule; the row is about the array/dataset *data name*, which shipped with the rest of the determiners on 2026-12-11, withheld under V4. The two coexist because a word in property position never reaches the datatype rule (`$arr's any` lexes `any` as a data key). Under V4 `$arr's any` and `any of $arr` are the unknown-data-name error, as in 4.0-unstable; `some`, `all`, `start` and `end` work under both. 4.0-unstable also names `some` in the singular in messages (`"some value" of an array`) where 3.3.9 has `"some values"`; messages follow 3.3.9 under both profiles, wording not being behaviour.
 

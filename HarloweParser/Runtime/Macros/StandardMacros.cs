@@ -138,6 +138,15 @@ namespace Harlowe.Runtime.Macros
       registry.Register(new MathMacro("trunc", System.Math.Truncate));
       registry.Register(new MathMacro("abs", System.Math.Abs));
       registry.Register(new MathMacro("sign", MathMacro.Sign));
+      registry.Register(new MathMacro("sqrt", System.Math.Sqrt, rejectNaN: true));
+      registry.Register(new MathMacro("exp", System.Math.Exp));
+      registry.Register(new MathMacro("log", System.Math.Log, rejectNaN: true));
+      registry.Register(new MathMacro("log2", MathMacro.Log2, rejectNaN: true));
+      registry.Register(new MathMacro("log10", System.Math.Log10, rejectNaN: true));
+      registry.Register(new MathMacro("sin", System.Math.Sin));
+      registry.Register(new MathMacro("cos", System.Math.Cos));
+      registry.Register(new MathMacro("tan", System.Math.Tan));
+      registry.Register(new PowMacro());
       registry.Register(new StringFnMacro("uppercase", s => s.ToUpperInvariant()));
       registry.Register(new StringFnMacro("lowercase", s => s.ToLowerInvariant()));
       registry.Register(new StringFnMacro("str-reversed", StringFnMacro.Reverse));
@@ -162,6 +171,11 @@ namespace Harlowe.Runtime.Macros
       registry.Register(new RgbMacro("rgba"));
       registry.Register(new HslMacro("hsl"));
       registry.Register(new HslMacro("hsla"));
+      registry.Register(new LchMacro("lch"));
+      registry.Register(new LchMacro("lcha"));
+      registry.Register(new ComplementMacro());
+      registry.Register(new MixMacro());
+      registry.Register(new PaletteMacro());
       registry.Register(new FontMacro());
       registry.Register(new TextSizeMacro("text-size"));
       registry.Register(new TextSizeMacro("size"));
