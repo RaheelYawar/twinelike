@@ -1,0 +1,19 @@
+[
+{"source":"(checkbox-fullscreen: \"Full?\")","do":[]},
+{"source":"(checkbox-fullscreen: \"\")","do":[]},
+{"source":"(checkbox-fullscreen: 1)","do":[]},
+{"source":"(checkbox-fullscreen:)","do":[]},
+{"source":"(checkbox-fullscreen: \"''b'' $x\")","do":[]},
+{"source":"(text-colour: red)(checkbox-fullscreen: \"a\")","do":[]},
+{"source":"(print: (checkbox-fullscreen: \"a\"))","do":[]},
+{"source":"(set: $c to (checkbox-fullscreen: \"a\"))$c","do":[]},
+{"source":"(checkbox-fullscreen: \"a\")(checkbox-fullscreen: \"b\")","do":[]},
+{"source":"(if: false)(checkbox-fullscreen: \"a\")x","do":[]},
+{"source":"(hidden:)(checkbox-fullscreen: \"a\")","do":[]},
+{"source":"(for: each _i, 1, 2)(checkbox-fullscreen: \"a\")","do":[]},
+{"source":"(checkbox-fullscreen: \"[[b]]\")","do":[]},
+{"source":"(alert: \"(checkbox-fullscreen: 'a')\")","do":[]},
+{"source":"(alert: \"(link-fullscreen: 'a', 'b')\")","do":[]},
+{"source":"(for: each _i, 1, 2)(link-fullscreen: \"a\", \"b\")x","do":[]},
+{"source":"(hidden:)(link-fullscreen: \"a\", \"b\")","do":[]}
+]

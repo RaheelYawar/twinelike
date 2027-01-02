@@ -48,6 +48,20 @@ namespace Harlowe.Runtime
     public IReadOnlyList<UrlRequest> Urls = Array.Empty<UrlRequest>();
 
     /// <summary>
+    /// True when the player used a <c>(link-fullscreen:)</c> or
+    /// <c>(checkbox-fullscreen:)</c>, which ask the host to fill the screen, or
+    /// to go back to a window when it does already. Once it has, call
+    /// <see cref="StorySession.SetFullscreen"/>.
+    /// </summary>
+    public bool TogglesFullscreen;
+
+    /// <summary>
+    /// What <c>(scroll:)</c>s asked to scroll to since the last result, in order.
+    /// Never null, and usually empty. Showing a passage again asks again.
+    /// </summary>
+    public IReadOnlyList<ScrollRequest> Scrolls = Array.Empty<ScrollRequest>();
+
+    /// <summary>
     /// The dialog that's open over this page, which has to be answered before
     /// the story goes on, or null. Only set when the session's
     /// <see cref="StorySession.OutputFeatures"/> include

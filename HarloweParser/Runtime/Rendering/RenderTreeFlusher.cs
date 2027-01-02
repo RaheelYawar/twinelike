@@ -26,6 +26,14 @@ namespace Harlowe.Runtime.Rendering
       FlushChildren(root.Children, new OutputFeatureAdapter(output));
     }
 
+    /// <summary>As <see cref="Flush(RenderRoot, IRenderOutput)"/>, telling <paramref name="finder"/> where each node begins and ends.</summary>
+    internal static void Flush(RenderRoot root, BufferedRenderOutput output, ScrollFinder finder)
+    {
+      finder.Enter(root);
+      FlushChildren(root.Children, new OutputFeatureAdapter(output) { Finder = finder });
+      finder.Leave(root);
+    }
+
     private static void FlushChildren(List<RenderNode> children, OutputFeatureAdapter output)
     {
       for (int i = 0; i < children.Count; i++) FlushNode(children[i], output);
@@ -50,6 +58,7 @@ namespace Harlowe.Runtime.Rendering
 
     private static void FlushNode(RenderNode node, OutputFeatureAdapter output)
     {
+      output.Finder?.Enter(node);
       switch (node)
       {
         case RenderTextNode t:
@@ -66,7 +75,10 @@ namespace Harlowe.Runtime.Rendering
           // included. Content the host must receive as events (styles, armed
           // regions, html, errors) brackets with BeginLink/EndLink instead.
           if (IsPlainTextLabel(l.Children))
+          {
+            output.Finder?.InOneEntry(l);
             output.Link(l.Text, l.Target);
+          }
           else
           {
             output.BeginLink(l.Target);
@@ -99,6 +111,7 @@ namespace Harlowe.Runtime.Rendering
           FlushChildren(r.Children, output);
           break;
       }
+      output.Finder?.Leave(node);
     }
   }
 }

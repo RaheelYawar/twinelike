@@ -69,6 +69,9 @@ namespace Harlowe.Runtime
     /// <summary>Whether a checkbox is ticked.</summary>
     public readonly bool IsChecked;
 
+    /// <summary>Whether the player can't use it, which only happens to a <c>(checkbox-fullscreen:)</c>, while <see cref="StorySession.Fullscreen"/> is <see cref="FullscreenState.Unavailable"/>.</summary>
+    public readonly bool IsDisabled;
+
     /// <summary>How much of a meter is full, 0–100.</summary>
     public readonly double FillPercent;
 
@@ -82,7 +85,7 @@ namespace Harlowe.Runtime
     internal readonly bool HasLabel;
 
     private InputControl(string id, InputControlKind kind, double width, double margin, int rows, string text, string forced,
-      IReadOnlyList<string> options, int selected, bool isChecked, double fill, TextAlignment alignment, string color, bool hasLabel)
+      IReadOnlyList<string> options, int selected, bool isChecked, double fill, TextAlignment alignment, string color, bool hasLabel, bool isDisabled = false)
     {
       Id = id;
       Kind = kind;
@@ -98,6 +101,7 @@ namespace Harlowe.Runtime
       Alignment = alignment;
       Color = color;
       HasLabel = hasLabel;
+      IsDisabled = isDisabled;
     }
 
     /// <summary>How much text it holds.</summary>
@@ -120,8 +124,8 @@ namespace Harlowe.Runtime
     internal static InputControl Dropdown(string id, IReadOnlyList<string> options, int selected)
       => new InputControl(id, InputControlKind.Dropdown, 0, 0, 0, null, null, options, selected, false, 0, TextAlignment.Left, null, false);
 
-    internal static InputControl Checkbox(string id, bool isChecked)
-      => new InputControl(id, InputControlKind.Checkbox, 0, 0, 0, null, null, null, -1, isChecked, 0, TextAlignment.Left, null, true);
+    internal static InputControl Checkbox(string id, bool isChecked, bool isDisabled = false)
+      => new InputControl(id, InputControlKind.Checkbox, 0, 0, 0, null, null, null, -1, isChecked, 0, TextAlignment.Left, null, true, isDisabled);
 
     internal static InputControl Meter(string id, double width, double margin, double fill, TextAlignment alignment, string color, bool hasLabel)
       => new InputControl(id, InputControlKind.Meter, width, margin, 0, null, null, null, -1, false, fill, alignment, color, hasLabel);

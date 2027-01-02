@@ -166,7 +166,10 @@ namespace Harlowe.Runtime
     // Asked for by (open-url:) and (goto-url:), and not yet given to the host.
     private readonly List<UrlRequest> _urls = new List<UrlRequest>();
 
-    private HostSettings _settings = new HostSettings(false, DefaultMaxDisplayDepth, string.Empty);
+    // Whether the player has used a (link-fullscreen:) since the last result.
+    private bool _togglesFullscreen;
+
+    private HostSettings _settings = new HostSettings(false, DefaultMaxDisplayDepth, string.Empty, FullscreenState.Unavailable);
 
     // Those story code runs under. They change as a render, click or tick
     // starts, so a turn played again after a dialog has the ones it had.
@@ -187,7 +190,7 @@ namespace Harlowe.Runtime
       {
         if (value < 1) value = 1;
         else if (value > AbsoluteMaxDisplayDepth) value = AbsoluteMaxDisplayDepth;
-        _settings = new HostSettings(_settings.DebugMode, value, _settings.PageUrl);
+        _settings = new HostSettings(_settings.DebugMode, value, _settings.PageUrl, _settings.Fullscreen);
       }
     }
 
@@ -594,7 +597,7 @@ namespace Harlowe.Runtime
     public bool DebugMode
     {
       get => _settings.DebugMode;
-      set => _settings = new HostSettings(value, _settings.MaxDisplayDepth, _settings.PageUrl);
+      set => _settings = new HostSettings(value, _settings.MaxDisplayDepth, _settings.PageUrl, _settings.Fullscreen);
     }
 
     /// <summary>
@@ -606,8 +609,35 @@ namespace Harlowe.Runtime
     public string PageUrl
     {
       get => _settings.PageUrl;
-      set => _settings = new HostSettings(_settings.DebugMode, _settings.MaxDisplayDepth, value ?? throw new ArgumentNullException(nameof(value)));
+      set => _settings = new HostSettings(_settings.DebugMode, _settings.MaxDisplayDepth, value ?? throw new ArgumentNullException(nameof(value)), _settings.Fullscreen);
     }
+
+    /// <summary>How the game's window is, as <see cref="SetFullscreen"/> was last told.</summary>
+    public FullscreenState Fullscreen => _settings.Fullscreen;
+
+    /// <summary>
+    /// Tells the story how the game's window is, for its
+    /// <c>(link-fullscreen:)</c>s and <c>(checkbox-fullscreen:)</c>s. Call it
+    /// before the first page, and whenever the window changes, whoever changed
+    /// it. Until then the story can't ask for a change
+    /// (<see cref="FullscreenState.Unavailable"/>). Returns the page when that
+    /// changed something on it, or null. While a dialog is open, the page
+    /// changes once it's answered.
+    /// </summary>
+    public RenderResult SetFullscreen(FullscreenState state)
+      => Guarded(nameof(SetFullscreen), () =>
+      {
+        if (state == _settings.Fullscreen) return null;
+        _settings = new HostSettings(_settings.DebugMode, _settings.MaxDisplayDepth, _settings.PageUrl, state);
+        if (OpenDialog != null || _liveRoot == null || _liveContext == null) return null;
+        return Play(new PageEvent { Play = () =>
+        {
+          _liveContext.PageChanged = false;
+          ResetBudgets();
+          _liveContext.FullscreenChanged();
+          return _liveContext.PageChanged ? FinishEvent() : null;
+        } });
+      });
 
     private Func<DateTime> _now = () => DateTime.Now;
 
@@ -1416,6 +1446,9 @@ namespace Harlowe.Runtime
         ctx.PageUrl = () => _settingsInForce.PageUrl;
         ctx.Now = () => _log.Recall(_now);
         ctx.RequestUrl = request => _log.Recall(() => { _urls.Add(request); return true; });
+        ctx.Fullscreen = () => _settingsInForce.Fullscreen;
+        ctx.ToggleFullscreen = () => _log.Recall(() => _togglesFullscreen = true);
+        ctx.RequestScroll = call => _log.Recall(() => { ctx.Scrolls.Add(call); return true; });
         ctx.MockVisits = names => _present.MockVisits = names;
         ctx.MockTurns = count => _present.MockTurns = count;
         ctx.Log = _log;
@@ -1705,6 +1738,11 @@ namespace Harlowe.Runtime
     /// <summary>Runs the hook of an interaction on <paramref name="root"/>, the page or a dialog's message.</summary>
     private void Fire(Interaction fired, MacroContext context, Rendering.RenderRoot root)
     {
+      if (fired.TogglesFullscreen)
+      {
+        context.ToggleFullscreen();
+        return;
+      }
       string regionId = fired.RegionId;
       // Consume — single-use unless (click-rerun:). Remove the fired
       // interaction from the persistent list so the interaction pass below
@@ -2259,6 +2297,8 @@ namespace Harlowe.Runtime
       var result = ResultFrom(_liveRoot, inPlace);
       if (_urls.Count > 0) result.Urls = _urls.ToArray();
       _urls.Clear();
+      result.TogglesFullscreen = _togglesFullscreen;
+      _togglesFullscreen = false;
       if (OpenDialog != null) result.Dialog = DialogFor(result);
       return result;
     }
@@ -2266,17 +2306,34 @@ namespace Harlowe.Runtime
     private RenderResult ResultFrom(Rendering.RenderRoot root, bool inPlace)
     {
       var flat = new BufferedRenderOutput();
-      Rendering.RenderTreeFlusher.Flush(root, flat);
       var result = new RenderResult { PassageName = _currentPassage, InPlace = inPlace };
-      Fill(result, flat);
+      if (!ReferenceEquals(root, _liveRoot) || _liveContext.Scrolls.Count == 0)
+      {
+        Rendering.RenderTreeFlusher.Flush(root, flat);
+        Fill(result, flat);
+        return result;
+      }
+      var finder = new Rendering.ScrollFinder(root, _liveContext.Scrolls, _liveContext, flat);
+      _liveContext.Scrolls.Clear();
+      Rendering.RenderTreeFlusher.Flush(root, flat, finder);
+      var places = new int[flat.Entries.Count];
+      Fill(result, flat, places);
+      result.Scrolls = finder.Requests(places);
       return result;
     }
 
-    /// <summary>Gives a result its output, in the channels the host asked for.</summary>
-    private void Fill(RenderResult result, BufferedRenderOutput flat)
+    /// <summary>Gives a result its output, in the channels the host asked for. The place of each flushed entry in <see cref="RenderResult.Entries"/> goes in <paramref name="places"/>.</summary>
+    private void Fill(RenderResult result, BufferedRenderOutput flat, int[] places = null)
     {
-      var withControls = (OutputFeatures & OutputFeatures.LinkLabels) != 0 ? flat.Entries : OutputFeatureAdapter.LowerEntries(flat.Entries);
-      var entries = (OutputFeatures & OutputFeatures.Controls) != 0 ? withControls : OutputFeatureAdapter.LowerControls(withControls);
+      for (int i = 0; places != null && i < places.Length; i++) places[i] = i;
+      var withControls = (OutputFeatures & OutputFeatures.LinkLabels) != 0 ? flat.Entries : OutputFeatureAdapter.LowerEntries(flat.Entries, places);
+      var entries = withControls;
+      if ((OutputFeatures & OutputFeatures.Controls) == 0)
+      {
+        var then = places == null ? null : new int[withControls.Count];
+        entries = OutputFeatureAdapter.LowerControls(withControls, then);
+        for (int i = 0; places != null && i < places.Length; i++) places[i] = then[places[i]];
+      }
       result.Text = flat.Text;
       result.Entries = entries;
       result.WithControls = ReferenceEquals(entries, withControls) ? null : withControls;

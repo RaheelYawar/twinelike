@@ -52,7 +52,7 @@ namespace Harlowe.Runtime
       Alias(table, "v6m-print", "verbatim-print");
       Alias(table, "v6m-source", "verbatim-source");
       Add(table, CommandRole.Controls, "cycling-link", "seq-link", "input", "force-input", "input-box", "force-input-box",
-        "dropdown", "checkbox", "meter");
+        "dropdown", "checkbox", "meter", "link-fullscreen", "checkbox-fullscreen");
       Alias(table, "sequence-link", "seq-link");
       Add(table, CommandRole.Opens, "dialog");
       Alias(table, "alert", "dialog");
@@ -61,7 +61,7 @@ namespace Harlowe.Runtime
         "mouseover-goto", "mouseover-undo", "mouseout-goto", "mouseout-undo", "doubleclick-goto", "doubleclick-undo",
         "animate", "assert-exists", "ignore");
       Add(table, CommandRole.Refuses, "load-game", "change", "enchant", "hide", "stop", "seed", "forget-undos", "forget-visits", "mock-visits", "mock-turns", "restart",
-        "open-url", "goto-url", "debug");
+        "open-url", "goto-url", "debug", "scroll");
       Alias(table, "reload", "restart");
       Add(table, CommandRole.Operation, "set", "put", "move", "unpack", "assert");
       return table;

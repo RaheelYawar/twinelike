@@ -106,6 +106,9 @@ namespace Harlowe.Runtime
     /// </summary>
     public bool Undo;
 
+    /// <summary>True for a <c>(link-fullscreen:)</c>, which asks the host for the change.</summary>
+    internal bool TogglesFullscreen;
+
     /// <summary>True when activating it does nothing any more: a <c>(seq-link:)</c> that has reached its end and been shown again by its <c>2bind</c>.</summary>
     internal bool Inert;
 

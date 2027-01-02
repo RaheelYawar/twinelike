@@ -260,7 +260,7 @@ namespace Harlowe.Runtime
           _inner.StyleTag(menu.Append("</select>").ToString());
           break;
         case InputControlKind.Checkbox:
-          _inner.StyleTag("<label><input type=\"checkbox\"" + id + (control.IsChecked ? " checked>" : ">"));
+          _inner.StyleTag("<label><input type=\"checkbox\"" + id + (control.IsChecked ? " checked" : string.Empty) + (control.IsDisabled ? " disabled>" : ">"));
           end = "</label>";
           break;
         case InputControlKind.Meter:

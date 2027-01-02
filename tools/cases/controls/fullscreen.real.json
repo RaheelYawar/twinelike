@@ -1,0 +1,19 @@
+[
+["⟦check:Full?⟧"],
+["⟦check:⟧"],
+["⟦error⟧"],
+["⟦error⟧"],
+["⟦check:b 0⟧"],
+["⟦check:a⟧"],
+["[A (checkbox-fullscreen:) command]"],
+["⟦check:a⟧"],
+["⟦check:a⟧⟦check:b⟧"],
+["x"],
+[""],
+["⟦check:a⟧"],
+["⟦check:⟦link:b⟧⟧"],
+["⟦dialog:⟦check:a⟧⟦button:OK⟧⟧"],
+["⟦dialog:⟦link:a⟧⟦button:OK⟧⟧"],
+["⟦link:a⟧⟦link:a⟧x"],
+[""]
+]

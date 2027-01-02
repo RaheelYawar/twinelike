@@ -139,6 +139,7 @@ namespace Twinelike.Cases
       story.AddPassage(new HarlowePassage { Name = "test", RawBody = source });
       story.StartNode = story.GetPassage("b").Pid;
       session = new StorySession(story, 42) { OutputFeatures = OutputFeatures.LinkLabels };
+      session.SetFullscreen(FullscreenState.Windowed);
       session.Render();
       return session.Goto("test");
     }

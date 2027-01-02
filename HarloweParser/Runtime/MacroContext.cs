@@ -259,6 +259,38 @@ namespace Harlowe.Runtime
     /// <summary>Passes an <c>(open-url:)</c>'s address on to the host. Null outside a session.</summary>
     internal Action<UrlRequest> RequestUrl;
 
+    /// <summary>How the game's window is. Null outside a session.</summary>
+    internal Func<FullscreenState> Fullscreen;
+
+    /// <summary>Asks the host to fill the screen, or to stop. Null outside a session.</summary>
+    internal Action ToggleFullscreen;
+
+    private readonly List<IFollowsFullscreen> _fullscreenFollowers = new List<IFollowsFullscreen>();
+
+    /// <summary>Tells <paramref name="follower"/> when the window changes while this passage lasts.</summary>
+    internal void FollowFullscreen(IFollowsFullscreen follower)
+    {
+      if (!_fullscreenFollowers.Contains(follower)) _fullscreenFollowers.Add(follower);
+    }
+
+    /// <summary>The window has changed. One that's hidden or gone from the page stays as it is, as with a variable.</summary>
+    internal void FullscreenChanged()
+    {
+      foreach (var follower in _fullscreenFollowers.ToArray())
+      {
+        if (RenderBlocked) return;
+        if (follower.Place == null || !IsOnPage(follower.Place)) continue;
+        PageChanged = true;
+        follower.FullscreenChanged();
+      }
+    }
+
+    /// <summary>Keeps a <c>(scroll:)</c> for when the page is done. Null outside a session.</summary>
+    internal Action<ScrollCall> RequestScroll;
+
+    /// <summary>The <c>(scroll:)</c>s whose hooks are still to be found.</summary>
+    internal readonly List<ScrollCall> Scrolls = new List<ScrollCall>();
+
     /// <summary>The time story code sees. Null outside a session, where it's the system's.</summary>
     internal Func<DateTime> Now;
 
@@ -402,6 +434,7 @@ namespace Harlowe.Runtime
       foreach (var control in Controls)
         if (!kept.Contains(control.Value.Place)) lost.Add(control.Key);
       for (int i = 0; i < lost.Count; i++) Controls.Remove(lost[i]);
+      _fullscreenFollowers.RemoveAll(follower => !kept.Contains(follower.Place));
 
       // A link is on the page in its label, or in the place what it shows goes.
       var regions = new HashSet<string>();

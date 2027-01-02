@@ -178,6 +178,7 @@ namespace Harlowe.Runtime
         _move = null;
         _arrived = false;
         _clockMs = happened.ClockMs;
+        bool windowChanged = _settingsInForce.Fullscreen != happened.Settings.Fullscreen;
         _settingsInForce = happened.Settings;
         context.NextRegionIndex = Math.Max(context.NextRegionIndex, happened.NextRegionIndex);
         _transitionIds.SkipTo(happened.LastTransitionId);
@@ -188,6 +189,7 @@ namespace Harlowe.Runtime
         context.ResetTargetWalk(context.LiveRoot);
         context.PlayerActed = true;
         dialog.FieldText = happened.FieldText;
+        if (windowChanged) context.FullscreenChanged();
 
         if (happened.Answer != null)
         {

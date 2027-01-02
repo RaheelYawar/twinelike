@@ -42,6 +42,9 @@ namespace Harlowe.Runtime
     /// <summary>Anything that renders once, when the control is first shown.</summary>
     protected virtual void Prepare() { }
 
+    /// <summary>It's on the page, where it wasn't before.</summary>
+    protected virtual void Shown() { }
+
     /// <summary>Whether <paramref name="value"/>, now in the variable, is one it can show and doesn't.</summary>
     protected virtual bool IsNew(HarloweValue value) => false;
 
@@ -96,6 +99,7 @@ namespace Harlowe.Runtime
       {
         context.Controls[Id] = this;
         if (Follows) context.Follow(Bind, this);
+        Shown();
       }
       _tempScopes = context.Store?.CaptureScopeChain();
       _node = builder.OpenControl(State);

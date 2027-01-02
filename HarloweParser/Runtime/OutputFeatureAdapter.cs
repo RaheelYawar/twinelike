@@ -43,6 +43,9 @@ namespace Harlowe.Runtime
     // The wrapped output's control support; null when controls are lowered here.
     private readonly IControlOutput _controls;
 
+    /// <summary>What wants to know where nodes land in a flush, or null.</summary>
+    internal Rendering.ScrollFinder Finder;
+
     // Whether each open control, innermost last, was lowered to a click region.
     private readonly Stack<bool> _controlRegions = new Stack<bool>();
 
@@ -74,17 +77,20 @@ namespace Harlowe.Runtime
     /// <summary>
     /// Lowers every control in a finished, balanced stream, as an output without
     /// <see cref="IControlOutput"/> receives it. Returns
-    /// <paramref name="entries"/> itself when it holds none.
+    /// <paramref name="entries"/> itself when it holds none. The place of each
+    /// entry in the result goes in <paramref name="places"/>.
     /// </summary>
-    public static List<BufferedRenderOutput.Entry> LowerControls(List<BufferedRenderOutput.Entry> entries)
+    public static List<BufferedRenderOutput.Entry> LowerControls(List<BufferedRenderOutput.Entry> entries, int[] places = null)
     {
       bool any = false;
       for (int i = 0; i < entries.Count && !any; i++) any = entries[i].Kind == BufferedRenderOutput.Kind.BeginControl;
+      for (int i = 0; places != null && i < places.Length; i++) places[i] = i;
       if (!any) return entries;
       var lowered = new BufferedRenderOutput();
       var adapter = new OutputFeatureAdapter(lowered, OutputFeatures.None);
       for (int i = 0; i < entries.Count; i++)
       {
+        if (places != null) places[i] = lowered.Entries.Count;
         if (entries[i].Kind == BufferedRenderOutput.Kind.BeginControl || entries[i].Kind == BufferedRenderOutput.Kind.EndControl)
           entries[i].ReplayTo(adapter);
         else
@@ -98,17 +104,21 @@ namespace Harlowe.Runtime
     /// <see cref="BufferedRenderOutput.Kind.Link"/> entry followed by the
     /// label's errors. Each such entry keeps the label's other events, so a
     /// later replay into an <see cref="ILinkLabelOutput"/> can still emit the
-    /// bracket. Returns <paramref name="entries"/> itself when it holds none.
+    /// bracket. Returns <paramref name="entries"/> itself when it holds none. The
+    /// place of each entry in the result goes in <paramref name="places"/>.
     /// </summary>
-    public static List<BufferedRenderOutput.Entry> LowerEntries(List<BufferedRenderOutput.Entry> entries)
+    public static List<BufferedRenderOutput.Entry> LowerEntries(List<BufferedRenderOutput.Entry> entries, int[] places = null)
     {
       List<BufferedRenderOutput.Entry> lowered = null;
       for (int i = 0; i < entries.Count; i++)
       {
+        if (places != null) places[i] = lowered?.Count ?? i;
         if (entries[i].Kind == BufferedRenderOutput.Kind.BeginLink)
         {
           if (lowered == null) lowered = entries.GetRange(0, i);
+          int begin = i;
           i = LowerLabel(entries, i, lowered);
+          for (int inside = begin + 1; places != null && inside <= i; inside++) places[inside] = places[begin];
         }
         else if (lowered != null)
         {
@@ -252,7 +262,7 @@ namespace Harlowe.Runtime
         _controls.BeginControl(control);
         return;
       }
-      bool isRegion = control.Kind == InputControlKind.Dropdown || control.Kind == InputControlKind.Checkbox;
+      bool isRegion = control.Kind == InputControlKind.Dropdown || control.Kind == InputControlKind.Checkbox && !control.IsDisabled;
       _controlRegions.Push(isRegion);
       if (isRegion) _inner.BeginInteractive(new InteractiveRegion { Id = control.Id, Kind = InteractionKind.Click, IsLink = true });
       switch (control.Kind)

@@ -97,7 +97,7 @@ namespace Harlowe.Runtime.Rendering
     /// reference it's a link, whose own changer is on what's around it, and
     /// matched text is only text in a hook.
     /// </summary>
-    private static bool IsOwnLayer(IRenderContainer node, RenderNode target)
+    internal static bool IsOwnLayer(IRenderContainer node, RenderNode target)
       => node is RenderStyleNode layer && layer.Children.Count == 1
         && (layer.IsOnTarget || (layer.IsAttachedChanger && target is RenderHookNode hook && hook.LabelRegionId == null && !hook.IsMatch));
 

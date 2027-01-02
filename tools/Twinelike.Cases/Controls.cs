@@ -26,7 +26,9 @@ namespace Twinelike.Cases
         story.AddPassage(new HarlowePassage { Name = "test", RawBody = c["source"].Text });
         story.AddPassage(new HarlowePassage { Name = "b", RawBody = "B" });
         story.StartNode = story.GetPassage("test").Pid;
-        var host = new Host(new StorySession(story, 42) { OutputFeatures = OutputFeatures.LinkLabels | OutputFeatures.Controls | OutputFeatures.Dialogs });
+        var session = new StorySession(story, 42) { OutputFeatures = OutputFeatures.LinkLabels | OutputFeatures.Controls | OutputFeatures.Dialogs };
+        session.SetFullscreen(FullscreenState.Windowed);
+        var host = new Host(session);
         var log = new List<string> { host.Page() };
         foreach (var step in c["do"].Items) log.Add(host.Do(step.Text) ? host.Page() : "(nothing there)");
         output.Add(log);

@@ -310,6 +310,7 @@ A story keeps the semantics of the Harlowe major it declares. `format-version` s
 | Dialogs: `(prompt:)`, `(confirm:)`, `(alert:)`, `(dialog:)` | ✓ |
 | `(redirect:)`, `(restart:)` / `(reload:)`, `(visited:)` | ✓ |
 | `(open-url:)`, `(goto-url:)`, which the host opens, and `(page-url:)` | ✓ |
+| `(scroll:)`, `(link-fullscreen:)`, `(checkbox-fullscreen:)`, which the host carries out | ✓ |
 | `(current-date:)`, `(current-time:)`, `(weekday:)`, `(monthday:)`, on a clock the host can set (`StorySession.Now`) | ✓ |
 | Testing: `(test-true:)`, `(test-false:)`, `(ignore:)`, `(assert:)`, `(assert-exists:)`, `(after-error:)`, `(debug:)`, which does nothing | ✓ |
 | Storylets: `(storylet:)`, `(urgency:)`, `(exclusivity:)`, `(open-storylets:)`, `(link-storylet:)`, and `(metadata:)` | ✓ |

@@ -282,6 +282,9 @@ namespace Harlowe.Runtime.Macros
       registry.Register(new OpenUrlMacro("open-url", leavesStory: false));
       registry.Register(new OpenUrlMacro("goto-url", leavesStory: true));
       registry.Register(new PageUrlMacro());
+      registry.Register(new ScrollMacro());
+      registry.Register(new LinkFullscreenMacro());
+      registry.Register(new CheckboxFullscreenMacro());
       registry.Register(new LinkGotoMacro());
       registry.Register(new LinkUndoMacro());
       registry.Register(new LinkStoryletMacro());
