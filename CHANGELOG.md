@@ -83,6 +83,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **`(change:)` reaches what's written after it** in the same passage or hook, as in 3.3.9, so a `(change: ?name, …)` in a header passage styles the page's hooks. What's inside a later hook, or printed later, still isn't reached.
 - **`?link` picks what a `(click:)` is on**, as in 3.3.9: `(enchant: ?link, (text-colour: red))` and `(link-style:)` colour those words too.
 - **`(enchant:)`, `(change:)` and a link's second value take a changer with a link or `(click:)` in it**, and ignore that part, as in 3.3.9. It was an error.
+- **A macro with no `)` is text**, as in 3.3.9, so prose like `(Note: see below` shows, and what follows it still works. It was an error that took the rest of the line or hook with it.
+- **The last space of a hook in `{…}` goes** when only macros and hooks follow it, as in 3.3.9: `{[You see ](print: $thing)}` shows `You seecat`, and a space after the hook shows `You see cat`.
+- **`<br/>` is two line breaks and `</br>` is one**, as 3.3.9 shows them in a browser.
+- **`...num` and other spread datatypes work outside arrays**: `(set: $s to ...num)`, `3 matches ...num`.
 - **A temp variable set in a link's or timed hook's text** is there for the next one: `(link: "p")[(set: _x to 1)](link: "q")[_x]` was an error.
 - **`(hook:)` with a revision or a link** names what the hook is rendered into, as in 3.3.9.
 - **`(append: ?a, ?a)` adds twice**, as in 3.3.9, and with `(append: ?a)+(replace: ?a)` the text that's replaced straight away no longer runs its macros.

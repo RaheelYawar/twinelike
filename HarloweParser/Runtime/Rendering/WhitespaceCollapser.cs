@@ -104,10 +104,31 @@ namespace Harlowe.Runtime.Rendering
             Collect(control, span, true, slots, ref spanCount);
             break;
           case IRenderContainer nested:
+          {
+            int from = slots.Count;
             Collect(nested, span, solid, slots, ref spanCount);
+            if (nested is RenderHookNode ended && ended.LosesLastSpace)
+            {
+              ended.LosesLastSpace = false;
+              if (span >= 0 && !solid) TrimEnd(slots, from, slots.Count);
+            }
             break;
+          }
         }
       }
+    }
+
+    /// <summary>Whether the last thing in <paramref name="container"/> is text that ends in whitespace.</summary>
+    internal static bool EndsInSpace(IRenderContainer container)
+    {
+      while (container.Children.Count > 0)
+      {
+        var last = container.Children[container.Children.Count - 1];
+        if (last is RenderTextNode text) return !string.IsNullOrEmpty(text.Content) && IsJsWhitespace(text.Content[text.Content.Length - 1]);
+        container = last as IRenderContainer;
+        if (container == null) return false;
+      }
+      return false;
     }
 
     /// <summary>Whether reference's element for a control has a text node in it, which keeps the space after it: a <c>&lt;textarea&gt;</c>'s text or a <c>&lt;select&gt;</c>'s options, but not what's typed in an <c>&lt;input&gt;</c>.</summary>
@@ -142,20 +163,7 @@ namespace Harlowe.Runtime.Rendering
         previous = data;
       }
 
-      // Trim the end back to the last visible text, counting what was removed.
-      int removed = 0;
-      for (int i = end - 1; i >= start; i--)
-      {
-        var slot = slots[i];
-        if (slot.Solid) break;
-
-        string text = slot.Node.Content;
-        int visible = text.Length;
-        while (visible > 0 && IsJsWhitespace(text[visible - 1])) visible--;
-        removed += text.Length - visible;
-        slot.Node.Content = text.Substring(0, visible);
-        if (visible > 0) break;
-      }
+      int removed = TrimEnd(slots, start, end);
 
       // More collapsing text follows, so one space must survive between them.
       if (removed > 0 && end < slots.Count && slots[end].Span >= 0)
@@ -163,6 +171,24 @@ namespace Harlowe.Runtime.Rendering
         var last = slots[end - 1];
         last.Node.Content += " ";
       }
+    }
+
+    /// <summary>Trims the slots in <c>[start, end)</c> back to the last visible text, and counts what was removed.</summary>
+    private static int TrimEnd(List<Slot> slots, int start, int end)
+    {
+      int removed = 0;
+      for (int i = end - 1; i >= start; i--)
+      {
+        var slot = slots[i];
+        if (slot.Solid) break;
+        string text = slot.Node.Content;
+        int visible = text.Length;
+        while (visible > 0 && IsJsWhitespace(text[visible - 1])) visible--;
+        removed += text.Length - visible;
+        slot.Node.Content = text.Substring(0, visible);
+        if (visible > 0) break;
+      }
+      return removed;
     }
 
     /// <summary>What the page doesn't show yet: whether static text is still to be written after a render, and whether it lands in a span.</summary>
@@ -456,20 +482,7 @@ namespace Harlowe.Runtime.Rendering
         previous = data;
       }
 
-      int removed = 0;
-      for (int i = nodes.Count - 1; i >= 0; i--)
-      {
-        var slot = nodes[i];
-        if (slot.Solid) break;
-        string text = slot.Node.Content;
-        int visible = text.Length;
-        while (visible > 0 && IsJsWhitespace(text[visible - 1])) visible--;
-        removed += text.Length - visible;
-        slot.Node.Content = text.Substring(0, visible);
-        if (visible > 0) break;
-      }
-
-      if (removed > 0 && hasAfter)
+      if (TrimEnd(nodes, 0, nodes.Count) > 0 && hasAfter)
         nodes[nodes.Count - 1].Node.Content += " ";
     }
 

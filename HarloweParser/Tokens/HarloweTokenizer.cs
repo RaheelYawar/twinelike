@@ -35,6 +35,11 @@ namespace Harlowe.Tokens
     private int _unfusedFrom;
     private int _unfusedTo;
 
+    // Where the macros that turned out to have no `)` start, and how many more
+    // characters may be read again because of them.
+    private HashSet<int> _unclosed;
+    private long _rescans;
+
     private readonly HarloweProfile _profile;
 
     /// <summary>
@@ -118,14 +123,20 @@ namespace Harlowe.Tokens
       _unfusedFrom = 0;
       _unfusedTo = 0;
       _wholeEnds = null;
+      _unclosed = null;
+      _rescans = 20000 + 16L * _src.Length;
 
-      while (_pos < _src.Length)
+      do
       {
-        if (_modes.Peek().Mode == TokenizerMode.Body)
-          ScanBody();
-        else
-          ScanExpression();
+        while (_pos < _src.Length)
+        {
+          if (_modes.Peek().Mode == TokenizerMode.Body)
+            ScanBody();
+          else
+            ScanExpression();
+        }
       }
+      while (TryReadAsText(toEnd: true));
 
       Emit(TokenType.EndOfFile, string.Empty, _pos, _line, _col);
       if (_hasVerbatim) FillVerbatimValues();
@@ -806,6 +817,7 @@ namespace Harlowe.Tokens
           OpenCodeHook(startPos, startLine, startCol);
           return;
         case ']':
+          if (TryReadAsText(toEnd: false)) return;
           Advance();
           Emit(TokenType.BracketClose, "]", startPos, startLine, startCol);
           return;
@@ -950,8 +962,59 @@ namespace Harlowe.Tokens
 
       string name = _src.Substring(start, look - start);
       AdvanceN(look - _pos + 1);
-      _modes.Push(new Frame { Mode = TokenizerMode.Expression });
+      if (_unclosed != null && _modes.Peek().Mode == TokenizerMode.Body && _unclosed.Contains(startPos))
+      {
+        Emit(TokenType.Text, "(" + name + ":", startPos, startLine, startCol);
+        return true;
+      }
+      _modes.Push(new Frame { Mode = TokenizerMode.Expression, Opener = _tokens.Count });
       Emit(TokenType.MacroOpen, name, startPos, startLine, startCol);
+      return true;
+    }
+
+    /// <summary>
+    /// Goes back to the start of a macro that has no <c>)</c>, to read its
+    /// opener as text and what follows it as markup, as in reference, where a
+    /// front with no back is text. Every macro still open at the end of the
+    /// source is one, and so is every macro since the <c>[</c> that a <c>]</c>
+    /// inside them closes. False when there are none, or when going back would
+    /// read the source too many times over, which leaves the macro an error.
+    /// </summary>
+    private bool TryReadAsText(bool toEnd)
+    {
+      Frame outermost = null;
+      int depth = 0, at = 0;
+      foreach (var frame in _modes)
+      {
+        at++;
+        if (frame.Mode == TokenizerMode.Expression)
+        {
+          outermost = frame;
+          depth = at;
+        }
+        else if (!toEnd)
+        {
+          if (frame.CodeHookOpener < 0 && !_fronts.CanClose(FrontKind.Hook) && !_fronts.CanClose(FrontKind.NamedHook)) return false;
+          break;
+        }
+      }
+      if (outermost == null) return false;
+      var opener = _tokens[outermost.Opener];
+      _rescans -= _pos - opener.Position;
+      if (_rescans < 0) return false;
+
+      if (_unclosed == null) _unclosed = new HashSet<int>();
+      for (; depth > 0; depth--)
+      {
+        var frame = _modes.Pop();
+        if (frame.Mode == TokenizerMode.Expression) _unclosed.Add(_tokens[frame.Opener].Position);
+        else _fronts = frame.OuterFronts;
+      }
+      _tokens.RemoveRange(outermost.Opener, _tokens.Count - outermost.Opener);
+      _pos = opener.Position;
+      _line = opener.Line;
+      _col = opener.Column;
+      _inLink = false;
       return true;
     }
 
@@ -2120,6 +2183,9 @@ namespace Harlowe.Tokens
     {
       public TokenizerMode Mode;
       public int ParenDepth;
+
+      /// <summary>For an Expression frame, the index of its <see cref="TokenType.MacroOpen"/>.</summary>
+      public int Opener;
 
       /// <summary>For a code hook's Body frame, the index of its <c>[</c> token. -1 for every other frame.</summary>
       public int CodeHookOpener = -1;

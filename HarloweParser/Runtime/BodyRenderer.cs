@@ -211,14 +211,9 @@ namespace Harlowe.Runtime
         if (lead < 0) PlantEnd(unit);
       }
 
-      // Only a render after the passage looks back at the levels it's inside.
-      Level level = null;
-      if (_context.CollapseEachRender)
-      {
-        if (_levels.Count == 0) _levelsRoot = (_output as Rendering.RenderTreeBuilder)?.CurrentContainer;
-        level = new Level { Nodes = children, IsSpan = _nextLevelIsSpan };
-        _levels.Add(level);
-      }
+      if (_levels.Count == 0) _levelsRoot = (_output as Rendering.RenderTreeBuilder)?.CurrentContainer;
+      var level = new Level { Nodes = children, IsSpan = _nextLevelIsSpan };
+      _levels.Add(level);
       _nextLevelIsSpan = false;
 
       var priorSiblings = _siblings;
@@ -229,7 +224,7 @@ namespace Harlowe.Runtime
       List<string> tables = null;
       for (int i = 0; i < children.Count; i++)
       {
-        if (level != null) level.Index = i;
+        level.Index = i;
         if (unit != null && unit.End == null && leadEnd >= 0 && i > leadEnd) PlantEnd(unit);
         // Under an open dialog, the text after it shows, and nothing runs.
         bool waiting = _context.Dialog != null;
@@ -253,7 +248,7 @@ namespace Harlowe.Runtime
       }
       if (unit != null && unit.End == null) PlantEnd(unit);
       if (unit != null && ReferenceEquals(_plantBeforeHook, unit)) _plantBeforeHook = null;
-      if (level != null) _levels.RemoveAt(_levels.Count - 1);
+      _levels.RemoveAt(_levels.Count - 1);
       _siblings = priorSiblings;
       _siblingIndex = priorIndex;
       _planned = priorPlanned;
@@ -309,6 +304,25 @@ namespace Harlowe.Runtime
       public List<IBodyNode> Nodes;
       public int Index;
       public bool IsSpan;
+
+      // The next index with static text, if it's past Index, and what was found there.
+      private int _static = -1;
+      private bool? _inSpan;
+
+      /// <summary>Whether the next static text in this list is in a <c>{…}</c> of its own, or null for none.</summary>
+      public bool? NextStaticTextInSpan()
+      {
+        if (Nodes != null && _static <= Index)
+        {
+          _inSpan = null;
+          for (_static = Index + 1; _static < Nodes.Count; _static++)
+          {
+            _inSpan = StaticTextInSpan(Nodes[_static]);
+            if (_inSpan != null) break;
+          }
+        }
+        return _inSpan;
+      }
     }
 
     // Whether the hook RenderHookInto is about to visit collapses, from where it
@@ -384,8 +398,9 @@ namespace Harlowe.Runtime
     {
       for (int k = _levels.Count - 1; k >= 0; k--)
       {
-        var level = _levels[k];
-        if (!HasStaticText(level.Nodes, level.Index + 1)) continue;
+        bool? inSpan = _levels[k].NextStaticTextInSpan();
+        if (inSpan == null) continue;
+        if (inSpan == true) return Rendering.WhitespaceCollapser.PendingText.InSpan;
         for (int j = k; j >= 0; j--)
           if (_levels[j].IsSpan) return Rendering.WhitespaceCollapser.PendingText.InSpan;
         return Rendering.WhitespaceCollapser.PendingText.AtRenderRoot;
@@ -393,39 +408,56 @@ namespace Harlowe.Runtime
       return Rendering.WhitespaceCollapser.PendingText.None;
     }
 
-    private static bool HasStaticText(List<IBodyNode> nodes, int from)
+    /// <summary>Whether the first static text in <paramref name="nodes"/> is in a <c>{…}</c> of its own, or null for no text.</summary>
+    private static bool? StaticTextInSpan(List<IBodyNode> nodes, int from)
     {
-      if (nodes == null) return false;
-      for (int i = from; i < nodes.Count; i++)
+      bool? found = null;
+      for (int i = from; nodes != null && i < nodes.Count && found == null; i++) found = StaticTextInSpan(nodes[i]);
+      return found;
+    }
+
+    private static bool? StaticTextInSpan(IBodyNode node)
+    {
+      bool? found = null;
+      switch (node)
       {
-        switch (nodes[i])
-        {
-          case TextNode text when !string.IsNullOrEmpty(text.Content):
-          case VerbatimNode _:
-          case ParseErrorNode _:
-            return true;
-          case FormatNode format when HasStaticText(format.Children, 0):
-            return true;
-          case CollapsedNode collapsed when HasStaticText(collapsed.Children, 0):
-            return true;
-          case ListNode list when list.Items != null:
-            foreach (var item in list.Items)
-              if (HasStaticText(item?.Children, 0)) return true;
-            break;
-          case RestOfPageNode rest:
-            for (int k = rest.From; k < rest.Parts.Count; k++)
-              if (HasStaticText(rest.Parts[k].Nodes, 0)) return true;
-            break;
-          case HeadingNode heading when HasStaticText(heading.Children, 0):
-          case AlignNode align when HasStaticText(align.Children, 0):
-            return true;
-          case ColumnsNode row when row.Columns != null:
-            foreach (var column in row.Columns)
-              if (HasStaticText(column?.Children, 0)) return true;
-            break;
-        }
+        case TextNode text: return string.IsNullOrEmpty(text.Content) ? (bool?)null : false;
+        case VerbatimNode _:
+        case ParseErrorNode _: return false;
+        case FormatNode format: return StaticTextInSpan(format.Children, 0);
+        case CollapsedNode collapsed: return StaticTextInSpan(collapsed.Children, 0) == null ? (bool?)null : true;
+        case HeadingNode heading: return StaticTextInSpan(heading.Children, 0);
+        case AlignNode align: return StaticTextInSpan(align.Children, 0);
+        case ListNode list:
+          for (int i = 0; list.Items != null && i < list.Items.Count && found == null; i++) found = StaticTextInSpan(list.Items[i]?.Children, 0);
+          return found;
+        case RestOfPageNode rest:
+          for (int i = rest.From; i < rest.Parts.Count && found == null; i++) found = StaticTextInSpan(rest.Parts[i].Nodes, 0);
+          return found;
+        case ColumnsNode row:
+          for (int i = 0; row.Columns != null && i < row.Columns.Count && found == null; i++) found = StaticTextInSpan(row.Columns[i]?.Children, 0);
+          return found;
+        default: return null;
       }
-      return false;
+    }
+
+    /// <summary>
+    /// Notes whether the hook just written in a <c>{…}</c> loses its last space.
+    /// Reference collapses each hook as it ends, while the macros and hooks
+    /// after it are still empty, so the space stays only if static text is to
+    /// come in the span, or the hook has some after its first node.
+    /// </summary>
+    private void NoteEnd(List<IBodyNode> children, Rendering.RenderTreeBuilder builder)
+    {
+      if (builder == null || children == null || _context.CollapseEachRender || _inPrintedOutput) return;
+      int span = _levels.Count - 1;
+      while (span >= 0 && !_levels[span].IsSpan) span--;
+      if (span < 0) return;
+      var hook = (Rendering.RenderHookNode)builder.CurrentContainer;
+      if (!Rendering.WhitespaceCollapser.EndsInSpace(hook)) return;
+      FindLead(children, out _, out int leadEnd);
+      hook.LosesLastSpace = StaticTextInSpan(children, leadEnd + 1) == null
+        && PendingTextAfter() != Rendering.WhitespaceCollapser.PendingText.InSpan;
     }
 
     // Set by an (output:) outside any custom macro, for the rest of its hook or
@@ -1074,6 +1106,15 @@ namespace Harlowe.Runtime
 
     public void Visit(HtmlNode node)
     {
+      // 3.3.9 writes <br/> as <br></br>, and a browser makes </br> a line
+      // break of its own. Its collapse() sees that one as an ordinary break.
+      if (HtmlPieces.IsLineBreakTag(node.RawHtml) && !_pieces.InRawText)
+      {
+        bool closing = node.RawHtml[1] == '/';
+        if (!closing) _output.Html(node.RawHtml);
+        if (closing || node.RawHtml.EndsWith("/>", System.StringComparison.Ordinal)) Write("\n");
+        return;
+      }
       _output.Html(node.RawHtml);
       _pieces.Track(node.RawHtml);
     }
@@ -1374,6 +1415,7 @@ namespace Harlowe.Runtime
       _pieces.End(_output, _context);
       _frameBlocked = priorBlocked;
       _context.LastConditional = priorConditional;
+      NoteEnd(node.Children, builder);
       builder?.EndHook();
       if (unit != null) FinishUnit(unit, builder);
       _context.RenderNesting--;

@@ -153,8 +153,8 @@ namespace Harlowe.Tests
     public void AWhollyDeadPassage_ReportsNoBrokenLinks()
     {
       // Nothing survived to point anywhere; GetParseErrors is what speaks for it.
-      // The unclosed macro swallows the link, so the passage is one error node.
-      var story = Story(("Start", "(set: $x to [[Go->Missing]]"));
+      // The macro takes the link as its value, so the passage is one error node.
+      var story = Story(("Start", "(set: $x to $ [[Go->Missing]])"));
 
       Assert.Single(story.GetParseErrors());
       Assert.Empty(story.GetBrokenLinks());

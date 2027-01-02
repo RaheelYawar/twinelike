@@ -491,8 +491,6 @@ namespace Harlowe.Tests
     [Theory]
     [InlineData("(print: $)")]   // bare story-var sigil in expression position
     [InlineData("(print: _)")]   // bare temp-var sigil
-    [InlineData("(print: 's)")]  // 's after whitespace: ' opens an unterminated string
-    [InlineData("(a: 1,'s)")]    // 's directly after a comma: rejected as the 's operator
     public void MalformedExpressionCharacter_RecoversWithInProseError(string body)
     {
       const string htmlTemplate = "<html><body><tw-storydata name=\"T\" startnode=\"1\">"

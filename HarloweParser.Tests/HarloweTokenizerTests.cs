@@ -376,11 +376,9 @@ namespace Harlowe.Tests
     [Fact]
     public void StringLiteral_TrailingBackslashAtEof_Preserved()
     {
-      // Unterminated string ending on a bare backslash. DecodeEscape's
-      // EOF guard now preserves the backslash; the unterminated string then
-      // closes silently per ScanStringLiteral's policy.
+      // The unterminated string leaves its macro without a `)`, so it's all text.
       var tokens = Tokenize("(print: \"abc\\");
-      Assert.Equal("abc\\", tokens[1].Value);
+      Assert.Equal("(print: \"abc\\", tokens[0].Value + tokens[1].Value + tokens[2].Value);
     }
 
     [Fact]

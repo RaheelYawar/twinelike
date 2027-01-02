@@ -330,11 +330,11 @@ namespace Harlowe.Tests.Runtime.Macros
     }
 
     [Fact]
-    public void AnUnclosedCodeHook_ErrorsAndLaterLinesStillRender()
+    public void AnUnclosedCodeHook_LeavesItsMacroAsText()
     {
       var result = Render("(print: [ )z\n(print: 5)''b''\n[hook]");
-      Assert.Contains("no closing ']'", Assert.Single(Errors(result)));
-      Assert.Equal("5b\nhook", Shown(result));
+      Assert.Empty(Errors(result));
+      Assert.Equal("(print: [ )z\n5b\nhook", Shown(result));
     }
 
     [Theory]

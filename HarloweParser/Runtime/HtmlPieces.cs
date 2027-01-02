@@ -143,6 +143,9 @@ namespace Harlowe.Runtime
       }
     }
 
+    /// <summary>True inside an open <c>script</c>, <c>style</c> or <c>textarea</c>, where tags are text.</summary>
+    public bool InRawText => _pieces.Count > 0 && _pieces[_pieces.Count - 1].InRawText;
+
     /// <summary>Notes what <paramref name="html"/>, one tag or a whole element as the tokenizer took it, opens or closes in the current piece.</summary>
     public void Track(string html)
     {

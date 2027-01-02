@@ -211,11 +211,16 @@ namespace Harlowe.Runtime
           _result = Bind(node.Operand, node.Operator == "2bind");
           return;
         case "...":
+        {
           // A spread at the top of a macro argument is expanded by
-          // EvaluateMacroArguments and never reaches here. Reference's Spreader
-          // is likewise unstorable and meaningless anywhere else.
-          _result = HarloweValue.OfError("a spread '...' value can only be given directly to a macro");
+          // EvaluateMacroArguments and never reaches here. Anywhere else only a
+          // datatype can be spread, giving a datatype of its own, like ...num.
+          var type = Evaluate(node.Operand);
+          _result = type.IsError ? type
+            : type.Kind == HarloweValueKind.Datatype ? HarloweValue.OfDatatype(type.AsDatatype.AsSpread())
+            : HarloweValue.OfError("a spread '...' value can only be given directly to a macro");
           return;
+        }
         default:
           _result = HarloweValue.OfError($"unsupported unary operator '{node.Operator}'");
           return;

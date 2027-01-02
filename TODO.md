@@ -54,11 +54,9 @@ None is known to break a real story. Of the divergences, #48 and #67 are the one
 |---|---|---|
 | `(change: "x", (bg: red))x(replace: "x")[y]` | `y` is red: the change reaches later text at once | Plain: it reaches that text when the page is done, and by then the `x` is gone |
 | `\|a>[x](click: ?a)[hi](replace: ?link)[z]` | `z`: `?link` picks what a `(click:)` is on at once | `x`: it does so once the page is done, for `(enchant:)` and for macros a click runs |
-| `(print: 3 matches ...num)`, `(set: $s to ...num)` | `true`; stores it | Error: a spread datatype only works inside an array |
-| `{[a ](print: "b")}` | `ab` | `a b`: a hook's last space survives before a printed value |
-| `a<br/>b` | Two line breaks | One |
+| `{\|a>[b ](append: ?a)[c ]}` | `bc` | `b c`: only hooks in their own place lose their last space, not ones a revision fills |
 | `{`, a line break, `# A}B` | The heading and the `{…}` go on to the end of the passage or hook | Both end at the `}` |
-| `(print: 1` with no `)`, or `(set: $a to 1 \)` | Prints as text | Error, and inside a hook it takes the hook's `]` too |
+| `(print: ''b''` with no `)` | `(print: ''b''`: what the macro's own rules read stays as they read it | The `b` is bold: what follows the name is ordinary markup |
 | `` `<!-- ` --> `` | `<!--  -->`: the verbatim wins | A stray grave: the comment wins |
 
 `HtmlRenderOutput`, which only web hosts use, has text styles that aren't 3.3.9's. The timing of `blink`, `sway`, `buoy` and `fidget` differs, shadows are fixed black and white instead of the text's colour, and `blur` and `blurrier` can hide their text.

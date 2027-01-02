@@ -1,14 +1,14 @@
 {
   "snippets": {
-    "matched": 103463,
+    "matched": 103466,
     "compared": 103470
   },
   "macros": {
-    "matched": 3381,
+    "matched": 3382,
     "compared": 3523
   },
   "custom": {
-    "matched": 759,
+    "matched": 775,
     "compared": 868
   },
   "datamap-names": {
@@ -64,11 +64,11 @@
     "compared": 6
   },
   "specs:3.3.9": {
-    "matched": 6018,
+    "matched": 6028,
     "compared": 7001
   },
   "specs:4.0.0": {
-    "matched": 6032,
+    "matched": 6042,
     "compared": 7001
   },
   "walks:early-in-the-morning": {
@@ -96,7 +96,7 @@
     "compared": 258
   },
   "bind": {
-    "matched": 268,
+    "matched": 269,
     "compared": 283
   },
   "controls": {
@@ -116,8 +116,8 @@
     "compared": 420
   },
   "syntax": {
-    "matched": 1017,
-    "compared": 1075
+    "matched": 1319,
+    "compared": 1384
   },
   "hover": {
     "matched": 333,

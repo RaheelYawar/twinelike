@@ -317,6 +317,9 @@ namespace Harlowe.Runtime.Rendering
     /// <summary>True for a wrap around text a macro matched: a string, or a character or line of a hook reference.</summary>
     internal bool IsMatch;
 
+    /// <summary>True for a hook whose last space goes if it's in a <c>{…}</c>, until the page collapses.</summary>
+    internal bool LosesLastSpace;
+
     /// <summary>True for a hook around a revision's content, which has no element in reference.</summary>
     internal bool IsLayer;
 
