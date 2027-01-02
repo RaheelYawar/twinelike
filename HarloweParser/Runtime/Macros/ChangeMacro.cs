@@ -32,16 +32,17 @@ namespace Harlowe.Runtime.Macros
       // leaves the wraps untagged, so the enchant pass's disenchant sweep
       // never unwinds them — one-shot semantics.
       var liveRoot = MacroContext.ResolveLiveRoot(context, context.Output);
-      if (liveRoot != null)
-      {
-        var inner = EnchantmentMacroSupport.InnerOf(enchantment, context);
-        for (int i = 0; i < inner.Count; i++) EnchantmentPass.Apply(liveRoot, inner[i], context, source: null);
-        EnchantmentPass.Apply(liveRoot, enchantment, context, source: null);
-        if (context.LaterChanges == null) context.LaterChanges = new LaterChanges(liveRoot);
-        context.LaterChanges.Add(enchantment);
-      }
-
+      if (liveRoot != null) Apply(liveRoot, enchantment, context);
       return null;
+    }
+
+    internal static void Apply(Rendering.RenderRoot liveRoot, Enchantment enchantment, MacroContext context)
+    {
+      var inner = EnchantmentMacroSupport.InnerOf(enchantment, context);
+      for (int i = 0; i < inner.Count; i++) EnchantmentPass.Apply(liveRoot, inner[i], context, source: null);
+      EnchantmentPass.Apply(liveRoot, enchantment, context, source: null);
+      if (context.LaterChanges == null) context.LaterChanges = new LaterChanges(liveRoot);
+      context.LaterChanges.Add(enchantment);
     }
   }
 }

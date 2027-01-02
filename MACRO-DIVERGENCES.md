@@ -2,7 +2,7 @@
 
 What an author or player can see differ between Twinelike and real Harlowe 3.3.9, in macros and syntax that work in both. Missing macros and bugs worth fixing are in `TODO.md`. Differences between Harlowe's own majors are in `COMPATIBILITY.md`, so ask which major a behaviour belongs to before adding it here.
 
-**48 active, all low severity: 28 deliberate, one partly (#55).** Numbers are permanent, because code, tests and other docs cite them. A fixed entry moves to the [table at the end](#fixed), and #27 was never used.
+**49 active, all low severity: 29 deliberate, one partly (#55).** Numbers are permanent, because code, tests and other docs cite them. A fixed entry moves to the [table at the end](#fixed), and #27 was never used.
 
 ## What a host will notice
 
@@ -298,6 +298,13 @@ Changers added together behave as in 3.3.9 except where its hook ends up out of 
 ### 79. A styled hook keeps its own changer (deliberate)
 
 With `(change: ?a, (bg: red))` or `(enchant: ?a, (bg: red))` before it, `(if: $x)|a>[text]` is an error in 3.3.9 and shows its text whatever `$x` is, since the style's element comes between the changer and its hook. Here the changer works and the hook is red. In 3.3.9 that also keeps a `(change:)` off a later hook that `(hook:)` names, and here it doesn't.
+
+### 80. Testing macros among links and clicks (deliberate)
+
+- **`(after-error:)` with a link or click** keeps everything back until an error shows. In 3.3.9 `(after-error:)+(link: "p")[x]` shows the link at once, and using it never shows `x`.
+- **`(test-true:)` after a click.** `(click: ?a)+(test-true:)[x]` shows `x` at once in 3.3.9, and again on a click. Here it waits for the click.
+- **Errors `(after-error:)` doesn't hear.** One in the `via` lambda of an `(enchant:)` sets it off in 3.3.9 and not here.
+- **`(assert-exists: ?link)`** doesn't see a `[[link]]` after it in 3.3.9. Here it does, as with hooks.
 
 ## Fixed
 

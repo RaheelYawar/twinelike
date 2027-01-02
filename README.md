@@ -271,12 +271,12 @@ A story keeps the semantics of the Harlowe major it declares. `format-version` s
 | `(rgb:)`, `(rgba:)`, `(hsl:)`, `(hsla:)`, `(lch:)`, `(lcha:)`, `(mix:)`, `(complement:)`, `(palette:)` | ✓ |
 | `(gradient:)`, `(stripes:)` | ✗ |
 | `(sqrt:)`, `(pow:)`, `(exp:)`, `(log:)`, `(log2:)`, `(log10:)`, `(sin:)`, `(cos:)`, `(tan:)` | ✓ |
-| `(round:)`, `(min:)`, `(max:)`, `(floor:)`, `(ceil:)`, `(trunc:)`, `(abs:)`, `(sign:)` (`sqrt`/`pow`/`log`/trig pending) | ⚠ |
+| `(round:)`, `(min:)`, `(max:)`, `(floor:)`, `(ceil:)`, `(trunc:)`, `(abs:)`, `(sign:)` | ✓ |
 | `(uppercase:)`, `(lowercase:)`, `(upperfirst:)`, `(lowerfirst:)`, `(substring:)`, `(words:)`, `(str-reversed:)`, `(str-repeated:)`, `(str-nth:)` | ✓ |
 | `(joined:)`, `(plural:)` | ✓ |
 | `(split:)`, `(trimmed:)`, `(str-replaced:)` with string patterns (datatype and `(p:)` patterns pending) | ⚠ |
 | `(source:)`, `(verbatim:)`, `(verbatim-print:)`, `(verbatim-source:)` (with `v6m` aliases) | ✓ |
-| `(find:)`, `(all-pass:)`, `(some-pass:)`, `(none-pass:)`, `(altered:)` | ✓ |
+| `(find:)`, `(all-pass:)` / `(pass:)`, `(some-pass:)`, `(none-pass:)`, `(altered:)` | ✓ |
 | `(for:)` / `(loop:)`, `(folded:)`, `(rotated-to:)`, `(sorted:)` | ✓ |
 | `(dm-altered:)` / `(datamap-altered:)` | ✓ |
 | `(subarray:)`, `(reversed:)`, `(shuffled:)`, `(rotated:)`, `(repeated:)`, `(interlaced:)`, `(permutations:)`, `(unique:)`, `(count:)`, `(nth:)` | ✓ |
@@ -289,8 +289,8 @@ A story keeps the semantics of the Harlowe major it declares. `format-version` s
 | `(css:)`, as a string for hosts that can use CSS | ✓ |
 | `(hover-style:)` | ✓ |
 | `(line-style:)`, `(char-style:)`, `(link-style:)`, `(enchant-in:)` | ✓ |
-| `(animate:)` | ✗ |
-| `(replace:)`, `(append:)`, `(prepend:)` | ✓ |
+| `(animate:)` | ✓ |
+| `(replace:)`, `(append:)`, `(prepend:)`, `(append-with:)`, `(prepend-with:)`, `(replace-with:)` | ✓ |
 | `(change:)`, `(enchant:)` — hook-name or string targets, `via`-lambdas | ✓ |
 | `(click:)` / `-replace` / `-append` / `-prepend` / `(click-rerun:)` / `(click-goto:)` / `(click-undo:)` | ✓ |
 | `(doubleclick-replace:)` and `-append`/`-prepend`/`-goto`/`-undo` variants, `(action:)` | ✓ |
@@ -309,7 +309,9 @@ A story keeps the semantics of the Harlowe major it declares. `format-version` s
 | Dialogs: `(prompt:)`, `(confirm:)`, `(alert:)`, `(dialog:)` | ✓ |
 | `(redirect:)`, `(restart:)` / `(reload:)`, `(visited:)` | ✓ |
 | `(open-url:)`, `(goto-url:)`, which the host opens, and `(page-url:)` | ✓ |
-| Dates, sidebar icons, storylets, full screen, `(scroll:)` | ✗ |
+| `(current-date:)`, `(current-time:)`, `(weekday:)`, `(monthday:)`, on a clock the host can set (`StorySession.Now`) | ✓ |
+| Testing: `(test-true:)`, `(test-false:)`, `(ignore:)`, `(assert:)`, `(assert-exists:)`, `(after-error:)`, `(debug:)`, which does nothing | ✓ |
+| Sidebar icons, storylets, full screen, `(scroll:)` | ✗ |
 
 ### Storage
 

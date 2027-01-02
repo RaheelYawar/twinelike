@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- **`(animate:)`**, as in 3.3.9: `(animate: ?door, "shudder")` plays a transition on a hook that's showing. **For hosts:** it arrives as a transition layer with a new `StyleSpec.TransitionId`, as a `(change:)` with a `(transition:)` does.
+- **`(append-with:)`, `(prepend-with:)` and `(replace-with:)`**, as in 3.3.9, which add markup to the hook or command they're attached to.
+- **`(current-date:)`, `(current-time:)`, `(weekday:)` and `(monthday:)`**, written as 3.3.9 writes them. **For hosts:** they read `StorySession.Now`, the system's clock unless you set another.
+- **Testing macros.** `(test-true:)`, `(test-false:)`, `(ignore:)`, `(assert:)`, `(assert-exists:)`, `(after-error:)` and `(pass:)`, as in 3.3.9. `(debug:)` runs and does nothing.
 - **`(link-reveal-goto:)`**, as in 3.3.9. `(link-reveal-goto: "Take it", "Hall")[(set: $has to true)]` runs its hook and then goes to the passage, after any dialog the hook opens, unless the hook moved the story itself. `GetBrokenLinks()` sees its passage.
 - **Double clicks and `(action:)`**, as in 3.3.9: `(doubleclick-replace:)`, `-append`, `-prepend`, `-goto` and `-undo`, and `(link: "x", (action: "mouseover"))[text]`, which takes `"click"`, `"doubleclick"`, `"mouseover"` or `"mouseout"`. **For hosts:** `InteractiveRegion.Kind` can be the new `InteractionKind.DoubleClick`. On a passage link or a `(cycling-link:)`, which go on taking clicks too, `StyleSpec.LinkAction` says what else follows the link.
 - **`(open-url:)`, `(goto-url:)` and `(page-url:)`.** **For hosts:** `RenderResult.Urls` has the addresses a story asked to open since the last result. They're the story's own text, so check them before opening any from a story you don't trust. Set `StorySession.PageUrl` to what `(page-url:)` should give.

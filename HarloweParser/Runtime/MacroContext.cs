@@ -170,6 +170,9 @@ namespace Harlowe.Runtime
     /// <summary>The transitions attached to the command that's running. Plain without any.</summary>
     internal PassageMove AttachedMove = PassageMove.Plain;
 
+    /// <summary>The transition fields of the changer attached to the running command, or null.</summary>
+    internal StyleSpec AttachedTransition;
+
     /// <summary>True when story code should stop and hand control back to the session: a <c>(goto:)</c>, <c>(undo:)</c>, <c>(load-game:)</c> or <c>(restart:)</c> is pending, or a dialog is open.</summary>
     public bool NavigationHalt => HasPendingMove || Dialog != null;
 
@@ -246,6 +249,9 @@ namespace Harlowe.Runtime
 
     /// <summary>Passes an <c>(open-url:)</c>'s address on to the host. Null outside a session.</summary>
     internal Action<UrlRequest> RequestUrl;
+
+    /// <summary>The time story code sees. Null outside a session, where it's the system's.</summary>
+    internal Func<DateTime> Now;
 
     /// <summary>What <c>(page-url:)</c> gives. Null outside a session.</summary>
     internal Func<string> PageUrl;
@@ -488,6 +494,34 @@ namespace Harlowe.Runtime
     /// <summary>The passage's waiting <c>(live:)</c>, <c>(after:)</c>, <c>(event:)</c> and <c>(more:)</c> hooks, which <see cref="StorySession.Tick(double, bool)"/> renders as time passes. Fresh per render.</summary>
     internal List<LiveHook> LiveHooks = new List<LiveHook>();
 
+    /// <summary>The page's <c>(after-error:)</c> hooks that have yet to show.</summary>
+    internal readonly List<LiveHook> ErrorHooks = new List<LiveHook>();
+
+    /// <summary>Shows the <see cref="ErrorHooks"/> on the page, each once. An error in one shows the rest.</summary>
+    internal void ShowErrorHooks()
+    {
+      while (ErrorHooks.Count > 0)
+      {
+        var hook = ErrorHooks[0];
+        ErrorHooks.RemoveAt(0);
+        if (!Rendering.RenderNodes.Holds(LiveRoot, hook.Node)) continue;
+        // After what something else has put in it meanwhile, as in 3.3.9.
+        hook.Node.Hidden = null;
+        if (EnterNestedRender(0) != NestedRenderRefusal.None)
+        {
+          hook.Node.Children.Add(new Rendering.RenderErrorNode { Message = CustomMacroRunner.TooDeepMessage });
+          continue;
+        }
+        hook.Render(hook.Node, LiveRoot);
+        ExitNestedRender();
+      }
+    }
+
+    private List<Action> _atRenderEnd;
+
+    /// <summary>Runs <paramref name="action"/> once the render that's going on ends.</summary>
+    internal void AtRenderEnd(Action action) => (_atRenderEnd ?? (_atRenderEnd = new List<Action>())).Add(action);
+
     /// <summary>How many of those hooks one passage can have waiting. Reference sets no limit, but each one runs every frame, and a live hook that makes another each time would make them without end.</summary>
     internal const int MaxLiveHooks = 500;
 
@@ -694,6 +728,9 @@ namespace Harlowe.Runtime
       var changes = LaterChanges;
       LaterChanges = null;
       changes?.Apply(this);
+      var checks = _atRenderEnd;
+      _atRenderEnd = null;
+      for (int i = 0; checks != null && i < checks.Count; i++) checks[i]();
     }
 
     private Rendering.RenderErrorNode _targetWalkRefusal;

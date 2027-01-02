@@ -302,7 +302,9 @@ namespace Harlowe.Runtime.Rendering
 
     public void Error(string message)
     {
-      if (!_root.IsWaiting) Current.Children.Add(new RenderErrorNode { Message = message });
+      if (_root.IsWaiting) return;
+      Current.Children.Add(new RenderErrorNode { Message = message });
+      _root.ErrorShown?.Invoke();
     }
 
     public void PushStyle(StyleSpec style)

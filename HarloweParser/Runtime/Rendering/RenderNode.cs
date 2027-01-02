@@ -233,6 +233,9 @@ namespace Harlowe.Runtime.Rendering
     /// <summary>True for the layer a revision's or a click's changer put on what it filled (<see cref="TargetWraps.StyleOwn"/>), which is on the element itself, a link's included.</summary>
     internal bool IsOnTarget;
 
+    /// <summary>For the layer an <c>(animate:)</c> put here, the render it ran in: one in a later render replaces it. 0 for any other.</summary>
+    internal long AnimatedIn;
+
     public List<RenderNode> Children { get; } = new List<RenderNode>();
   }
 
@@ -452,6 +455,9 @@ namespace Harlowe.Runtime.Rendering
 
     /// <summary>What the <c>(change:)</c>s run in the render under way still have to style, or null.</summary>
     internal LaterChanges LaterChanges;
+
+    /// <summary>Called when an error shows, while an <c>(after-error:)</c> waits for one.</summary>
+    internal Action ErrorShown;
 
     /// <summary>The render that made the passage or last wrote into it, as <see cref="RenderHookNode.RenderedIn"/>.</summary>
     internal long RenderedIn;
@@ -743,6 +749,23 @@ namespace Harlowe.Runtime.Rendering
         if (!plain || !IsEmpty((IRenderContainer)children[i])) return false;
       }
       return true;
+    }
+
+    /// <summary>Whether <paramref name="target"/> is under <paramref name="root"/>.</summary>
+    internal static bool Holds(IRenderContainer root, RenderNode target)
+    {
+      var next = new Stack<IRenderContainer>();
+      next.Push(root);
+      while (next.Count > 0)
+      {
+        var children = next.Pop().Children;
+        for (int i = 0; i < children.Count; i++)
+        {
+          if (ReferenceEquals(children[i], target)) return true;
+          if (children[i] is IRenderContainer container) next.Push(container);
+        }
+      }
+      return false;
     }
 
     /// <summary>Puts <paramref name="node"/> just before <paramref name="target"/>, and returns false when that isn't under <paramref name="root"/>.</summary>

@@ -141,7 +141,7 @@ namespace Harlowe.Runtime
     {
       if (_context.RenderNesting > MacroContext.MaxRenderNesting - RestNesting)
       {
-        _output.Error("Printing this expression may have trapped me in an infinite loop.");
+        _output.Error(CustomMacroRunner.TooDeepMessage);
         return;
       }
       _context.RenderNesting += RestNesting;
@@ -841,6 +841,19 @@ namespace Harlowe.Runtime
       }
       bool insideCollapse = CollapsesWhenRendered(changer);
       IBodyNode command = new CommandRun(run);
+      if (changer.AwaitsError)
+      {
+        // (verbatim:) is in what the command runs, as below.
+        var contents = new List<IBodyNode> { command };
+        PlantErrorHook(changer, new HookNode { Children = contents, Source = string.Empty }, WithContent(changer, contents));
+        return;
+      }
+      if (changer.Content.Count > 0)
+      {
+        var content = WithContent(changer, new List<IBodyNode> { command });
+        run = renderer => renderer.RenderChildren(content);
+        command = new CommandRun(run);
+      }
       if (changer.Collapses && !RendersLater(changer))
       {
         // In a span, as a hook with it is, with the command's own printed text
@@ -1006,7 +1019,8 @@ namespace Harlowe.Runtime
     }
 
     /// <summary>
-    /// A command that changes passage, now or on a click. It takes the passage
+    /// A command that changes passage, now or on a click, or another of the
+    /// <see cref="CommandRole.Moves"/> role. It takes the passage
     /// transitions of the changer attached to it, and ignores the rest,
     /// <c>(if: false)</c> included. An <c>(output:)</c> still makes the custom
     /// macro's result, or stops the passage, but the command runs all the same,
@@ -1016,9 +1030,12 @@ namespace Harlowe.Runtime
     {
       if (attached.HasOutputPatch) CaptureOutput(attached, new HookNode { Children = new List<IBodyNode>() });
       var prior = _context.AttachedMove;
+      var priorTransition = _context.AttachedTransition;
       _context.AttachedMove = attached.PassageMove();
+      _context.AttachedTransition = attached.Transition;
       RunBuiltin(command.BuiltinName, command.Arguments);
       _context.AttachedMove = prior;
+      _context.AttachedTransition = priorTransition;
     }
 
     /// <summary>A built-in command, with its arguments already evaluated, printing what it returns.</summary>
@@ -1377,7 +1394,7 @@ namespace Harlowe.Runtime
       // has the same guard in renderInto, with this wording.
       if (_context.RenderNesting >= MacroContext.MaxRenderNesting)
       {
-        _output.Error("Printing this expression may have trapped me in an infinite loop.");
+        _output.Error(CustomMacroRunner.TooDeepMessage);
         return;
       }
       _context.RenderNesting++;
@@ -1474,7 +1491,7 @@ namespace Harlowe.Runtime
       // A span nests like a hook, so it shares the hook nesting limit.
       if (_context.RenderNesting >= MacroContext.MaxRenderNesting)
       {
-        _output.Error("Printing this expression may have trapped me in an infinite loop.");
+        _output.Error(CustomMacroRunner.TooDeepMessage);
         return;
       }
       _context.RenderNesting++;
@@ -1860,6 +1877,11 @@ namespace Harlowe.Runtime
         };
       }
 
+      if (changer.AwaitsError && hook is HookNode waiting)
+      {
+        PlantErrorHook(changer, waiting, ViewChildren(changer, waiting.Children, waiting.Source, later: true));
+        return;
+      }
       var live = changer.Live;
       if (live != null)
       {
@@ -1956,15 +1978,61 @@ namespace Harlowe.Runtime
     {
       if (changer == null) return children;
       bool verbatim = changer.IsVerbatim, collapses = changer.Collapses && !later;
-      if (!verbatim && !collapses) return children;
+      if (!verbatim && !collapses) return WithContent(changer, children);
       var view = children;
       if (verbatim)
       {
         string text = source ?? new Twee.MarkupPrinter().Print(new PassageBody { Children = children ?? new List<IBodyNode>() });
         view = text.Length == 0 ? new List<IBodyNode>() : new List<IBodyNode> { new TextNode { Content = text, Verbatim = true } };
       }
+      view = WithContent(changer, view);
       if (collapses) view = new List<IBodyNode> { new CollapsedNode { Children = view } };
       return view;
+    }
+
+    /// <summary>
+    /// <paramref name="children"/> with what the changer's <c>(append-with:)</c>
+    /// and its kin add around them, or put in their place. The same list with none.
+    /// </summary>
+    private static List<IBodyNode> WithContent(Changer changer, List<IBodyNode> children)
+    {
+      var content = changer.Content;
+      if (content.Count == 0) return children;
+      bool verbatim = changer.IsVerbatim;
+      var whole = new List<IBodyNode>(children ?? new List<IBodyNode>());
+      for (int i = 0; i < content.Count; i++)
+      {
+        var added = verbatim ? (IBodyNode)new TextNode { Content = content[i].Source, Verbatim = true } : new AddedContent(content[i]);
+        if (content[i].Mode == RevisionMode.Replace) whole.Clear();
+        whole.Insert(content[i].Mode == RevisionMode.Prepend ? 0 : whole.Count, added);
+      }
+      return whole;
+    }
+
+    /// <summary>What an <c>(append-with:)</c> or its kin adds, among the nodes of the hook it joins. It can add itself again, so it counts as a nested render.</summary>
+    private sealed class AddedContent : IBodyNode
+    {
+      private readonly ContentPatch _content;
+
+      public AddedContent(ContentPatch content) { _content = content; }
+
+      public void Accept(IBodyVisitor visitor)
+      {
+        if (visitor is BodyRenderer renderer) renderer.RenderAdded(_content);
+        else for (int i = 0; i < _content.Children.Count; i++) _content.Children[i].Accept(visitor);
+      }
+    }
+
+    private void RenderAdded(ContentPatch content)
+    {
+      var refusal = _context.EnterNestedRender(content.Source.Length);
+      if (refusal != NestedRenderRefusal.None)
+      {
+        _output.Error(refusal == NestedRenderRefusal.TooDeep ? CustomMacroRunner.TooDeepMessage : "Printing stopped: " + MacroContext.OverBudgetMessage);
+        return;
+      }
+      RenderChildren(content.Children);
+      _context.ExitNestedRender();
     }
 
     /// <summary>
@@ -2032,11 +2100,8 @@ namespace Harlowe.Runtime
     /// </summary>
     private void PlantLiveHook(Changer changer, HookNode hook, LiveSpec live)
     {
-      if (hook == null || !(_output is Rendering.RenderTreeBuilder builder)) return;
-      builder.BeginHook(hook.Name, hook.Anchor, HiddenContentFor(hook, null, changer.Collapses));
-      var node = (Rendering.RenderHookNode)builder.CurrentContainer;
-      builder.EndHook();
-      if (_context.CurrentCustomMacro != null) return;
+      var node = PlantWaiting(changer, hook);
+      if (node == null || _context.CurrentCustomMacro != null) return;
       if (_context.LiveHooks.Count >= MacroContext.MaxLiveHooks)
       {
         _output.Error($"There are too many (live:), (after:) and (event:) hooks running on this passage. Only {MacroContext.MaxLiveHooks} can run at once.");
@@ -2044,8 +2109,6 @@ namespace Harlowe.Runtime
       }
 
       var scopes = _context.Store.CaptureScopeChain();
-      var body = new HookNode { Children = ViewChildren(changer, hook.Children, hook.Source, later: true), SharesScope = true };
-      var registry = _registry;
       var context = _context;
       _context.LiveHooks.Add(new LiveHook
       {
@@ -2055,7 +2118,39 @@ namespace Harlowe.Runtime
         After = live.After,
         Skip = live.Skip,
         Check = live.IsEvent ? () => IsDue(live.When, scopes, context) : (System.Func<HarloweValue>)null,
-        Render = (target, root) =>
+        Render = RenderLater(changer, ViewChildren(changer, hook.Children, hook.Source, later: true), node, scopes, passesReplace: true),
+      });
+    }
+
+    /// <summary>
+    /// A hook with <c>(after-error:)</c> attached. It's planted as a timed hook
+    /// is, and shows when the next error does (<see cref="MacroContext.ShowErrorHooks"/>).
+    /// </summary>
+    private void PlantErrorHook(Changer changer, HookNode hook, List<IBodyNode> contents)
+    {
+      var node = PlantWaiting(changer, hook);
+      if (node == null || _context.CurrentCustomMacro != null || _context.LiveRoot == null) return;
+      _context.ErrorHooks.Add(new LiveHook { Node = node, Render = RenderLater(changer, contents, node, _context.Store.CaptureScopeChain(), passesReplace: false) });
+      _context.LiveRoot.ErrorShown = _context.ShowErrorHooks;
+    }
+
+    /// <summary>Puts <paramref name="hook"/> on the page empty and hidden, for a timed or error hook. Null without a page.</summary>
+    private Rendering.RenderHookNode PlantWaiting(Changer changer, HookNode hook)
+    {
+      if (hook == null || !(_output is Rendering.RenderTreeBuilder builder)) return null;
+      builder.BeginHook(hook.Name, hook.Anchor, HiddenContentFor(hook, null, changer.Collapses));
+      var node = (Rendering.RenderHookNode)builder.CurrentContainer;
+      builder.EndHook();
+      return node;
+    }
+
+    /// <summary>What renders <paramref name="contents"/> into the planted <paramref name="node"/> once it's due, in <paramref name="scopes"/>.</summary>
+    private System.Action<Rendering.RenderHookNode, Rendering.RenderRoot> RenderLater(Changer changer, List<IBodyNode> contents, Rendering.RenderHookNode node, object scopes, bool passesReplace)
+    {
+      var body = new HookNode { Children = contents, SharesScope = true };
+      var registry = _registry;
+      var context = _context;
+      return (target, root) =>
         {
           var roots = new List<Rendering.RenderNode> { root };
           bool insideCollapse = Rendering.RenderNodes.IsInsideCollapse(roots, target, out var owner);
@@ -2066,15 +2161,14 @@ namespace Harlowe.Runtime
           try
           {
             using (context.Store.EnterScopeChain(scopes, newScope: false))
-              changer.ApplyLive(node, root, into, output => renderer.RenderHookInto(body, output, insideCollapse), context);
+              changer.ApplyLive(node, root, into, output => renderer.RenderHookInto(body, output, insideCollapse), context, passesReplace);
           }
           finally
           {
             context.Output = priorOutput;
             into.FinishBase();
           }
-        },
-      });
+        };
     }
 
     /// <summary>
@@ -2303,7 +2397,7 @@ namespace Harlowe.Runtime
       if (refusal != NestedRenderRefusal.None)
       {
         _output.Error(refusal == NestedRenderRefusal.TooDeep
-          ? "Printing this expression may have trapped me in an infinite loop."
+          ? CustomMacroRunner.TooDeepMessage
           : "Printing stopped: " + MacroContext.OverBudgetMessage);
         return;
       }
@@ -2369,7 +2463,7 @@ namespace Harlowe.Runtime
       if (refusal != NestedRenderRefusal.None)
       {
         _output.Error(refusal == NestedRenderRefusal.TooDeep
-          ? "Printing this expression may have trapped me in an infinite loop."
+          ? CustomMacroRunner.TooDeepMessage
           : "Printing stopped: " + MacroContext.OverBudgetMessage);
         return;
       }
@@ -2412,7 +2506,7 @@ namespace Harlowe.Runtime
       }
       if (macroName == null) return;
       string name = MacroNames.Normalize(macroName);
-      if (name == "if" || name == "unless" || name == "else")
+      if (name == "if" || name == "unless" || name == "else" || name == "testfalse")
         _context.LastConditional = false;
     }
 
@@ -2598,7 +2692,7 @@ namespace Harlowe.Runtime
       if (refusal != NestedRenderRefusal.None)
       {
         _output.Error(refusal == NestedRenderRefusal.TooDeep
-          ? "Printing this expression may have trapped me in an infinite loop."
+          ? CustomMacroRunner.TooDeepMessage
           : "Printing stopped: " + MacroContext.OverBudgetMessage);
         return;
       }

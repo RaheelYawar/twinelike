@@ -139,6 +139,49 @@ namespace Harlowe.Runtime.Rendering
       own.Styles.Insert(0, outer);
     }
 
+    /// <summary>Takes off the layer an <c>(animate:)</c> put around <paramref name="target"/> before this <paramref name="render"/>. On the page's letters and lines, which are found anew each time, it's the one around the same text.</summary>
+    internal static void TakeOffAnimation(RenderRoot root, NodeParents parents, RenderNode target, long render)
+    {
+      // The page's wraps are inside it, each holding all the rest, and so are an earlier match's around a whole line.
+      bool isMatch = EnchantmentPass.IsMatchedText(target);
+      if (isMatch || ReferenceEquals(target, root))
+      {
+        for (var holder = (IRenderContainer)target; holder.Children.Count == 1 && IsWrapHere(holder.Children[0]); holder = (IRenderContainer)holder.Children[0])
+          if (IsOldAnimation(holder.Children[0], render))
+          {
+            var held = ((RenderStyleNode)holder.Children[0]).Children;
+            holder.Children.Clear();
+            holder.Children.AddRange(held);
+            held.Clear();
+            parents.Forget();
+            return;
+          }
+        if (!isMatch) return;
+      }
+
+      if (!parents.TryGetParent(target, out var parent)) return;
+      if (IsOwnLayer(parent, target) && !parents.TryGetParent((RenderNode)parent, out parent)) return;
+      while (IsWrapHere(parent))
+      {
+        var wrap = (RenderNode)parent;
+        if (!parents.TryGetParent(wrap, out parent)) return;
+        if (!IsOldAnimation(wrap, render) || ((RenderStyleNode)wrap).Children.Count != 1) continue;
+        var style = (RenderStyleNode)wrap;
+        int at = parents.IndexOf(wrap);
+        var inside = style.Children[0];
+        style.Children.Clear();
+        parent.Children[at] = inside;
+        parents.Moved(inside, parent, at);
+        return;
+      }
+
+      bool IsWrapHere(object node) => IsWrapOf(node, target, out _)
+        || isMatch && node is RenderStyleNode layer && layer.Children.Count == 1 && EnchantmentPass.IsMatchedText(layer.WrapTarget);
+    }
+
+    private static bool IsOldAnimation(RenderNode node, long render)
+      => node is RenderStyleNode style && style.AnimatedIn != 0 && style.AnimatedIn != render;
+
     /// <summary>Takes <paramref name="label"/> off the page without its wraps, and returns it with the styles on its own element.</summary>
     internal static RenderNode TakeOut(NodeParents parents, RenderNode label)
     {

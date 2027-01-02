@@ -47,6 +47,12 @@ namespace Harlowe.Runtime
     /// <summary>How many matches it has styled, for a <c>(change:)</c>, which styles what's written after it later on.</summary>
     internal int Changed;
 
+    /// <summary>Set by <c>(animate:)</c>: its transition plays on every match, however long that has been showing, and takes the place of the last one there.</summary>
+    internal bool Animates;
+
+    /// <summary>When not null, gets the matches that were passed over as they had nothing in them.</summary>
+    internal HashSet<RenderNode> Skipped;
+
     /// <summary>The node an <c>(enchant-in:)</c> is attached to, or its kin. It styles what's strictly inside this, and this itself where a match holds it. Null for one that reaches the whole page.</summary>
     internal RenderNode In;
 
@@ -287,7 +293,11 @@ namespace Harlowe.Runtime
         if (reaches != null && !reaches(target)) continue;
         bool page = ReferenceEquals(target, root);
         bool holdsThis = source == null && (target as IHideable)?.Writer != null;
-        if (!page && !holdsThis && target is IRenderContainer c && !IsMatchedText(target) && RenderNodes.IsEmpty(c)) continue;
+        if (!page && !holdsThis && target is IRenderContainer c && !IsMatchedText(target) && RenderNodes.IsEmpty(c))
+        {
+          enchantment.Skipped?.Add(target);
+          continue;
+        }
 
         if (match != matched)
         {
@@ -308,7 +318,13 @@ namespace Harlowe.Runtime
         if (styles.Count == 0) continue;
         var wrap = Changer.StyleNodeFor(styles, source);
         if (page) MarkWholePage(wrap);
-        GiveTransitionId(root, enchantment, target, wrap, parents, ref matchesIn);
+        if (enchantment.Animates && root.TransitionIds != null)
+        {
+          TargetWraps.TakeOffAnimation(root, parents, target, root.TransitionIds.CurrentRender);
+          wrap.AnimatedIn = root.TransitionIds.CurrentRender;
+          wrap.Styles[0].TransitionId = root.TransitionIds.Next();
+        }
+        else GiveTransitionId(root, enchantment, target, wrap, parents, ref matchesIn);
         TargetWraps.Place(root, parents, target, wrap, wrap, order);
       }
       // A (change:) is over now, and its styles stay without the wraps.

@@ -84,6 +84,12 @@ namespace Twinelike.Cases
       Add("block-print", "(set: $s to \"==>\n=|=\n# $s\")$s");
       Add("dialog-nest", Nest("(alert: [", "])", 120, "x"));
       Add("print-nest", Nest("(print: [", "])", 120, "x"));
+      Add("error-self", "(set: $x to \"(after-error:)[$x](nope: 1)\")$x");
+      Add("error-nest", Nest("(after-error:)[(nope: 1)", "]", 120, "x") + "(nope: 1)");
+      Add("error-macro", "(set: $r to (macro: num-type _n, [(if: _n > 0)[(after-error:)[(print: ($r: _n - 1))](nope: 1)](output-data: 1)]))($r: 100000)");
+      Add("with-self", "(set: $x to \"(append-with: $x)[y]\")$x");
+      Add("with-print", "(set: $x to \"(append-with: '$x')(print: 1)\")$x");
+      Add("assert-self", "(set: $x to \"(assert-exists: ?z)$x\")$x");
       Add("dialog-self", "(set: $d to \"(alert: $d)\")$d");
       Add("dialog-macro", "(set: $r to (macro: num-type _n, [(if: _n > 0)[(alert: [(print: ($r: _n - 1))])](output-data: 1)]))($r: 100000)");
       Add("dialog-value", "(set: $r to (macro: num-type _n, [(output-data: (prompt: [(print: ($r: _n - 1))], \"p\"))]))($r: 100000)");

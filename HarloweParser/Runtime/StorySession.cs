@@ -571,6 +571,20 @@ namespace Harlowe.Runtime
       set => _settings = new HostSettings(_settings.DebugMode, _settings.MaxDisplayDepth, value ?? throw new ArgumentNullException(nameof(value)));
     }
 
+    private Func<DateTime> _now = () => DateTime.Now;
+
+    /// <summary>
+    /// The clock that <c>(current-date:)</c>, <c>(current-time:)</c>,
+    /// <c>(weekday:)</c> and <c>(monthday:)</c> read: the system's local time
+    /// unless the host sets another, such as the time in the game's world. It's
+    /// asked each time one of them runs, and timed hooks don't use it.
+    /// </summary>
+    public Func<DateTime> Now
+    {
+      get => _now;
+      set => _now = value ?? throw new ArgumentNullException(nameof(value));
+    }
+
     /// <summary>
     /// <c>(forget-undos:)</c>: erases turns from the start of the timeline, so
     /// they can't be undone to, as reference's <c>State.forgetUndos</c> does. A
@@ -1359,6 +1373,7 @@ namespace Harlowe.Runtime
         ctx.ForgetVisits = ForgetVisits;
         ctx.DebugMode = () => _settingsInForce.DebugMode;
         ctx.PageUrl = () => _settingsInForce.PageUrl;
+        ctx.Now = () => _log.Recall(_now);
         ctx.RequestUrl = request => _log.Recall(() => { _urls.Add(request); return true; });
         ctx.MockVisits = names => _present.MockVisits = names;
         ctx.MockTurns = count => _present.MockTurns = count;
@@ -2136,6 +2151,7 @@ namespace Harlowe.Runtime
             hook.Stopped = true;
             _liveContext.LiveHooks.Remove(hook);
             rendered |= Rendering.RenderNodes.InsertBefore(_liveRoot, hook.Node, new Rendering.RenderErrorNode { Message = verdict.ErrorMessage });
+            _liveRoot.ErrorShown?.Invoke();
             continue;
           }
           if (!verdict.AsBool) continue;

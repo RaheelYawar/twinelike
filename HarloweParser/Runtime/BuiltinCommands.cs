@@ -20,13 +20,13 @@ namespace Harlowe.Runtime
     /// <summary>The changer applies to the hooks the command reveals.</summary>
     Reveals,
 
-    /// <summary>A command that changes passage. It takes the changer's passage transitions and ignores the rest, even an <c>(if: false)</c>.</summary>
+    /// <summary>A command that changes passage, or <c>(animate:)</c> and two that show nothing. It takes the changer's transitions and ignores the rest, even an <c>(if: false)</c>.</summary>
     Moves,
 
     /// <summary>A command that can't have changers attached.</summary>
     Refuses,
 
-    /// <summary>An assignment, which runs when it's evaluated and can't be stored or take a changer.</summary>
+    /// <summary>An assignment or <c>(assert:)</c>, which runs when it's evaluated and can't be stored or take a changer.</summary>
     Operation,
   }
 
@@ -58,11 +58,12 @@ namespace Harlowe.Runtime
       Alias(table, "alert", "dialog");
       Add(table, CommandRole.Reveals, "show", "rerun");
       Add(table, CommandRole.Moves, "go-to", "redirect", "click-goto", "click-undo",
-        "mouseover-goto", "mouseover-undo", "mouseout-goto", "mouseout-undo", "doubleclick-goto", "doubleclick-undo");
+        "mouseover-goto", "mouseover-undo", "mouseout-goto", "mouseout-undo", "doubleclick-goto", "doubleclick-undo",
+        "animate", "assert-exists", "ignore");
       Add(table, CommandRole.Refuses, "load-game", "change", "enchant", "hide", "stop", "seed", "forget-undos", "forget-visits", "mock-visits", "mock-turns", "restart",
-        "open-url", "goto-url");
+        "open-url", "goto-url", "debug");
       Alias(table, "reload", "restart");
-      Add(table, CommandRole.Operation, "set", "put", "move", "unpack");
+      Add(table, CommandRole.Operation, "set", "put", "move", "unpack", "assert");
       return table;
     }
 

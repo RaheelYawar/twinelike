@@ -168,6 +168,12 @@ namespace Harlowe.Runtime
     /// <summary>True when a <c>(verbatim:)</c> is part of this changer.</summary>
     internal bool IsVerbatim => BuildDescriptor().Verbatim;
 
+    /// <summary>True when an <c>(after-error:)</c> is part of this changer.</summary>
+    internal bool AwaitsError => BuildDescriptor().AwaitsError;
+
+    /// <summary>What the <c>(append-with:)</c> family in this changer adds to a hook's contents.</summary>
+    internal List<ContentPatch> Content => BuildDescriptor().Content;
+
     /// <summary>True when a <c>(collapse:)</c> is part of this changer.</summary>
     internal bool Collapses => BuildDescriptor().Collapses;
 
@@ -208,14 +214,15 @@ namespace Harlowe.Runtime
     /// and the like: reference's <c>canEnchant</c>, which is false for a
     /// <c>(replace:)</c> or its kin and for <c>(link-reveal-goto:)</c>, alone or
     /// in a composition. Other links and clicks are let through and do nothing
-    /// there, as in 3.3.9 (measured), though its article says otherwise.
+    /// there, as in 3.3.9 (measured), though its article says otherwise. The
+    /// <c>(append-with:)</c> family is refused too.
     /// </summary>
     public bool CanEnchant
     {
       get
       {
         for (int i = 0; i < _patches.Count; i++)
-          if (_patches[i] is RevisionPatch || _patches[i] is InteractionPatch click && click.Interaction.ThenGoto != null) return false;
+          if (_patches[i] is RevisionPatch || _patches[i] is ContentPatch || _patches[i] is InteractionPatch click && click.Interaction.ThenGoto != null) return false;
         return true;
       }
     }
@@ -461,13 +468,13 @@ namespace Harlowe.Runtime
     }
 
     /// <summary>
-    /// A <c>(live:)</c> or <c>(after:)</c> hook's render when its time comes:
+    /// A <c>(live:)</c>, <c>(after:)</c> or <c>(after-error:)</c> hook's render when its time comes:
     /// the rest of the changer applies, and the hook shows even if a condition
     /// in it was false, as reference's <c>runLiveHook</c> forces its descriptor
     /// enabled. <paramref name="output"/> writes into <paramref name="hook"/>,
     /// which is on <paramref name="root"/> and takes the styles itself.
     /// </summary>
-    internal void ApplyLive(RenderHookNode hook, RenderRoot root, IRenderOutput output, System.Action<IRenderOutput> renderHook, MacroContext ctx)
+    internal void ApplyLive(RenderHookNode hook, RenderRoot root, IRenderOutput output, System.Action<IRenderOutput> renderHook, MacroContext ctx, bool passesReplace)
     {
       var descriptor = ForRun(ctx, out string error).BuildDescriptor();
       if (error != null) output.Error(error);
@@ -477,7 +484,7 @@ namespace Harlowe.Runtime
         StyleFilled(hook, descriptor.Styles, root, ctx);
         descriptor.Styles.Clear();
       }
-      descriptor.PassesReplace = true;
+      descriptor.PassesReplace = passesReplace;
       Execute(descriptor, output, renderHook, ctx, false, new OwnHook(hook));
     }
 
@@ -1220,6 +1227,9 @@ namespace Harlowe.Runtime
       styles.Clear();
       styles.Add(merge.Result());
     }
+
+    /// <summary>The transition fields composed into it, or null.</summary>
+    internal StyleSpec Transition => BuildDescriptor().Transition;
 
     /// <summary>The passage transitions it gives a command that changes passage, which reads nothing else of it, an <c>(if: false)</c> included.</summary>
     internal PassageMove PassageMove()

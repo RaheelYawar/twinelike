@@ -211,7 +211,8 @@ namespace Harlowe.Runtime.Macros
         registry.Register(new TransitionMacro(prefix + "-skip", TransitionField.Skip));
       }
       registry.Register(new FindMacro());
-      registry.Register(new AllPassMacro());
+      registry.Register(new AllPassMacro("all-pass"));
+      registry.Register(new AllPassMacro("pass"));
       registry.Register(new AlteredMacro());
       registry.Register(new DmAlteredMacro("dm-altered"));
       registry.Register(new DmAlteredMacro("datamap-altered"));
@@ -290,6 +291,21 @@ namespace Harlowe.Runtime.Macros
       registry.Register(new EventMacro());
       registry.Register(new MoreMacro());
       registry.Register(new StopMacro());
+      registry.Register(new AnimateMacro());
+      registry.Register(new ContentMacro("append-with", RevisionMode.Append));
+      registry.Register(new ContentMacro("prepend-with", RevisionMode.Prepend));
+      registry.Register(new ContentMacro("replace-with", RevisionMode.Replace));
+      registry.Register(DateMacro.Date());
+      registry.Register(DateMacro.Time());
+      registry.Register(DateMacro.Weekday());
+      registry.Register(DateMacro.Monthday());
+      registry.Register(new TestChangerMacro("test-true", shows: true));
+      registry.Register(new TestChangerMacro("test-false", shows: false));
+      registry.Register(new IgnoreMacro());
+      registry.Register(new AssertMacro());
+      registry.Register(new AssertExistsMacro());
+      registry.Register(new AfterErrorMacro());
+      registry.Register(new DebugMacro());
     }
   }
 }

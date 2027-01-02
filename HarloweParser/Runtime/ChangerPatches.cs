@@ -193,6 +193,50 @@ namespace Harlowe.Runtime
     public override int GetHashCode() => -2;
   }
 
+  /// <summary>Patch produced by <c>(test-true:)</c> and <c>(test-false:)</c>, which overrides what came before it.</summary>
+  public class EnabledPatch : IChangerPatch
+  {
+    public bool Value;
+
+    public void Apply(HookDescriptor descriptor) => descriptor.Enabled = Value;
+
+    public override bool Equals(object obj) => obj is EnabledPatch other && other.Value == Value;
+
+    public override int GetHashCode() => Value ? -7 : -8;
+  }
+
+  /// <summary>Patch produced by <c>(after-error:)</c>.</summary>
+  public class AfterErrorPatch : IChangerPatch
+  {
+    public void Apply(HookDescriptor descriptor)
+    {
+      descriptor.Enabled = false;
+      descriptor.AwaitsError = true;
+    }
+
+    public override bool Equals(object obj) => obj is AfterErrorPatch;
+
+    public override int GetHashCode() => -9;
+  }
+
+  /// <summary>Patch produced by <c>(append-with:)</c> and its kin: markup that joins the hook's contents, or replaces them.</summary>
+  public class ContentPatch : IChangerPatch
+  {
+    public RevisionMode Mode;
+
+    /// <summary>The markup as written.</summary>
+    public string Source;
+
+    /// <summary>The same, parsed.</summary>
+    public List<Ast.Body.IBodyNode> Children;
+
+    public void Apply(HookDescriptor descriptor) => descriptor.Content.Add(this);
+
+    public override bool Equals(object obj) => obj is ContentPatch other && other.Mode == Mode && other.Source == Source;
+
+    public override int GetHashCode() => ((int)Mode * 397) ^ (Source?.GetHashCode() ?? 0);
+  }
+
   /// <summary>Patch produced by <c>(verbatim:)</c>: the hook shows its source as text, as reference's <c>d.verbatim = true</c> does.</summary>
   public class VerbatimPatch : IChangerPatch
   {

@@ -3,7 +3,7 @@ using System.Collections.Generic;
 namespace Harlowe.Runtime.Macros
 {
   /// <summary>
-  /// <c>(all-pass: where-lambda, items...)</c>. True iff the lambda's
+  /// <c>(all-pass: where-lambda, items...)</c> or <c>(pass:)</c>. True iff the lambda's
   /// <c>where</c> clause is <c>true</c> for every item. Empty input is
   /// vacuously true, matching Harlowe's documented behaviour.
   /// Every item goes through the lambda, as reference's
@@ -12,14 +12,16 @@ namespace Harlowe.Runtime.Macros
   /// </summary>
   public class AllPassMacro : IMacro
   {
-    public string Name => "all-pass";
+    public AllPassMacro(string name) { Name = name; }
+
+    public string Name { get; }
     public int MinArgs => 1;
     public int MaxArgs => -1;
 
     public HarloweValue Invoke(List<HarloweValue> args, MacroContext context)
     {
       if (args[0].Kind != HarloweValueKind.Lambda)
-        return HarloweValue.OfError("(all-pass:) first argument must be a lambda");
+        return HarloweValue.OfError($"({Name}:) first argument must be a lambda");
       var clauseError = LambdaArgs.CheckClauses(Name, args, 0, "where");
       if (clauseError != null) return clauseError;
 

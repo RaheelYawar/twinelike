@@ -106,6 +106,12 @@ namespace Harlowe.Runtime
     /// <summary>Whether a click or hover on something else on the page is among the <see cref="Interactions"/>, which holds the hook back until then.</summary>
     internal bool AwaitsEvent => Interactions.Exists(spec => spec.LinkText == null);
 
+    /// <summary>Set by <c>(after-error:)</c>: the hook waits for an error to show.</summary>
+    public bool AwaitsError;
+
+    /// <summary>What the <c>(append-with:)</c> family adds to the hook's contents, in the order composed.</summary>
+    public List<ContentPatch> Content = new List<ContentPatch>();
+
     /// <summary>
     /// Set by <c>(verbatim:)</c>: the hook shows its source as plain text
     /// instead of rendering it, and a command shows what it would print.
