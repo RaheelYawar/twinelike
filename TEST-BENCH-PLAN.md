@@ -19,9 +19,9 @@ The other suites' counts are in `tools/cases/expected.json`.
 
 ## What to build, in order
 
-### 1. A result for each case (S)
+### 1. A reason for each miss (S)
 
-CI runs the bench on a normal, a trimmed and a Native AOT build, and fails when a suite matches fewer cases than before. That counts matches per suite, so one gain can hide one loss. Recording each case's result would catch that, with a reason beside each deliberate mismatch.
+`tools/cases/misses.json` lists every case that doesn't match, so one that stops matching fails the run. Most still have the reason `""`. Give each the divergence that explains it, or fix it.
 
 ### 2. The rest of Unity (S)
 

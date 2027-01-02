@@ -20,7 +20,7 @@ You need the .NET 10 SDK and Node 20 or newer.
 node tools/bench/verify.mjs
 ```
 
-This builds the probe, runs every case set in `cases/suites.json` and prints how many cases match real Harlowe, with the first few that don't. It needs no browser and no network. A suite that matches or compares fewer cases than `cases/expected.json` records fails the run. When a change earns more matches, or a deliberate one costs some, record the new counts with `--update`, and record a deliberate loss in `MACRO-DIVERGENCES.md`. Each run's output is kept in `.cache/last`, so the next run also says how many results changed, matching or not. The last digits of long decimals don't count, because they come from each platform's maths library.
+This builds the probe, runs every case set in `cases/suites.json` and prints how many cases match real Harlowe, with the first few that don't. It needs no browser and no network. A suite that matches or compares fewer cases than `cases/expected.json` records fails the run, and so does a case that doesn't match and isn't in `cases/misses.json`, so a gain can't hide a loss. When a change earns more matches, or a deliberate one costs some, record both with `--update`, and record a deliberate loss in `MACRO-DIVERGENCES.md`. `misses.json` lists case numbers by reason, such as `#68` for a divergence, and `--update` keeps the reasons. Add new cases at the end of a set, or the numbers move. Each run's output is kept in `.cache/last`, so the next run also says how many results changed, matching or not. The last digits of long decimals don't count, because they come from each platform's maths library.
 
 | Flag | Adds |
 |---|---|

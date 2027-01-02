@@ -46,9 +46,9 @@ jobs:
         run: dotnet pack Twinelike.csproj -c Release --no-build -o ./nupkg
 
   # Compares the library with real Harlowe's recorded output, and fails when a
-  # suite matches fewer cases than tools/cases/expected.json has. The trimmed and
-  # Native AOT builds stand in for engines that strip and compile ahead of time;
-  # each has to give what the normal run before it gave.
+  # case stops matching. The trimmed and Native AOT builds stand in for engines
+  # that strip and compile ahead of time; each has to give what the normal run
+  # before it gave.
   bench:
     name: Bench
     runs-on: ubuntu-latest

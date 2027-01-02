@@ -5,8 +5,9 @@
 //                        [--player <program> [-- <its own arguments>]]
 //
 // Each suite prints how many cases match. A suite that matches or compares
-// fewer than tools/cases/expected.json records fails the run; --update records
-// the new counts instead. Each run's output is kept in .cache/last, so the next
+// fewer than tools/cases/expected.json records fails the run, and so does a case
+// that doesn't match and isn't in tools/cases/misses.json; --update records the
+// new counts and misses instead. Each run's output is kept in .cache/last, so the next
 // run also says how many results changed, matching or not. --publish plays them
 // on a probe with unused code stripped, or compiled ahead of time as well, as
 // game engines ship, and fails if one result differs from the last normal run.
@@ -16,6 +17,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { changedBetween, compareSet, describeCase } from './lib/compare.mjs';
+import { compareMisses, updateMisses, writeMisses } from './lib/misses.mjs';
 import { ratchet } from './lib/ratchet.mjs';
 import { CACHE, CASES, FEATURE_COVERAGE, PROBE_DLL, PROBE_PROJECT } from './lib/paths.mjs';
 
@@ -32,6 +34,7 @@ const section = title => console.log(`\n=== ${title} ===`);
 const published = valueOf('--publish', null);
 if (published && !['trimmed', 'aot'].includes(published)) { console.error('--publish takes trimmed or aot'); process.exit(2); }
 const player = valueOf('--player', null);
+if ((published || player) && args.includes('--update')) { console.error('--update records a normal run, not a published one or a player'); process.exit(2); }
 // A build other than the normal one, which has to give the same results.
 const other = player ? 'player' : published;
 const publishDir = join(CACHE, 'publish', published ?? '');
@@ -89,6 +92,9 @@ if (!player && !args.includes('--no-build')) {
 
 const expectedFile = join(CASES, 'expected.json');
 const expected = existsSync(expectedFile) ? readJson(expectedFile) : {};
+const missesFile = join(CASES, 'misses.json');
+const recordedMisses = existsSync(missesFile) ? readJson(missesFile) : {};
+const misses = {};
 const counts = {};
 let failed = false;
 
@@ -104,7 +110,8 @@ await atOnce(suites.flatMap(suite => suite.sets.map(set => ({ suite, set }))), a
 });
 for (const suite of suites) {
   let compared = 0, matched = 0, skipped = 0, changed = 0;
-  const lines = [];
+  const lines = [], newLines = [], added = [];
+  let gone = 0, unexplained = 0;
   for (const set of suite.sets) {
     const { cases: casesFile, ours: outFile } = filesOf(suite, set);
     const lastOnly = existsSync(join(CASES, suite.suite, `${set}.real-last.json`));
@@ -118,16 +125,25 @@ for (const suite of suites) {
     if (delta) changed += delta;
     if (!other) copyFileSync(outFile, lastFile);
     else if (delta === null) throw new Error(`nothing to compare ${suite.suite} ${set} with: run without --publish or --player first`);
+    const key = `${suite.suite}/${set}`, news = compareMisses(recordedMisses[key], r.differ);
+    misses[key] = updateMisses(recordedMisses[key], r.differ);
+    for (const i of news.added) added.push(`${set} #${i}`);
+    gone += news.gone.length;
+    unexplained += misses[key]['']?.length ?? 0;
     for (const i of r.differ) {
-      if (lines.length >= show) break;
-      lines.push(`   ${set} #${i} ${JSON.stringify(describeCase(cases[i])).slice(0, 160)}\n      real ${JSON.stringify(real[i]).slice(0, 200)}\n      ours ${JSON.stringify(ours[i]).slice(0, 200)}`);
+      const to = news.added.includes(i) ? newLines : lines;
+      if (to.length >= show) continue;
+      to.push(`   ${set} #${i} ${JSON.stringify(describeCase(cases[i])).slice(0, 160)}\n      real ${JSON.stringify(real[i]).slice(0, 200)}\n      ours ${JSON.stringify(ours[i]).slice(0, 200)}`);
     }
   }
   const verdict = ratchet(suite.suite, matched, compared, counts, expected);
-  if (verdict.failed || (other && changed)) failed = true;
+  if (verdict.failed || added.length || (other && changed)) failed = true;
   const pct = compared ? ` (${(100 * matched / compared).toFixed(2)}%)` : '';
   console.log(`${suite.suite.padEnd(14)} ${matched} of ${compared} match${pct}${skipped ? `, ${skipped} not comparable` : ''}${changed ? `, ${changed} ${other ? 'DIFFERENT from a normal build' : 'changed since the last run'}` : ''}${verdict.note}`);
-  for (const l of lines) console.log(l);
+  if (added.length) console.log(`   NOT MATCHING, and not in misses.json: ${added.slice(0, 20).join(', ')}${added.length > 20 ? ` and ${added.length - 20} more` : ''}`);
+  if (gone) console.log(`   recorded misses that match now: ${gone}`);
+  if (unexplained) console.log(`   misses with no reason recorded: ${unexplained}`);
+  for (const l of [...newLines, ...lines].slice(0, show)) console.log(l);
 }
 
 if (flag('--fuzz')) {
@@ -195,8 +211,15 @@ if (flag('--specs')) {
 if (args.includes('--update')) {
   const merged = { ...expected, ...counts };
   writeFileSync(expectedFile, JSON.stringify(merged, null, 2) + '\n');
-  console.log(`\nrecorded the counts in ${expectedFile}`);
+  const inOrder = {};
+  for (const suite of readJson(join(CASES, 'suites.json')))
+    for (const set of suite.sets) {
+      const key = `${suite.suite}/${set}`;
+      inOrder[key] = misses[key] ?? recordedMisses[key] ?? {};
+    }
+  writeFileSync(missesFile, writeMisses(inOrder));
+  console.log(`\nrecorded the counts in ${expectedFile} and the misses in ${missesFile}`);
 } else if (failed) {
-  console.log('\nFAILED: a suite matches or compares fewer cases than recorded, or a fuzz, hang or stack check failed.');
+  console.log('\nFAILED: a suite matches or compares fewer cases than recorded, a case stopped matching, or a fuzz, hang or stack check failed.');
 }
 process.exit(failed && !args.includes('--update') ? 1 : 0);

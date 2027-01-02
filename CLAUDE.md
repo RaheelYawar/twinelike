@@ -12,7 +12,7 @@ A C# library (netstandard2.0) for parsing and running Twine/Harlowe interactive 
 ## Build & Run
 - **Framework:** Library targets `netstandard2.0` for maximum consumer reach (Unity 2018.1+, Godot 3/4, .NET Framework 4.6.1+, .NET 5+, Mono, Xamarin). Test project multi-targets `net48` + `net10.0`. Both SDK-style csprojs.
 - **Build:** `dotnet build Twinelike.sln` (no warnings: broken doc-comment references count). **Test:** `dotnet test Twinelike.sln`.
-- **Against real Harlowe:** `node tools/bench/verify.mjs` after any runtime change. It needs no browser or network, and fails when a suite matches fewer cases than `tools/cases/expected.json` records.
+- **Against real Harlowe:** `node tools/bench/verify.mjs` after any runtime change. It needs no browser or network, and fails when a case stops matching: `tools/cases/expected.json` has the counts and `misses.json` the known misses.
 - **Output:** Library DLL (`twinelike.dll`) plus `twinelike.xml` — `AssemblyName` is lower-case `twinelike` (avoids case-sensitive-filesystem breakage on Linux CI / IL2CPP). The NuGet `PackageId` stays PascalCase `Twinelike`; the in-code namespace stays `Harlowe.*`.
 - The library csproj sits at the repo root and uses `<DefaultItemExcludes>` to keep it from globbing the test and tools folders.
 
