@@ -104,6 +104,59 @@ namespace Harlowe.Runtime.Macros
   }
 
   /// <summary>
+  /// <c>(link-reveal-goto: text, [passage], [changer])</c>: a link that runs its
+  /// hook and then goes to the passage, unless the hook has moved the story
+  /// itself. The passage is found as a <c>(link-goto:)</c>'s is, and one that
+  /// doesn't exist leaves a broken link in the hook's place
+  /// (<c>link-reveal-goto</c> in <c>ts/macrolib/links.ts</c>).
+  /// </summary>
+  public class LinkRevealGotoMacro : IMacro
+  {
+    public string Name => "link-reveal-goto";
+    public int MinArgs => 1;
+    public int MaxArgs => 3;
+
+    public HarloweValue Invoke(List<HarloweValue> args, MacroContext context)
+    {
+      var error = LinkMacroSupport.ValidateText(args[0], "(link-reveal-goto:)", out var text);
+      if (error != null) return error;
+
+      string passage = string.Empty;
+      int next = 1;
+      if (args.Count > next && args[next].Kind == HarloweValueKind.String) passage = args[next++].AsString;
+      Changer armChanger = null;
+      if (args.Count > next)
+      {
+        var v = args[next++];
+        if (v.Kind != HarloweValueKind.Changer)
+          return HarloweValue.OfError($"(link-reveal-goto:) requires a passage name String and then a changer after its text, got {v.Kind}");
+        if (!v.AsChanger.CanEnchant)
+          return HarloweValue.OfError("The changer given to (link-reveal-goto:) can't be (or include) a revision, enchantment, or interaction changer like (replace:), (click:), or (link:).");
+        armChanger = v.AsChanger;
+      }
+      if (args.Count > next) return HarloweValue.OfError("(link-reveal-goto:) takes one changer, after the passage name.");
+
+      if (passage.Length == 0) passage = text;
+      bool exact = passage == text && context.PassageExists != null && context.PassageExists(text);
+      if (!exact && context.Invoker is MacroRegistry registry)
+      {
+        passage = BodyRenderer.ResolveTarget(passage, registry, context, out string problem);
+        if (problem != null) return HarloweValue.OfError(problem);
+      }
+      return HarloweValue.OfChanger(Changer.FromInteraction(new InteractionSpec
+      {
+        Kind = InteractionKind.Click,
+        Once = true,
+        LinkText = text,
+        LinkIsVerbatim = exact,
+        ThenGoto = passage,
+        RevealMode = RevisionMode.Append,
+        ArmChanger = armChanger
+      }));
+    }
+  }
+
+  /// <summary>
   /// <c>(link-undo: text, [alt])</c>. Renders a link-shaped armed label that
   /// undoes the current turn when activated — the label-only sibling of the
   /// <c>(link:)</c> changers, dispatched through the same undo branch as

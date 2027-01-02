@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- **`(link-reveal-goto:)`**, as in 3.3.9. `(link-reveal-goto: "Take it", "Hall")[(set: $has to true)]` runs its hook and then goes to the passage, after any dialog the hook opens, unless the hook moved the story itself. `GetBrokenLinks()` sees its passage.
+- **Double clicks and `(action:)`**, as in 3.3.9: `(doubleclick-replace:)`, `-append`, `-prepend`, `-goto` and `-undo`, and `(link: "x", (action: "mouseover"))[text]`, which takes `"click"`, `"doubleclick"`, `"mouseover"` or `"mouseout"`. **For hosts:** `InteractiveRegion.Kind` can be the new `InteractionKind.DoubleClick`. On a passage link or a `(cycling-link:)`, which go on taking clicks too, `StyleSpec.LinkAction` says what else follows the link.
+- **`(open-url:)`, `(goto-url:)` and `(page-url:)`.** **For hosts:** `RenderResult.Urls` has the addresses a story asked to open since the last result. They're the story's own text, so check them before opening any from a story you don't trust. Set `StorySession.PageUrl` to what `(page-url:)` should give.
 - **`(char-style:)`, `(line-style:)`, `(link-style:)` and `(enchant-in:)`**, as in 3.3.9. They style each character, line or link of the hook they're attached to, or any hook or text in it, and what's added to it later. With a `via` lambda each one can look different: `(char-style: via (opacity: pos / 10))[text]`. **For hosts:** nothing new to handle, but each styled character is a style layer of its own.
 - **More hook references.** `?a + ?b`, `?a's chars`, `?a's lines`, `?a's links`, `?a's visited`, `?a's (2)`, `?a's 2ndtolast`, `?a's (a: 1, 3)`, `1st of ?a` and `(hooks-named: "a")`, as in 3.3.9, in every macro that takes a hook name. They were errors. In a lambda, `it` is the one match. In C#, `HookNameValue.Steps` holds `HookStep`s, and `HookRefNode` is only the name.
 - **Maths and colour macros.** `(sqrt:)`, `(pow:)`, `(exp:)`, `(log:)`, `(log2:)`, `(log10:)`, `(sin:)`, `(cos:)`, `(tan:)`, `(lch:)`, `(lcha:)`, `(mix:)`, `(complement:)` and `(palette:)`, and a colour's `lch`, as in 3.3.9. The last digit of a result can differ from a browser's.
@@ -76,6 +79,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- **A false condition before a link or `(click:)`** no longer stops it, as in 3.3.9. In `(if: false)+(link: "x")[y]` the link shows, and using it shows nothing. In `(if: false)+(click: ?a)[y]` the click shows the hook anyway. An `(else:)` after a `(click:)` hook now shows its own, since the hook is still hidden.
+- **A used `(link-reveal:)` is plain text** under a dialog its hook opens. It still looked like a link.
 - **`(for:)` works with links and clicks.** `(for: each _i, 1, 2)+(link: "x")[_i]` shows one link, which reveals every pass, as in 3.3.9. It was an error. One hook holds all the passes of a loop, so `(append:)` to it adds once.
 - **A story holding infinity or NaN can be saved**, and a load gives them back. They come from overflow, such as `1e308 * 10` or `(log: 0)`, and the save failed.
 - **A string target runs on across line breaks**, as in 3.3.9: `(replace: "xy")` finds an `x` at the end of a line and a `y` at the start of the next.

@@ -1,0 +1,23 @@
+[
+"(open-url:)",
+"(open-url: 2)",
+"(open-url: \"a\",\"b\")",
+"(goto-url: 2)",
+"(goto-url: \"#x\")y",
+"(page-url: 1)",
+"(print: (page-url:) is a string)",
+"(print: (datatype: (page-url:)))",
+"(text-style:\"bold\")(open-url: 2)",
+"(text-style:\"bold\")(goto-url: \"#x\")",
+"(text-style:\"bold\")+(goto-url: \"#x\")",
+"(set: $x to (goto-url: \"#x\"))[$x]",
+"(set: $x to (goto-url: \"#x\"))(print: $x is a command)",
+"(set: $x to (open-url: \"#x\"))(source: $x)",
+"(print: (goto-url: \"#x\"))",
+"(goto-url: \"#x\")[h]",
+"(if: false)(goto-url: \"#x\")",
+"(link: \"x\")[(goto-url: \"#x\")]",
+"(output:)(goto-url: \"#x\")",
+"(goto-url: \"\")z",
+"(open-url: \"#a\" + 2)"
+]

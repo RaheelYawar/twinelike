@@ -138,11 +138,13 @@ namespace Harlowe.Runtime
   {
     public readonly bool DebugMode;
     public readonly int MaxDisplayDepth;
+    public readonly string PageUrl;
 
-    public HostSettings(bool debugMode, int maxDisplayDepth)
+    public HostSettings(bool debugMode, int maxDisplayDepth, string pageUrl)
     {
       DebugMode = debugMode;
       MaxDisplayDepth = maxDisplayDepth;
+      PageUrl = pageUrl;
     }
   }
 

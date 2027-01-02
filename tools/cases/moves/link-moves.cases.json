@@ -1,0 +1,9 @@
+[
+{"source":"(link-reveal-goto: \"go\", \"b\")[q]","step":"click"},
+{"source":"(t8n-depart: \"dissolve\")+(link-reveal-goto: \"go\", \"b\")[q]","step":"click"},
+{"source":"(link-reveal-goto: \"go\", \"b\")+(t8n-arrive: \"slideleft\")+(t8n-time: 300ms)[q]","step":"click"},
+{"source":"(link-reveal-goto: \"go\", \"b\", (t8n-depart: \"dissolve\"))[q]","step":"click"},
+{"source":"(link-reveal-goto: \"go\", \"b\")[(t8n-depart: \"slideup\")(goto: \"c\")]","step":"click"},
+{"source":"(t8n: \"dissolve\")+(link-reveal-goto: \"go\", \"b\")[q]","step":"click"},
+{"source":"(t8n-depart: \"dissolve\")(doubleclick-goto: \"x\", \"b\")x","step":"click"}
+]

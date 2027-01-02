@@ -125,6 +125,19 @@ namespace Harlowe.Runtime
     public override int GetHashCode() => Fields?.GetHashCode() ?? 0;
   }
 
+  /// <summary>Patch produced by <c>(action:)</c>. The last one counts.</summary>
+  public class ActionPatch : IChangerPatch
+  {
+    /// <summary>What the player does to the link.</summary>
+    public InteractionKind Kind;
+
+    public void Apply(HookDescriptor descriptor) => descriptor.Action = Kind;
+
+    public override bool Equals(object obj) => obj is ActionPatch other && other.Kind == Kind;
+
+    public override int GetHashCode() => (int)Kind;
+  }
+
   /// <summary>Patch produced by <c>(live:)</c>. Reference's <c>d.data.live = {delay}</c>.</summary>
   public class LivePatch : IChangerPatch
   {
@@ -351,7 +364,7 @@ namespace Harlowe.Runtime
       if (a.Mode != b.Mode) return false;
       if (a.Once != b.Once) return false;
       if (a.StringTarget != b.StringTarget) return false;
-      if (a.LinkText != b.LinkText) return false;
+      if (a.LinkText != b.LinkText || a.ThenGoto != b.ThenGoto) return false;
       if (a.RevealMode != b.RevealMode) return false;
       if (a.HookTarget == null || b.HookTarget == null)
         return a.HookTarget == b.HookTarget;

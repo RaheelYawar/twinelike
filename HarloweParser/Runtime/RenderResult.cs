@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace Harlowe.Runtime
@@ -36,6 +37,15 @@ namespace Harlowe.Runtime
     /// beside the story back too.
     /// </summary>
     public bool Restarted;
+
+    /// <summary>
+    /// The addresses <c>(open-url:)</c> and <c>(goto-url:)</c> asked to open
+    /// since the last result, in order, for the host to open as it sees fit.
+    /// Never null, and usually empty. See <see cref="UrlRequest"/> about
+    /// stories you don't trust. Showing a passage again, after an undo or a
+    /// load, asks again, as in Harlowe.
+    /// </summary>
+    public IReadOnlyList<UrlRequest> Urls = Array.Empty<UrlRequest>();
 
     /// <summary>
     /// The dialog that's open over this page, which has to be answered before

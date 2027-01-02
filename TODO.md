@@ -32,7 +32,7 @@ Much of a host isn't engine code: which style wins, CSS colours, animation keyfr
 
 ## Macros still missing
 
-These are the 65 names 3.3.9 has and Twinelike lacks, aliases included. Each is an in-prose error today.
+These are the 60 names 3.3.9 has and Twinelike lacks, aliases included. Each is an in-prose error today.
 
 | Family | Macros | What it takes |
 |---|---|---|
@@ -40,7 +40,7 @@ These are the 65 names 3.3.9 has and Twinelike lacks, aliases included. Each is 
 | Colour | `(gradient:)`, `(stripes:)` | Gradients need a value of their own and a background that isn't a URL, which would also let `(bg:)` take a CSS gradient string |
 | String patterns | The `(p:)` family, `(str-find:)`, `(digit-format:)` | A `Pattern` value, which `(unpack:)` patterns and datatypes in `(split:)`, `(trimmed:)` and `(str-replaced:)` also wait for |
 | Dates | `(current-date:)`, `(current-time:)`, `(monthday:)`, `(weekday:)` | A date the host can set, so replays and tests repeat |
-| Links and pages | `(link-reveal-goto:)`, `(link-fullscreen:)`, `(checkbox-fullscreen:)`, `(goto-url:)`, `(open-url:)`, `(page-url:)`, `(scroll:)`, `(action:)`, and `(doubleclick-replace:)`, `-append`, `-prepend`, `-goto`, `-undo` | Mostly small. URLs, scrolling and full screen are requests to the host |
+| The window | `(link-fullscreen:)`, `(checkbox-fullscreen:)`, `(scroll:)` | Requests to the host. `(scroll:)` also needs the place of a hook in the output |
 | Sidebar | `(icon-undo:)`, `(icon-redo:)`, `(icon-restart:)`, `(icon-counter:)`, `(icon-fullscreen:)` | Low priority: a host draws its own buttons from `CanUndo` and `CanRedo`. `?sidebar` picks nothing |
 | Storylets | `(storylet:)`, `(open-storylets:)`, `(link-storylet:)`, `(exclusivity:)`, `(urgency:)`, `(metadata:)` | Reading each passage's declarations before the story starts |
 | Revision | `(append-with:)`, `(prepend-with:)`, `(replace-with:)` | The existing revision pass |
@@ -54,6 +54,7 @@ None is known to break a real story. Of the divergences, #48 and #67 are the one
 |---|---|---|
 | `(for: each _a, 1, 2)+(for: each _b, 3, 4, 5)[_a _b;]` | `1 3;2 4;`: loops run side by side, as often as the shortest | The later loop replaces the earlier, so `_a` is an error |
 | `(link: "p")+(link: "q")[x]` | `p`, then `q`, then `x` | `q`, then `x`: the later link replaces the earlier |
+| `(link: "p")+(append: ?a)[x]`, or a `(click:)` with a revision | The text goes to `?a` once the link is used | Error |
 | `(for: each _i, 1, 2)[(move: _i into $k)_i]` | `_i` is an error once moved | `12` |
 | `(for: each _i, 1, 2)($m: 5)`, where `$m` takes a parameter | Runs once | Runs twice, as both do for a macro with no parameters |
 | `(change: ?a, (bg: red))\|a>[x]` | Red: while the passage renders, `(change:)` reaches later text and hooks too | Plain: it reaches what's before it, as `(replace:)` does |
@@ -84,7 +85,7 @@ The timings and stack sizes are from 2026-11-26 unless dated.
 - **Run the bench in CI, on .NET 10**, trimmed and Native AOT runs included: step 1 of `TEST-BENCH-PLAN.md`. .NET 8 left support on 2026-11-10.
 - **Release.** `CHANGELOG.md` has everything since 0.3.0 (2026-11-26) waiting under Unreleased.
 - **Pin a 3.3.9 source snapshot** beside the 4.0 one, since a Harlowe 3 bug report needs its own ground truth.
-- **Mark broken links in every recorder.** `record.mjs`'s `clicks`, `nav` and `live` don't add the error that `markup` gives a broken link, so a case with one can't match. None is committed yet.
+- **Mark broken links in every recorder.** `record.mjs`'s `clicks` and `live` don't add the error that `markup` gives a broken link, so a case with one can't match. None is committed yet.
 
 ## Decisions to make
 

@@ -68,8 +68,9 @@ namespace Twinelike.Cases
             return true;
           case "click":
             var link = At(at, e => e.Kind == BufferedRenderOutput.Kind.Link || e.Kind == BufferedRenderOutput.Kind.BeginLink
-              || (e.Kind == BufferedRenderOutput.Kind.BeginInteractive && e.Region.Kind == InteractionKind.Click));
+              || (e.Kind == BufferedRenderOutput.Kind.BeginInteractive && (e.Region.Kind == InteractionKind.Click || e.Region.IsLink)));
             if (link == null) return false;
+            if (link.Region != null && link.Region.Kind != InteractionKind.Click) return true;
             Show(link.Region != null ? _session.DispatchEvent(link.Region.Id) : _session.Goto(link.Target));
             return true;
           case "type":

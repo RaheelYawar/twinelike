@@ -207,15 +207,6 @@ namespace Harlowe.Tests.Runtime.Macros
     }
 
     [Fact]
-    public void Link_InsideFalseConditional_NothingArmedOrPlanted()
-    {
-      var session = Session("(if: false)+(link: \"L\")[y]");
-      var result = session.Render();
-      Assert.Equal(string.Empty, result.Text);
-      Assert.Equal(0, CountKind(result, BufferedRenderOutput.Kind.BeginInteractive));
-    }
-
-    [Fact]
     public void LinkChanger_StoredInVariable_Applies()
     {
       var session = Session("(set: $l to (link: \"GO\"))$l[content]");

@@ -39,6 +39,7 @@ namespace Harlowe.Runtime
         switch (name)
         {
           case "text-style":
+          case "action":
           case "transition":
           case "transition-depart":
           case "transition-arrive":
@@ -60,7 +61,7 @@ namespace Harlowe.Runtime
     }
 
     /// <summary>Reference's <c>insensitiveName</c> in <c>ts/utils.ts</c>: lower case, without underscores or hyphens.</summary>
-    private static string InsensitiveName(string name)
+    internal static string InsensitiveName(string name)
     {
       var lower = name.ToLowerInvariant();
       var sb = new System.Text.StringBuilder(lower.Length);

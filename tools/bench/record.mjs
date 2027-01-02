@@ -208,6 +208,7 @@ async function nav() {
         const clone = all[all.length - 1].cloneNode(true);
         clone.querySelectorAll('tw-sidebar,script,style').forEach(e => e.remove());
         clone.querySelectorAll('tw-error').forEach(e => e.replaceWith('⟦error⟧'));
+        clone.querySelectorAll('tw-broken-link').forEach(e => e.append('⟦error⟧'));
         // Harlowe writes a line break after each of these, which a browser never shows.
         clone.querySelectorAll('tw-align,tw-column').forEach(e => { if (e.nextSibling?.data?.startsWith('\n')) e.nextSibling.data = e.nextSibling.data.slice(1); });
         clone.querySelectorAll('br,tw-consecutive-br').forEach(e => e.replaceWith('\n'));
@@ -221,6 +222,15 @@ async function nav() {
           const links = all[all.length - 1].querySelectorAll('tw-link, .enchantment-link');
           if (!links[+click[1]]) { log.push('(no such link)'); continue; }
           links[+click[1]].click();
+        }
+        else if (/^<(double|hover|leave) (\d+)>$/.test(name)) {
+          const [, verb, at] = /^<(double|hover|leave) (\d+)>$/.exec(name);
+          const all = document.querySelectorAll('tw-story > tw-passage');
+          const any = 'tw-link, .enchantment-link, .enchantment-mouseover, .enchantment-mouseout, .enchantment-dblclick';
+          const el = [...all[all.length - 1].querySelectorAll(any)].filter(e => !e.querySelector(any))[+at];
+          if (!el) { log.push('(no such link)'); continue; }
+          const events = { double: ['click', 'click', 'dblclick'], hover: ['mouseover', 'mouseenter'], leave: ['mouseover', 'mouseenter', 'mouseout', 'mouseleave'] }[verb];
+          for (const type of events) el.dispatchEvent(new MouseEvent(type, { bubbles: type !== 'mouseenter' && type !== 'mouseleave', cancelable: true, view: window }));
         }
         else if (name === '<undo>') Engine.goBack();
         else if (name === '<redo>') Engine.goForward();

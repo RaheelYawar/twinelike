@@ -27,6 +27,13 @@ namespace Harlowe.Runtime
     /// </summary>
     public bool Enabled = true;
 
+    /// <summary>From <c>(action:)</c>: what the player does to a link this is given to, or null.</summary>
+    public InteractionKind? Action;
+
+    /// <summary>The passage transitions in <see cref="Transition"/>.</summary>
+    internal PassageMove PassageMove
+      => Transition == null ? Runtime.PassageMove.Plain : new PassageMove(Transition.TransitionDepart, Transition.TransitionArrive, Transition.TransitionTime);
+
     /// <summary>
     /// Styling layers, in the order the patches added them. Once every patch has
     /// run, <see cref="Changer"/> merges them into one, later styles winning, as
@@ -271,6 +278,12 @@ namespace Harlowe.Runtime
     /// the label.
     /// </summary>
     public string LinkText;
+
+    /// <summary>For <c>(link-reveal-goto:)</c>, the passage the link goes to once its hook has run, or null.</summary>
+    public string ThenGoto;
+
+    /// <summary>True when <see cref="LinkText"/> shows as written, being the name of the passage in <see cref="ThenGoto"/>.</summary>
+    public bool LinkIsVerbatim;
 
     /// <summary>
     /// How the dispatch splices each activation's render into the hook the

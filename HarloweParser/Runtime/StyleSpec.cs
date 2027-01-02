@@ -172,6 +172,16 @@ namespace Harlowe.Runtime
     /// </summary>
     public bool PassageLink;
 
+    /// <summary>
+    /// From <c>(action:)</c> on a passage link, a <c>(link-undo:)</c>,
+    /// <c>(link-show:)</c> or <c>(cycling-link:)</c>: what else the player can do
+    /// to the link in this layer, as well as click it, or null for nothing. Follow
+    /// the link or dispatch its region then, as for a click. For a
+    /// <c>(link:)</c> or a <c>(click:)</c>, <see cref="InteractiveRegion.Kind"/>
+    /// says it instead.
+    /// </summary>
+    public InteractionKind? LinkAction;
+
     /// <summary>From <c>(box:)</c>: the hook is a block of the given width, margin and height, or <c>null</c> when it isn't a box. A composed layer has a box or a float box, not both, and it already holds what the composition's buttons and alignments do to its width and margin.</summary>
     public BoxSpec Box;
 
@@ -271,7 +281,7 @@ namespace Harlowe.Runtime
       Box == null && FloatBox == null && Button == null &&
       BorderLines == null && BorderWidths == null && BorderColors == null && CornerRadius == null && Padding == null &&
       TextIndent == null && Rotations.Count == 0 &&
-      Hover == null && Css == null && (Effects == null || Effects.Count == 0) && HostStyles.Count == 0;
+      Hover == null && LinkAction == null && Css == null && (Effects == null || Effects.Count == 0) && HostStyles.Count == 0;
 
     public override bool Equals(object obj)
     {
@@ -311,6 +321,7 @@ namespace Harlowe.Runtime
           || Css != other.Css
           || WholePage != other.WholePage
           || PassageLink != other.PassageLink
+          || LinkAction != other.LinkAction
           || Rotations.Count != other.Rotations.Count
           || HostStyles.Count != other.HostStyles.Count)
         return false;
@@ -360,6 +371,7 @@ namespace Harlowe.Runtime
       h = (h * 397) ^ (Css?.GetHashCode() ?? 0);
       h = (h * 397) ^ WholePage.GetHashCode();
       h = (h * 397) ^ PassageLink.GetHashCode();
+      h = (h * 397) ^ LinkAction.GetHashCode();
       if (Effects != null)
       {
         h = (h * 397) ^ Effects.Count;
@@ -445,6 +457,7 @@ namespace Harlowe.Runtime
         Css = Css,
         WholePage = WholePage,
         PassageLink = PassageLink,
+        LinkAction = LinkAction,
       };
       for (int i = 0; i < Effects.Count; i++) copy.Effects.Add(Effects[i]);
       for (int i = 0; i < Rotations.Count; i++) copy.Rotations.Add(Rotations[i]);

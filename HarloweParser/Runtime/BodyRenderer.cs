@@ -1833,8 +1833,11 @@ namespace Harlowe.Runtime
       // Hidden, it keeps its own contents: reference stores the source without
       // (verbatim:), so a later (show:) renders it as usual.
       if (!shown) PlantHiddenHook(hook, collapses: changer.Collapses, empty: changer.LoopsOverNothing);
-      UpdateConditionalPairing(macroName, shown);
+      UpdateConditionalPairing(macroName, shown && Shows(changer));
     }
+
+    /// <summary>Whether a changer shows its hook, as an <c>(else:)</c> after it sees it: one waiting for a click hasn't shown, and a link has.</summary>
+    private static bool Shows(Changer changer) => changer.IsEnabled && (!changer.HasInteraction || changer.HasLinkInteraction);
 
     /// <summary>
     /// For a changer that doesn't simply render the hook where it's written,
@@ -1852,7 +1855,10 @@ namespace Harlowe.Runtime
       var written = whole.ViewOf ?? whole;
       // Waiting for a click is being hidden, in reference as here, unless there's a link to show.
       bool waits = changer.HasInteraction && !changer.HasLinkInteraction && !changer.LoopsOverNothing;
-      return new OwnHook(whole.Name, whole.Anchor, OriginalFor(written, whole.ViewCollapses), waits ? HiddenContentFor(written, null, changer.Collapses) : null);
+      return new OwnHook(whole.Name, whole.Anchor, OriginalFor(written, whole.ViewCollapses), waits ? HiddenContentFor(written, null, changer.Collapses) : null)
+      {
+        HiddenOnceUsed = changer.HasLinkInteraction && !changer.IsEnabled ? HiddenContentFor(written, null, changer.Collapses) : null
+      };
     }
 
     /// <summary>
@@ -1925,15 +1931,14 @@ namespace Harlowe.Runtime
     /// </summary>
     private void ApplyToHiddenHook(Changer changer, HookNode hook, string macroName)
     {
-      bool enabled = changer.IsEnabled;
-      UpdateConditionalPairing(macroName, enabled);
+      UpdateConditionalPairing(macroName, Shows(changer));
 
       if (changer.HasLinkInteraction)
       {
         PlantHiddenHook(hook, changer);
         return;
       }
-      if (!enabled || !changer.HasInteraction || !(_output is Rendering.RenderTreeBuilder builder))
+      if (!changer.HasInteraction || !(_output is Rendering.RenderTreeBuilder builder))
       {
         PlantHiddenHook(hook, collapses: changer.Collapses);
         return;

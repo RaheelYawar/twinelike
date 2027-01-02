@@ -1,0 +1,19 @@
+[
+{"source":"(link-reveal-goto: \"go\", \"b\")[(alert: \"hi\")]","do":["click 0","button 0"]},
+{"source":"(link-reveal-goto: \"go\", \"b\")[(alert: \"hi\")]","do":["click 0"]},
+{"source":"(link-reveal-goto: \"go\", \"b\")[x(confirm: bind $v, \"hi\")y]","do":["click 0","button 0"]},
+{"source":"(link-reveal-goto: \"go\", \"b\")[(alert: \"hi\")(goto: \"c\")]","do":["click 0","button 0"]},
+{"source":"(link-reveal-goto: \"go\", \"b\")[(alert: \"1\")(alert: \"2\")]","do":["click 0","button 0","button 0"]},
+{"source":"(alert: \"(link-reveal-goto: 'go', 'b')[in]\")","do":["click 0"]},
+{"source":"(alert: \"(link-reveal-goto: 'go', 'b')[in]\")","do":["click 0","button 0"]},
+{"source":"(alert: \"(link: 'go', (action: 'mouseover'))[in]\")","do":["click 0","button 0"]},
+{"source":"(link: \"x\")[(link-reveal-goto: \"go\", \"b\")[(prompt: \"n\", \"d\")]]","do":["click 0","click 0","button 0"]},
+{"source":"(link-reveal: \"go\")[(alert: \"hi\")]","do":["click 0"]},
+{"source":"(link-repeat: \"go\")[(alert: \"hi\")]","do":["click 0"]},
+{"source":"(link-rerun: \"go\")[(alert: \"hi\")]","do":["click 0"]},
+{"source":"(link: \"go\")[(alert: \"hi\")]","do":["click 0"]},
+{"source":"q(click: \"q\")[(alert: \"hi\")]","do":["click 0"]},
+{"source":"q(click-append: \"q\")[(alert: \"hi\")]","do":["click 0"]},
+{"source":"(link-reveal: \"go\", (bg:red))[(alert: \"hi\")]z","do":["click 0","button 0"]},
+{"source":"(link-reveal: \"go\")[(alert: \"hi\")](link: \"r\")[s]","do":["click 0"]}
+]

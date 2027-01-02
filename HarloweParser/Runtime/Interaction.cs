@@ -82,6 +82,9 @@ namespace Harlowe.Runtime
     /// </summary>
     public string GotoPassage;
 
+    /// <summary>For <c>(link-reveal-goto:)</c>, the passage to go to once the hook has run, unless the hook moved the story itself. Null for any other.</summary>
+    internal string ThenGoto;
+
     /// <summary>
     /// True for the <c>(click-undo:)</c>/<c>(mouseover-undo:)</c>/<c>(mouseout-undo:)</c>
     /// commands: the dispatch undoes the current turn and re-renders the restored
@@ -93,7 +96,7 @@ namespace Harlowe.Runtime
     /// <summary>True when activating it does nothing any more: a <c>(seq-link:)</c> that has reached its end and been shown again by its <c>2bind</c>.</summary>
     internal bool Inert;
 
-    /// <summary>The passage transitions attached to a <see cref="GotoPassage"/> or <see cref="Undo"/> command. Null for <c>(link-undo:)</c>, whose link's layers carry them.</summary>
+    /// <summary>The passage transitions attached to a <see cref="GotoPassage"/>, <see cref="ThenGoto"/> or <see cref="Undo"/>. Null for <c>(link-undo:)</c>, whose link's layers carry them.</summary>
     internal PassageMove Move;
 
     /// <summary>
@@ -127,6 +130,9 @@ namespace Harlowe.Runtime
 
     /// <summary>Renders the deferred hook into a given output on dispatch.</summary>
     public Action<IRenderOutput> RenderDeferredHook;
+
+    /// <summary>For a link that a false condition leaves nothing to show, what its hook hides once the link has been used. Null for any other.</summary>
+    internal Rendering.HiddenHookContent HiddenOnceUsed;
 
     /// <summary>The temp scopes in view when this was armed (<see cref="IVariableStore.CaptureScopeChain"/>), which the deferred hook runs in. Null for one built without a variable store.</summary>
     public object TempScopes;
@@ -259,7 +265,7 @@ namespace Harlowe.Runtime
             Region = new InteractiveRegion
             {
               Id = interaction.RegionId,
-              Kind = interaction.Kind,
+              Kind = armChanger?.Action ?? interaction.Kind,
               WholePage = page,
               IsLink = interaction.LabelTarget
             }
@@ -313,6 +319,17 @@ namespace Harlowe.Runtime
       var ids = new HashSet<string>();
       for (int i = 0; i < labels.Count; i++) ids.Add(((RenderHookNode)labels[i]).LabelRegionId);
       return ids;
+    }
+
+    /// <summary>Takes the region and its styles off the label of a link that has been used, which a dialog in its hook can show before the next pass.</summary>
+    internal static void Disarm(RenderHookNode label, string regionId)
+    {
+      if (label.Children.Count != 1) return;
+      var armed = label.Children[0];
+      if (armed is RenderStyleNode style && style.SourceRegionId == regionId && style.Children.Count == 1) armed = style.Children[0];
+      if (!(armed is RenderInteractiveNode region) || region.Region?.Id != regionId) return;
+      label.Children.Clear();
+      label.Children.AddRange(region.Children);
     }
 
     /// <summary>

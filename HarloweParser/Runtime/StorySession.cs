@@ -163,7 +163,10 @@ namespace Harlowe.Runtime
     // process, violating the no-throws runtime contract.
     private const int AbsoluteMaxDisplayDepth = MacroContext.MaxRenderNesting;
 
-    private HostSettings _settings = new HostSettings(false, DefaultMaxDisplayDepth);
+    // Asked for by (open-url:) and (goto-url:), and not yet given to the host.
+    private readonly List<UrlRequest> _urls = new List<UrlRequest>();
+
+    private HostSettings _settings = new HostSettings(false, DefaultMaxDisplayDepth, string.Empty);
 
     // Those story code runs under. They change as a render, click or tick
     // starts, so a turn played again after a dialog has the ones it had.
@@ -184,7 +187,7 @@ namespace Harlowe.Runtime
       {
         if (value < 1) value = 1;
         else if (value > AbsoluteMaxDisplayDepth) value = AbsoluteMaxDisplayDepth;
-        _settings = new HostSettings(_settings.DebugMode, value);
+        _settings = new HostSettings(_settings.DebugMode, value, _settings.PageUrl);
       }
     }
 
@@ -553,7 +556,19 @@ namespace Harlowe.Runtime
     public bool DebugMode
     {
       get => _settings.DebugMode;
-      set => _settings = new HostSettings(value, _settings.MaxDisplayDepth);
+      set => _settings = new HostSettings(value, _settings.MaxDisplayDepth, _settings.PageUrl);
+    }
+
+    /// <summary>
+    /// What <c>(page-url:)</c> gives the story: in a browser, the address of its
+    /// page, which stories mostly look through for a <c>#name</c> or a
+    /// <c>?name=value</c>. Empty unless the host sets it. A change applies from
+    /// the next render, click or tick.
+    /// </summary>
+    public string PageUrl
+    {
+      get => _settings.PageUrl;
+      set => _settings = new HostSettings(_settings.DebugMode, _settings.MaxDisplayDepth, value ?? throw new ArgumentNullException(nameof(value)));
     }
 
     /// <summary>
@@ -1343,6 +1358,8 @@ namespace Harlowe.Runtime
         ctx.ForgetUndos = ForgetUndos;
         ctx.ForgetVisits = ForgetVisits;
         ctx.DebugMode = () => _settingsInForce.DebugMode;
+        ctx.PageUrl = () => _settingsInForce.PageUrl;
+        ctx.RequestUrl = request => _log.Recall(() => { _urls.Add(request); return true; });
         ctx.MockVisits = names => _present.MockVisits = names;
         ctx.MockTurns = count => _present.MockTurns = count;
         ctx.Log = _log;
@@ -1387,6 +1404,8 @@ namespace Harlowe.Runtime
           _liveContext = ctx;
           return Arrival(restarted);
         }
+
+        ctx.FollowUsedLink();
 
         // A staged (load-game:) replaces the whole timeline and shows the loaded
         // passage. Install after the body render (not mid-macro), then render the
@@ -1633,7 +1652,7 @@ namespace Harlowe.Runtime
       // remove.)
       if (fired.Once)
         context.Interactions.Remove(fired);
-      var checkbox = fired.Kind == InteractionKind.Click ? CheckboxAround(regionId, context, root) : null;
+      var checkbox = (fired.ArmChanger?.Action ?? fired.Kind) == InteractionKind.Click ? CheckboxAround(regionId, context, root) : null;
 
       // The deferred hook renders into each place it goes, using the live
       // context, so inner (click:)/(enchant:)/(replace:) calls register against
@@ -1711,6 +1730,11 @@ namespace Harlowe.Runtime
       }
 
       if (label != null) labelled.Children.Insert(0, label);
+      if (fired.HiddenOnceUsed != null && !fired.KeepsLabel && fired.Once)
+        for (int i = 0; i < places.Count; i++)
+          if (places[i].Target is Rendering.RenderHookNode used) used.Hidden = fired.HiddenOnceUsed;
+
+      if (fired.ThenGoto != null) context.ThenGoto = fired;
 
       // A browser passes a click anywhere in a label on to its checkbox, after
       // what was clicked has run.
@@ -1754,6 +1778,7 @@ namespace Harlowe.Runtime
       {
         Rendering.TargetWraps.TakeOffOwn(parents, label);
         label.LabelRegionId = null;
+        InteractionPass.Disarm(label, fired.RegionId);
         return null;
       }
       var anchors = new List<Rendering.RenderNode>();
@@ -1800,6 +1825,7 @@ namespace Harlowe.Runtime
       // The deferred hook may have armed nested interactions; keep their ids
       // spent before any navigation below starts a new render.
       _nextRegionIndex = _liveContext.NextRegionIndex;
+      _liveContext.FollowUsedLink();
 
       // A (load-game:) inside the deferred hook installs its timeline now and
       // renders the loaded passage — the dispatch-time analogue of the staged-
@@ -2121,6 +2147,8 @@ namespace Harlowe.Runtime
       // A step on the way to the page the host gets.
       if (_liveRoot == null || _log.HasMore) return EmptyResult(_currentPassage, inPlace);
       var result = ResultFrom(_liveRoot, inPlace);
+      if (_urls.Count > 0) result.Urls = _urls.ToArray();
+      _urls.Clear();
       if (OpenDialog != null) result.Dialog = DialogFor(result);
       return result;
     }

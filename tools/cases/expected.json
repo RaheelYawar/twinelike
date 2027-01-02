@@ -4,8 +4,8 @@
     "compared": 103470
   },
   "macros": {
-    "matched": 3091,
-    "compared": 3232
+    "matched": 3382,
+    "compared": 3523
   },
   "custom": {
     "matched": 749,
@@ -28,8 +28,8 @@
     "compared": 602
   },
   "nav": {
-    "matched": 467,
-    "compared": 479
+    "matched": 779,
+    "compared": 794
   },
   "live": {
     "matched": 67,
@@ -64,11 +64,11 @@
     "compared": 6
   },
   "specs:3.3.9": {
-    "matched": 6005,
+    "matched": 6010,
     "compared": 7001
   },
   "specs:4.0.0": {
-    "matched": 6019,
+    "matched": 6024,
     "compared": 7001
   },
   "walks:early-in-the-morning": {
@@ -92,8 +92,8 @@
     "compared": 259
   },
   "moves": {
-    "matched": 251,
-    "compared": 251
+    "matched": 258,
+    "compared": 258
   },
   "bind": {
     "matched": 268,
@@ -104,8 +104,8 @@
     "compared": 345
   },
   "dialogs": {
-    "matched": 121,
-    "compared": 149
+    "matched": 138,
+    "compared": 166
   },
   "blocks": {
     "matched": 236,
@@ -124,7 +124,7 @@
     "compared": 335
   },
   "spans": {
-    "matched": 3478,
-    "compared": 3618
+    "matched": 3535,
+    "compared": 3677
   }
 }

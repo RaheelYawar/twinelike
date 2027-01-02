@@ -75,6 +75,12 @@ namespace Harlowe.Runtime
     public static Changer FromTransition(StyleSpec fields)
       => new Changer(new List<IChangerPatch> { new TransitionPatch { Fields = fields ?? new StyleSpec() } });
 
+    /// <summary>Construct a changer for <c>(action:)</c>.</summary>
+    public static Changer FromAction(InteractionKind kind) => new Changer(new List<IChangerPatch> { new ActionPatch { Kind = kind } });
+
+    /// <summary>What its <c>(action:)</c> has the player do to a link, or null without one.</summary>
+    internal InteractionKind? Action => BuildDescriptor().Action;
+
     /// <summary>
     /// Construct a changer that wraps a hook in a per-item iteration. The
     /// renderer reads the descriptor's <see cref="IterationSpec"/> and runs
@@ -405,9 +411,12 @@ namespace Harlowe.Runtime
       // renders the error its changer's run returns and then the hook.
       if (error != null) output.Error(error);
 
-      // A conditional in the composition disabled the hook: render nothing,
-      // register nothing — (if: false) + (click: ?a) must not arm a click.
-      if (!descriptor.Enabled) return false;
+      // A conditional in the composition disabled the hook: render nothing. In
+      // 3.3.9 that doesn't stop a link or a (click:) after it from waiting: a
+      // used (link:) then shows nothing, and a (click:) shows the hook anyway.
+      if (!descriptor.Enabled && descriptor.Interaction == null) return false;
+      // Only a command that shows a link of its own heeds it.
+      if (aroundCommand && (aroundLink || _transitionDeferred) && descriptor.Action != null) descriptor.Styles.Add(new StyleSpec { LinkAction = descriptor.Action });
       return Execute(descriptor, output, renderHook, ctx, aroundCommand, own);
     }
 
@@ -946,6 +955,17 @@ namespace Harlowe.Runtime
       var styles = new List<StyleSpec>(d.Styles.Count);
       for (int i = 0; i < d.Styles.Count; i++) styles.Add(d.Styles[i]?.Clone());
 
+      var missing = spec.ThenGoto != null ? ctx.MissingPassageError("link to", spec.ThenGoto) : null;
+      if (missing != null)
+      {
+        own?.Open(output as RenderTreeBuilder);
+        BodyRenderer.PrintLabel(spec.LinkText, output, ctx, spec.LinkIsVerbatim);
+        output.Error(missing.ErrorMessage);
+        own?.Close(output as RenderTreeBuilder);
+        return;
+      }
+
+      bool showsNothing = !d.Enabled && spec.LinkText != null;
       string regionId = ctx.AllocateRegionId();
       if (output is RenderTreeBuilder builder)
       {
@@ -954,7 +974,7 @@ namespace Harlowe.Runtime
         {
           var hook = own.Open(builder);
           if (spec.Mode == null) hook.RevealRegionId = regionId;
-          if (spec.LinkText != null) BodyRenderer.PlantLink(builder, regionId, spec.LinkText, ctx);
+          if (spec.LinkText != null) BodyRenderer.PlantLink(builder, regionId, spec.LinkText, ctx, spec.LinkIsVerbatim);
           own.Close(builder);
         }
       }
@@ -974,8 +994,11 @@ namespace Harlowe.Runtime
         Styles = styles,
         InnerEnchantments = d.InnerEnchantments,
         Loop = d.Iteration,
+        ThenGoto = spec.ThenGoto,
+        Move = spec.ThenGoto != null ? d.PassageMove : null,
         KeepsLabel = spec.LinkText != null && !spec.Once && spec.RevealMode == RevisionMode.Replace,
-        RenderDeferredHook = renderHook,
+        RenderDeferredHook = showsNothing ? _ => { } : renderHook,
+        HiddenOnceUsed = showsNothing ? own?.HiddenOnceUsed : null,
         TempScopes = ctx.Store.CaptureScopeChain(),
         RegionId = regionId
       });
@@ -1073,8 +1096,7 @@ namespace Harlowe.Runtime
       var descriptor = new HookDescriptor();
       for (int i = 0; i < _patches.Count; i++)
         if (_patches[i] is TransitionPatch) _patches[i].Apply(descriptor);
-      var t = descriptor.Transition;
-      return t == null ? Runtime.PassageMove.Plain : new PassageMove(t.TransitionDepart, t.TransitionArrive, t.TransitionTime);
+      return descriptor.PassageMove;
     }
 
     /// <summary>True when the composition has a <c>(transition:)</c>, which reference refuses on a passage link.</summary>

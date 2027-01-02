@@ -171,7 +171,10 @@ namespace Harlowe.Runtime
     internal PassageMove AttachedMove = PassageMove.Plain;
 
     /// <summary>True when story code should stop and hand control back to the session: a <c>(goto:)</c>, <c>(undo:)</c>, <c>(load-game:)</c> or <c>(restart:)</c> is pending, or a dialog is open.</summary>
-    public bool NavigationHalt => PendingGoto != null || PendingUndo || PendingLoad != null || PendingRestart || Dialog != null;
+    public bool NavigationHalt => HasPendingMove || Dialog != null;
+
+    /// <summary>True when a command has asked to go to another passage, undo, load or restart.</summary>
+    internal bool HasPendingMove => PendingGoto != null || PendingUndo || PendingLoad != null || PendingRestart;
 
     /// <summary>
     /// The dialog waiting for an answer, or null. All story code stops there. When
@@ -227,6 +230,25 @@ namespace Harlowe.Runtime
     /// otherwise. Reference's <c>evaluateOnly</c>.
     /// </summary>
     internal string EvaluatingOnly;
+
+    /// <summary>The <c>(link-reveal-goto:)</c> the player has used, whose passage comes once its hook, and whatever else is rendering, is finished.</summary>
+    internal Interaction ThenGoto;
+
+    /// <summary>Goes to the passage of <see cref="ThenGoto"/> now, unless story code has moved the story itself.</summary>
+    internal void FollowUsedLink()
+    {
+      var used = ThenGoto;
+      ThenGoto = null;
+      if (used == null || HasPendingMove) return;
+      RequestGoto(used.ThenGoto);
+      PendingMove = used.Move;
+    }
+
+    /// <summary>Passes an <c>(open-url:)</c>'s address on to the host. Null outside a session.</summary>
+    internal Action<UrlRequest> RequestUrl;
+
+    /// <summary>What <c>(page-url:)</c> gives. Null outside a session.</summary>
+    internal Func<string> PageUrl;
 
     /// <summary>True while the passage renders for a turn that has played before. See <see cref="MacroCall.IsReplay"/>.</summary>
     internal bool IsReplay;

@@ -33,7 +33,7 @@ namespace Twinelike.Cases
           int n = (int)click.Number;
           var links = Links(result);
           if (n >= links.Count) { log.Add(NoSuchLink); continue; }
-          result = Click(session, links[n]);
+          result = Click(session, links[n], result);
           log.Add(Text(result));
         }
         output.Add(log);
@@ -45,7 +45,9 @@ namespace Twinelike.Cases
     /// Cases <c>{ passages: { name: [tags, text] }, go: [name, …], debug?, blocks? }</c>:
     /// render the first, then go to each in turn, where <c>&lt;undo&gt;</c> undoes,
     /// <c>&lt;redo&gt;</c> redoes and <c>&lt;click N&gt;</c> clicks the page's
-    /// Nth link, counted as <see cref="Links"/> counts them. <c>debug: true</c>
+    /// Nth link, counted as <see cref="Links"/> counts them. <c>&lt;double N&gt;</c>,
+    /// <c>&lt;hover N&gt;</c> and <c>&lt;leave N&gt;</c> double-click the Nth link or
+    /// region of any kind, or move the pointer onto it, or on and off. <c>debug: true</c>
     /// plays the case in debug mode, and <c>blocks: true</c> shows each page as
     /// <see cref="Markup"/>'s <c>blocks</c> style does.
     /// </summary>
@@ -86,7 +88,14 @@ namespace Twinelike.Cases
             var links = Links(shown);
             int n = int.Parse(go[i].Substring(7, go[i].Length - 8), System.Globalization.CultureInfo.InvariantCulture);
             if (n >= links.Count) { log.Add(NoSuchLink); continue; }
-            r = Click(session, links[n]);
+            r = Click(session, links[n], shown);
+          }
+          else if (go[i].StartsWith("<", StringComparison.Ordinal) && go[i].IndexOf(' ') > 0)
+          {
+            int space = go[i].IndexOf(' ');
+            int n = int.Parse(go[i].Substring(space + 1, go[i].Length - space - 2), System.Globalization.CultureInfo.InvariantCulture);
+            r = Act(session, shown, go[i].Substring(1, space - 1), n, out bool found);
+            if (!found) { log.Add(NoSuchLink); continue; }
           }
           else r = session.Goto(go[i]);
           shown = r;
@@ -95,6 +104,33 @@ namespace Twinelike.Cases
         output.Add(log);
       }
       return output;
+    }
+
+    // A double click is two clicks as well, and leaving comes after entering.
+    // A passage link takes a click whatever its (action:) adds.
+    private static RenderResult Act(StorySession session, RenderResult page, string verb, int at, out bool found)
+    {
+      var layers = new List<StyleSpec>();
+      var seen = new List<string>();
+      found = false;
+      foreach (var e in page.Entries)
+      {
+        if (e.Kind == BufferedRenderOutput.Kind.PushStyle) layers.Add(e.Style);
+        else if (e.Kind == BufferedRenderOutput.Kind.PopStyle) layers.RemoveAt(layers.Count - 1);
+        bool link = e.Kind == BufferedRenderOutput.Kind.Link || e.Kind == BufferedRenderOutput.Kind.BeginLink;
+        if (!link && (e.Kind != BufferedRenderOutput.Kind.BeginInteractive || seen.Contains(e.Region.Id + e.Region.Kind))) continue;
+        if (!link) seen.Add(e.Region.Id + e.Region.Kind);
+        if (at-- > 0) continue;
+        found = true;
+        InteractionKind? action = null;
+        foreach (var layer in layers) action = layer.LinkAction ?? action;
+        bool Takes(InteractionKind kind) => action == kind || (link ? kind == InteractionKind.Click : e.Region.Kind == kind);
+        bool acts = verb == "double" ? Takes(InteractionKind.Click) || Takes(InteractionKind.DoubleClick)
+          : Takes(InteractionKind.MouseOver) || (verb == "leave" && Takes(InteractionKind.MouseOut));
+        if (!acts) return page;
+        return link ? session.Goto(e.Target) : session.DispatchEvent(e.Region.Id);
+      }
+      return page;
     }
 
     /// <summary>
@@ -124,7 +160,7 @@ namespace Twinelike.Cases
           {
             var links = Links(current);
             int n = (int)c["clicks"][step].Number;
-            if (n < links.Count) current = Click(session, links[n]);
+            if (n < links.Count) current = Click(session, links[n], current);
             else log.Add(NoSuchLink);
           }
           double until = now + steps[i].Number;
@@ -158,12 +194,15 @@ namespace Twinelike.Cases
     internal sealed class Link
     {
       public string Target, Region;
+
+      /// <summary>False for a link whose <c>(action:)</c> has put something else in the place of a click.</summary>
+      public bool TakesClicks = true;
     }
 
     /// <summary>
     /// What the recorder clicks by index, in page order: its
     /// <c>tw-link, .enchantment-link</c> query finds passage links and click
-    /// regions, so hover regions don't count. Each match of a click region is
+    /// regions, so hover regions don't count, and links do whatever their <c>(action:)</c>. Each match of a click region is
     /// its own element there, so each counts here too.
     /// </summary>
     internal static List<Link> Links(RenderResult result)
@@ -172,13 +211,13 @@ namespace Twinelike.Cases
       foreach (var e in result.Entries)
       {
         if (e.Kind == BufferedRenderOutput.Kind.Link) links.Add(new Link { Target = e.Target });
-        else if (e.Kind == BufferedRenderOutput.Kind.BeginInteractive && e.Region.Kind == InteractionKind.Click)
-          links.Add(new Link { Region = e.Region.Id });
+        else if (e.Kind == BufferedRenderOutput.Kind.BeginInteractive && (e.Region.Kind == InteractionKind.Click || e.Region.IsLink))
+          links.Add(new Link { Region = e.Region.Id, TakesClicks = e.Region.Kind == InteractionKind.Click });
       }
       return links;
     }
 
-    internal static RenderResult Click(StorySession session, Link link)
-      => link.Target != null ? session.Goto(link.Target) : session.DispatchEvent(link.Region);
+    internal static RenderResult Click(StorySession session, Link link, RenderResult page)
+      => !link.TakesClicks ? page : link.Target != null ? session.Goto(link.Target) : session.DispatchEvent(link.Region);
   }
 }

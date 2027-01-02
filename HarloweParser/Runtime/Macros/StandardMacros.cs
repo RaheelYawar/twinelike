@@ -245,6 +245,11 @@ namespace Harlowe.Runtime.Macros
       registry.Register(new InteractionMacro("mouseout-replace", InteractionKind.MouseOut, RevisionMode.Replace));
       registry.Register(new InteractionMacro("mouseout-append", InteractionKind.MouseOut, RevisionMode.Append));
       registry.Register(new InteractionMacro("mouseout-prepend", InteractionKind.MouseOut, RevisionMode.Prepend));
+      // There's no plain (doubleclick:) in 3.3.9 either: it's (click: …, (action: "doubleclick")).
+      registry.Register(new InteractionMacro("doubleclick-replace", InteractionKind.DoubleClick, RevisionMode.Replace));
+      registry.Register(new InteractionMacro("doubleclick-append", InteractionKind.DoubleClick, RevisionMode.Append));
+      registry.Register(new InteractionMacro("doubleclick-prepend", InteractionKind.DoubleClick, RevisionMode.Prepend));
+      registry.Register(new ActionMacro());
       // The -goto/-undo command variants (no attached hook): firing navigates
       // to the passage / undoes the turn instead of revealing content.
       registry.Register(new InteractionCommandMacro("click-goto", InteractionKind.Click, undo: false));
@@ -253,6 +258,8 @@ namespace Harlowe.Runtime.Macros
       registry.Register(new InteractionCommandMacro("mouseover-undo", InteractionKind.MouseOver, undo: true));
       registry.Register(new InteractionCommandMacro("mouseout-goto", InteractionKind.MouseOut, undo: false));
       registry.Register(new InteractionCommandMacro("mouseout-undo", InteractionKind.MouseOut, undo: true));
+      registry.Register(new InteractionCommandMacro("doubleclick-goto", InteractionKind.DoubleClick, undo: false));
+      registry.Register(new InteractionCommandMacro("doubleclick-undo", InteractionKind.DoubleClick, undo: true));
       // The (link:) family creates its own armed label in place of the hook;
       // the variants differ in what survives the click (see LinkMacro).
       registry.Register(new LinkMacro("link", RevisionMode.Replace, once: true));
@@ -261,6 +268,10 @@ namespace Harlowe.Runtime.Macros
       registry.Register(new LinkMacro("link-append", RevisionMode.Append, once: true));
       registry.Register(new LinkMacro("link-repeat", RevisionMode.Append, once: false));
       registry.Register(new LinkMacro("link-rerun", RevisionMode.Replace, once: false));
+      registry.Register(new LinkRevealGotoMacro());
+      registry.Register(new OpenUrlMacro("open-url", leavesStory: false));
+      registry.Register(new OpenUrlMacro("goto-url", leavesStory: true));
+      registry.Register(new PageUrlMacro());
       registry.Register(new LinkGotoMacro());
       registry.Register(new LinkUndoMacro());
       registry.Register(new MacroMacro());

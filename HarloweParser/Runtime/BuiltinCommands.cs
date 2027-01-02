@@ -58,8 +58,9 @@ namespace Harlowe.Runtime
       Alias(table, "alert", "dialog");
       Add(table, CommandRole.Reveals, "show", "rerun");
       Add(table, CommandRole.Moves, "go-to", "redirect", "click-goto", "click-undo",
-        "mouseover-goto", "mouseover-undo", "mouseout-goto", "mouseout-undo");
-      Add(table, CommandRole.Refuses, "load-game", "change", "enchant", "hide", "stop", "seed", "forget-undos", "forget-visits", "mock-visits", "mock-turns", "restart");
+        "mouseover-goto", "mouseover-undo", "mouseout-goto", "mouseout-undo", "doubleclick-goto", "doubleclick-undo");
+      Add(table, CommandRole.Refuses, "load-game", "change", "enchant", "hide", "stop", "seed", "forget-undos", "forget-visits", "mock-visits", "mock-turns", "restart",
+        "open-url", "goto-url");
       Alias(table, "reload", "restart");
       Add(table, CommandRole.Operation, "set", "put", "move", "unpack");
       return table;

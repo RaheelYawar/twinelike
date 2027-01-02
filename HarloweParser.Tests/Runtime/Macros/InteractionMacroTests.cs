@@ -75,18 +75,17 @@ namespace Harlowe.Tests.Runtime.Macros
       Assert.Equal("cake", result.Text);
     }
 
-    [Fact]
-    public void Click_ComposedWithFalseConditional_RegistersNothing()
+    [Theory]
+    [InlineData("true")]
+    [InlineData("false")]
+    public void Click_ComposedWithACondition_StillWaits(string condition)
     {
-      // (if: false) + (click: ?m) — the disabled descriptor must suppress the
-      // whole application: no interactive region, no handler armed.
-      var session = Session("|m>[cake](if: false) + (click: ?m)[surprise]");
+      // Measured: in 3.3.9 a false condition leaves the click armed, and the
+      // hook shows once it's clicked.
+      var session = Session("|m>[cake](if: " + condition + ") + (click: ?m)[surprise]");
       var result = session.Render();
-      Assert.Empty(Regions(result));
       Assert.Equal("cake", result.Text);
-
-      var enabled = Session("|m>[cake](if: true) + (click: ?m)[surprise]");
-      Assert.Single(Regions(enabled.Render()));
+      Assert.Equal("cakesurprise", session.DispatchEvent(Assert.Single(Regions(result)).Id).Text);
     }
 
     [Fact]

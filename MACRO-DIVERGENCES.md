@@ -2,7 +2,7 @@
 
 What an author or player can see differ between Twinelike and real Harlowe 3.3.9, in macros and syntax that work in both. Missing macros and bugs worth fixing are in `TODO.md`. Differences between Harlowe's own majors are in `COMPATIBILITY.md`, so ask which major a behaviour belongs to before adding it here.
 
-**46 active, all low severity: 25 deliberate, one partly (#55).** Numbers are permanent, because code, tests and other docs cite them. A fixed entry moves to the [table at the end](#fixed), and #27 was never used.
+**47 active, all low severity: 26 deliberate, one partly (#55).** Numbers are permanent, because code, tests and other docs cite them. A fixed entry moves to the [table at the end](#fixed), and #27 was never used.
 
 ## What a host will notice
 
@@ -287,6 +287,10 @@ For `(char-style:)`, `(line-style:)`, `(link-style:)` and `(enchant-in:)`:
 ### 76. Infinity and NaN survive a save (deliberate)
 
 Both come from overflow, such as `1e308 * 10`. 3.3.9 writes them into a save as `null`, so reading the variable after a load is an error. Here they're written as `1e999` and `(1e999 - 1e999)`, which a load reads back as they were. That goes for variables, and for values in arrays, datamaps and datasets. A changer, command or data name holding one still fails the save, with the reason in `LastSaveError`.
+
+### 77. `(action: "click")` leaves a passage link as it is (deliberate)
+
+In 3.3.9, `(action: "click")[[x->b]]` and the same on `(link-goto:)` only follow the link on a double click. The macro's article calls `"click"` the normal behaviour of a link, so that looks like a mistake, and here a click works.
 
 ## Fixed
 

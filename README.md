@@ -93,7 +93,8 @@ public interface IRenderOutput
   // Underline, Strikethrough, Superscript), value fields (Color, BackgroundColor,
   // BackgroundImage, FontFamily, FontSize, Opacity, Alignment), layout
   // (Box, FloatBox, Button, ColumnCount and Column), borders, corners and padding,
-  // TextIndent, Rotations, what Hover changes, the raw Css of (css:), and a list of named Effects
+  // TextIndent, Rotations, what Hover changes, the LinkAction that follows a link
+  // besides a click, the raw Css of (css:), and a list of named Effects
   // (Mark, Outline, Shadow, Blur, Shudder, Blink, ...).
   // PushStyle is always paired with a matching PopStyle; nesting is
   // well-formed.
@@ -102,7 +103,7 @@ public interface IRenderOutput
 
   // Bracketing interactive regions. region.Id is opaque — pass it back
   // to session.DispatchEvent() when the user interacts. region.Kind is
-  // Click / MouseOver / MouseOut.
+  // Click / MouseOver / MouseOut / DoubleClick.
   void BeginInteractive(InteractiveRegion region);
   void EndInteractive();
 }
@@ -292,11 +293,11 @@ A story keeps the semantics of the Harlowe major it declares. `format-version` s
 | `(replace:)`, `(append:)`, `(prepend:)` | ✓ |
 | `(change:)`, `(enchant:)` — hook-name or string targets, `via`-lambdas | ✓ |
 | `(click:)` / `-replace` / `-append` / `-prepend` / `(click-rerun:)` / `(click-goto:)` / `(click-undo:)` | ✓ |
+| `(doubleclick-replace:)` and `-append`/`-prepend`/`-goto`/`-undo` variants, `(action:)` | ✓ |
 | `(mouseover:)` and `-replace`/`-append`/`-prepend`/`-goto`/`-undo` variants | ✓ |
 | `(mouseout:)` and `-replace`/`-append`/`-prepend`/`-goto`/`-undo` variants | ✓ |
-| `(link:)`, `(link-replace:)`, `(link-reveal:)`, `(link-append:)`, `(link-repeat:)`, `(link-rerun:)`, `(link-goto:)`, `(link-undo:)` | ✓ |
+| `(link:)`, `(link-replace:)`, `(link-reveal:)`, `(link-append:)`, `(link-repeat:)`, `(link-rerun:)`, `(link-goto:)`, `(link-reveal-goto:)`, `(link-undo:)` | ✓ |
 | `(cycling-link:)`, `(seq-link:)` / `(sequence-link:)`, with `bind` and `2bind` | ✓ |
-| `(link-reveal-goto:)`, `(link-fullscreen:)`, `(checkbox-fullscreen:)`, `(link-storylet:)` | ✗ |
 | `(live:)`, `(stop:)`, `(after:)`, `(event:)`, `(more:)` — on the host's clock, through `StorySession.Tick` | ✓ |
 | `time`, `visits`, `turns`, `exits` | ✓ |
 | `(hidden:)`, `(show:)`, `(hide:)`, `(rerun:)`, `(link-show:)`, `(hook:)` | ✓ |
@@ -307,7 +308,8 @@ A story keeps the semantics of the Harlowe major it declares. `format-version` s
 | Input: `(input:)`, `(input-box:)`, `(force-input:)`, `(force-input-box:)`, `(dropdown:)`, `(checkbox:)`, `(meter:)` | ✓ |
 | Dialogs: `(prompt:)`, `(confirm:)`, `(alert:)`, `(dialog:)` | ✓ |
 | `(redirect:)`, `(restart:)` / `(reload:)`, `(visited:)` | ✓ |
-| The `(doubleclick-…:)` macros, dates, sidebar icons, storylets | ✗ |
+| `(open-url:)`, `(goto-url:)`, which the host opens, and `(page-url:)` | ✓ |
+| Dates, sidebar icons, storylets, full screen, `(scroll:)` | ✗ |
 
 ### Storage
 
@@ -439,7 +441,7 @@ The DTOs also break out their fields — `PassageName` / `Line` / `Column` / `De
 
 **`GetParseErrors()`** exists precisely *because* the loaders are tolerant: a passage that won't parse doesn't abort the load, it gets a synthetic error stub and keeps quiet. `IsWholePassage` tells you whether the whole passage is dead or the parser recovered around one bad construct and the rest still works.
 
-**`GetBrokenLinks()`** covers both the `[[…]]` syntax and a literal passage name given to `(goto:)`, `(display:)`, `(link-goto:)`, or the `(click-goto:)` family — including calls nested in hooks and expressions, so a dead `(goto:)` inside an `(if:)` branch is found. A *computed* target (`(goto: $next)`) can't be checked statically and is skipped; those still surface as inline errors at render time.
+**`GetBrokenLinks()`** covers both the `[[…]]` syntax and a literal passage name given to `(goto:)`, `(display:)`, `(link-goto:)`, `(link-reveal-goto:)`, or the `(click-goto:)` family — including calls nested in hooks and expressions, so a dead `(goto:)` inside an `(if:)` branch is found. A *computed* target (`(goto: $next)`) can't be checked statically and is skipped; those still surface as inline errors at render time.
 
 **`GetCompatibilityNotices()`** is empty for a story declaring a Harlowe major this library implements. It speaks up when there's nothing to lock onto — no `format-version` at all, one too new to recognise, one that isn't a version number, or a pre-3.x one (clamped to Harlowe 3, the oldest major reproduced here) — and when a host override has set the story's own declaration aside.
 

@@ -216,7 +216,7 @@ namespace Harlowe
     /// <c>Runtime.Macros.StandardMacros.RegisterAll</c> wires up —
     /// <c>BrokenLinkTests</c> asserts the two can't drift.
     ///
-    /// <para><c>link-goto</c> is the odd one: <c>(link-goto: "Cellar")</c> uses
+    /// <para><c>link-goto</c> and <c>link-reveal-goto</c> are the odd ones: <c>(link-goto: "Cellar")</c> uses
     /// its <em>text</em> as the target, so the index means "argument 1 if there
     /// is one, else argument 0". Encoded as <see cref="TargetArg.SecondOrFirst"/>
     /// rather than special-cased at the use site.</para>
@@ -233,6 +233,8 @@ namespace Harlowe
         { "clickgoto",     TargetArg.Second },
         { "mouseovergoto", TargetArg.Second },
         { "mouseoutgoto",  TargetArg.Second },
+        { "doubleclickgoto", TargetArg.Second },
+        { "linkrevealgoto", TargetArg.SecondOrFirst },
       };
 
     public readonly List<Reference> References = new List<Reference>();

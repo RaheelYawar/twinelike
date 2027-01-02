@@ -330,7 +330,7 @@ namespace Harlowe.Runtime
         || style.ColumnCount != 0 || style.Column != null
         || style.Box != null || style.FloatBox != null || style.Button != null || style.Css != null
         || style.BorderLines != null || style.BorderWidths != null || style.BorderColors != null || style.CornerRadius != null
-        || style.Padding != null || style.TextIndent != null || style.Rotations.Count > 0
+        || style.Padding != null || style.TextIndent != null || style.LinkAction != null || style.Rotations.Count > 0
         || (style.Effects != null && style.Effects.Count > 0);
 
       if (!hasNonFlag)
@@ -439,6 +439,7 @@ namespace Harlowe.Runtime
       AppendData(sb, "data-t8n-depart", style.TransitionDepart);
       AppendData(sb, "data-t8n-arrive", style.TransitionArrive);
       if (style.PassageLink) sb.Append(" data-passage-link");
+      AppendData(sb, "data-action", style.LinkAction?.ToString().ToLowerInvariant());
       return sb.ToString();
     }
 

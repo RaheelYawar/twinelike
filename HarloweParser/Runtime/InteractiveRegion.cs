@@ -14,7 +14,10 @@ namespace Harlowe.Runtime
     MouseOver,
 
     /// <summary>Pointer left the region — <c>(mouseout:)</c>, <c>(mouseout-append:)</c>, etc.</summary>
-    MouseOut
+    MouseOut,
+
+    /// <summary>Two clicks in quick succession: <c>(doubleclick-replace:)</c>, or <c>(action: "doubleclick")</c> on a link.</summary>
+    DoubleClick
   }
 
   /// <summary>

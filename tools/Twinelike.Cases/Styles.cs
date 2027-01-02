@@ -65,7 +65,7 @@ namespace Twinelike.Cases
           {
             var links = Steps.Links(page);
             int n = int.Parse(step.Text.Substring("click ".Length));
-            if (n < links.Count) page = Steps.Click(session, links[n]);
+            if (n < links.Count) page = Steps.Click(session, links[n], page);
           }
         }
         foreach (var e in page.Entries)

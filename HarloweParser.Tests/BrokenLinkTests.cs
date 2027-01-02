@@ -168,6 +168,9 @@ namespace Harlowe.Tests
     [InlineData("(link-goto: \"Flee\", \"Nowhere\")", "link-goto")]
     [InlineData("(click-goto: \"?d\", \"Nowhere\")", "click-goto")]
     [InlineData("(mouseover-goto: \"?d\", \"Nowhere\")", "mouseover-goto")]
+    [InlineData("(doubleclick-goto: \"?d\", \"Nowhere\")", "doubleclick-goto")]
+    [InlineData("(link-reveal-goto: \"Nowhere\")[x]", "link-reveal-goto")]
+    [InlineData("(link-reveal-goto: \"Flee\", \"Nowhere\")[x]", "link-reveal-goto")]
     public void GetBrokenLinks_FindsLiteralMacroTargets(string body, string macro)
     {
       var b = Assert.Single(Story(("Start", body)).GetBrokenLinks());

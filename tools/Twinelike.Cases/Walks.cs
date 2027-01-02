@@ -213,7 +213,7 @@ namespace Twinelike.Cases
           case BufferedRenderOutput.Kind.EndInteractive:
             if (--depth == 0)
             {
-              string ev = region.Kind == InteractionKind.Click ? "click" : region.Kind == InteractionKind.MouseOver ? "mouseover" : "mouseout";
+              string ev = region.Kind.ToString().ToLowerInvariant();
               string text = label.ToString();
               label = null;
               snap.Segments.Add(new[] { "choice", text, ev });
