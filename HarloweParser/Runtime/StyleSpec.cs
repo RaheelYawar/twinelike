@@ -62,6 +62,9 @@ namespace Harlowe.Runtime
     /// <summary>Background image URL. Set by <c>(background:)</c> when given a URL-shaped string. Drawn over the layer's <see cref="BackgroundColor"/> when it has both. Engines without an image channel may drop this.</summary>
     public string BackgroundImage;
 
+    /// <summary>A gradient or stripes to fill the background with, from <c>(background:)</c>. Drawn over the layer's <see cref="BackgroundColor"/> when it has both. A layer has this or <see cref="BackgroundImage"/>, not both.</summary>
+    public GradientSpec BackgroundGradient;
+
     /// <summary>Font family name, e.g. <c>"Times New Roman"</c>.</summary>
     public string FontFamily;
 
@@ -273,7 +276,7 @@ namespace Harlowe.Runtime
     /// <summary>True iff every field but the marks, <see cref="WholePage"/> and <see cref="PassageLink"/>, is unset. A no-op spec; a renderer can skip emitting events for one.</summary>
     public bool IsEmpty =>
       !Bold && !Italic && !Underline && !Strikethrough && !Superscript &&
-      Color == null && BackgroundColor == null && BackgroundImage == null &&
+      Color == null && BackgroundColor == null && BackgroundImage == null && BackgroundGradient == null &&
       FontFamily == null && FontSize == null &&
       Opacity == null && Alignment == null && AlignBlock == null && ColumnCount == 0 && Column == null &&
       Transition == null && TransitionTime == null && TransitionDelay == null && TransitionSkip == null &&
@@ -294,6 +297,7 @@ namespace Harlowe.Runtime
           || Color != other.Color
           || BackgroundColor != other.BackgroundColor
           || BackgroundImage != other.BackgroundImage
+          || !Equals(BackgroundGradient, other.BackgroundGradient)
           || FontFamily != other.FontFamily
           || FontSize != other.FontSize
           || Opacity != other.Opacity
@@ -343,6 +347,7 @@ namespace Harlowe.Runtime
       h = (h * 397) ^ (Color?.GetHashCode() ?? 0);
       h = (h * 397) ^ (BackgroundColor?.GetHashCode() ?? 0);
       h = (h * 397) ^ (BackgroundImage?.GetHashCode() ?? 0);
+      h = (h * 397) ^ (BackgroundGradient?.GetHashCode() ?? 0);
       h = (h * 397) ^ (FontFamily?.GetHashCode() ?? 0);
       h = (h * 397) ^ (FontSize?.GetHashCode() ?? 0);
       h = (h * 397) ^ Opacity.GetHashCode();
@@ -430,6 +435,7 @@ namespace Harlowe.Runtime
         Color = Color,
         BackgroundColor = BackgroundColor,
         BackgroundImage = BackgroundImage,
+        BackgroundGradient = BackgroundGradient,
         FontFamily = FontFamily,
         FontSize = FontSize,
         Opacity = Opacity,

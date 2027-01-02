@@ -185,6 +185,8 @@ namespace Harlowe.Runtime.Macros
       registry.Register(new ComplementMacro());
       registry.Register(new MixMacro());
       registry.Register(new PaletteMacro());
+      registry.Register(new GradientMacro());
+      registry.Register(new StripesMacro());
       registry.Register(new FontMacro());
       registry.Register(new TextSizeMacro("text-size"));
       registry.Register(new TextSizeMacro("size"));

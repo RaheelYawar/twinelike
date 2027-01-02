@@ -285,7 +285,25 @@ namespace Harlowe.Runtime
     {
       string color = EscapeAttribute(control.Color ?? "hsla(0,0%,50%,0.5)");
       string side = control.Alignment == TextAlignment.Center ? "center" : control.Alignment == TextAlignment.Right ? "right" : "left";
+      if (control.Gradient != null) return "text-align:" + side + ";" + GradientBar(control, side);
       return "text-align:" + side + ";background:linear-gradient(" + color + "," + color + ") " + side + "/" + Percent(control.FillPercent) + " 100% no-repeat;";
+    }
+
+    /// <summary>
+    /// 3.3.9 stretches the gradient as the bar shrinks, so it always spans the
+    /// whole meter and the bar shows part of it. A bar that fills from the middle
+    /// has one on each half.
+    /// </summary>
+    private static string GradientBar(InputControl control, string side)
+    {
+      if (control.FillPercent == 0) return string.Empty;
+      var drawn = control.Gradient.InPixels ? control.Gradient : control.Gradient.Stretched(100 / control.FillPercent, null);
+      if (control.Alignment != TextAlignment.Center) return "background:" + EscapeAttribute(drawn.Css) + " " + side + "/" + Percent(control.FillPercent) + " 100% no-repeat;";
+      var left = drawn.InPixels ? drawn : drawn.Stretched(1, 270);
+      double half = control.FillPercent / 2, share = control.FillPercent / 100;
+      string size = Percent(half) + " 100% no-repeat";
+      return "background:" + EscapeAttribute(left.Css) + " " + Percent(100 - 100 / (2 - share)) + " 0/" + size + ","
+        + EscapeAttribute(drawn.Css) + " " + Percent(100 / (2 - share)) + " 0/" + size + ";";
     }
 
     private static string Percent(double value) => HarloweValue.FormatNumber(value) + "%";
@@ -324,7 +342,7 @@ namespace Harlowe.Runtime
 
       bool hasNonFlag =
            style.Color != null || style.BackgroundColor != null
-        || style.BackgroundImage != null || style.FontFamily != null
+        || style.BackgroundImage != null || style.BackgroundGradient != null || style.FontFamily != null
         || style.FontSize != null || style.Opacity != null
         || style.Alignment != null || style.AlignBlock != null || HasTransition(style)
         || style.ColumnCount != 0 || style.Column != null
@@ -368,6 +386,8 @@ namespace Harlowe.Runtime
         AppendCss(sb, ref first, "background-image", EscapeAttribute(Url(style.BackgroundImage)), preEscaped: true);
         AppendCss(sb, ref first, "background-size", "cover", preEscaped: true);
       }
+      if (style.BackgroundGradient != null)
+        AppendCss(sb, ref first, "background-image", style.BackgroundGradient.Css, preEscaped: false);
       if (style.FontFamily != null) AppendCss(sb, ref first, "font-family", style.FontFamily, preEscaped: false);
       if (style.FontSize != null) AppendCss(sb, ref first, "font-size", style.FontSize, preEscaped: false);
       if (style.Opacity != null) AppendCss(sb, ref first, "opacity", style.Opacity.Value.ToString("R", CultureInfo.InvariantCulture), preEscaped: true);

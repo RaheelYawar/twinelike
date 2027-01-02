@@ -292,7 +292,7 @@ namespace Harlowe.Tests.Runtime
     [Fact]
     public void UnimplementedValueTypes_MatchNothing()
     {
-      // ds/gradient/image/macro/command/codehook/measure still lex and compare
+      // image and measure still lex and compare
       // — they just have nothing to match, exactly as an author would see for a
       // value they can't construct.
       Assert.False(EvalBool("(a: 1) is a ds"));

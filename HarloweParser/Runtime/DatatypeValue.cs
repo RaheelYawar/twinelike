@@ -123,8 +123,8 @@ namespace Harlowe.Runtime
     /// here too so "which names are implemented" is a readable list rather than
     /// something you derive by diffing a switch against
     /// <see cref="Spellings"/>. A name absent from this table — which here means
-    /// a name for a value type this library doesn't implement (<c>gradient</c>,
-    /// <c>image</c>, <c>measure</c>) — matches nothing, as in reference
+    /// a name for a value type this library doesn't implement (<c>image</c>,
+    /// <c>measure</c>) — matches nothing, as in reference
     /// (<c>typeIndex[name] ? … : false</c>).
     /// </summary>
     private static readonly Dictionary<string, Func<HarloweValue, bool>> TypeIndex =
@@ -142,6 +142,7 @@ namespace Harlowe.Runtime
         { "datatype", v => v.Kind == HarloweValueKind.Datatype },
         { "changer", v => v.Kind == HarloweValueKind.Changer },
         { "colour", v => v.Kind == HarloweValueKind.Colour },
+        { "gradient", v => v.Kind == HarloweValueKind.Gradient },
         { "lambda", v => v.Kind == HarloweValueKind.Lambda },
         { "macro", v => v.Kind == HarloweValueKind.CustomMacro },
         { "codehook", v => v.Kind == HarloweValueKind.CodeHook },
@@ -211,6 +212,7 @@ namespace Harlowe.Runtime
         case HarloweValueKind.Datatype: return Interned["datatype"];
         case HarloweValueKind.Changer: return Interned["changer"];
         case HarloweValueKind.Colour: return Interned["colour"];
+        case HarloweValueKind.Gradient: return Interned["gradient"];
         case HarloweValueKind.Lambda: return Interned["lambda"];
         case HarloweValueKind.CustomMacro: return Interned["macro"];
         case HarloweValueKind.CodeHook: return Interned["codehook"];

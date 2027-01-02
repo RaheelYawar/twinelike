@@ -406,7 +406,7 @@ function elementsAround(all) {
       /rotate/.test(own.transform) && `turned ${[...new DOMMatrix(shown.transform).toFloat64Array()].map((n, i) => +(i % 4 === 3 && i < 12 ? n * innerWidth / 2 : n).toFixed(2) || 0).join(' ')}`,
       colour && `colour ${colour}`,
       background && !marked && `background ${background}`,
-      own.backgroundImage && `image ${own.backgroundImage.slice(5, -2)}`,
+      own.backgroundImage && (own.backgroundImage.includes('gradient(') ? `gradient ${own.backgroundImage}` : `image ${own.backgroundImage.slice(5, -2)}`),
       own.fontFamily && `font ${own.fontFamily}`,
       own.fontSize && `size ${+(size / 24).toFixed(2)}`,
       own.opacity && halfway === shown.opacity && `opacity ${own.opacity}`,

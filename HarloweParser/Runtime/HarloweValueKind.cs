@@ -96,6 +96,9 @@ namespace Harlowe.Runtime
     Determiner,
 
     /// <summary><c>bind $v</c> or <c>2bind $v</c>, which only an input macro such as <c>(cycling-link:)</c> takes. Can't be stored.</summary>
-    VarBind
+    VarBind,
+
+    /// <summary>What <c>(gradient:)</c> and <c>(stripes:)</c> give, for <c>(background:)</c> and <c>(meter:)</c>. Stored as a <see cref="GradientValue"/> on <see cref="HarloweValue.Raw"/>.</summary>
+    Gradient
   }
 }

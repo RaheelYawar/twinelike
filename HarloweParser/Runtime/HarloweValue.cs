@@ -57,6 +57,7 @@ namespace Harlowe.Runtime
     public static HarloweValue OfLambda(LambdaValue lambda) => new HarloweValue(HarloweValueKind.Lambda, lambda ?? throw new ArgumentNullException(nameof(lambda)));
     public static HarloweValue OfHookName(HookNameValue hookName) => new HarloweValue(HarloweValueKind.HookName, hookName ?? throw new ArgumentNullException(nameof(hookName)));
     public static HarloweValue OfColour(ColourValue colour) => new HarloweValue(HarloweValueKind.Colour, colour ?? throw new ArgumentNullException(nameof(colour)));
+    public static HarloweValue OfGradient(GradientValue gradient) => new HarloweValue(HarloweValueKind.Gradient, gradient ?? throw new ArgumentNullException(nameof(gradient)));
     public static HarloweValue OfDatatype(DatatypeValue datatype) => new HarloweValue(HarloweValueKind.Datatype, datatype ?? throw new ArgumentNullException(nameof(datatype)));
     public static HarloweValue OfCodeHook(CodeHookValue hook) => new HarloweValue(HarloweValueKind.CodeHook, hook ?? throw new ArgumentNullException(nameof(hook)));
     public static HarloweValue OfTypedVar(TypedVarValue typedVar) => new HarloweValue(HarloweValueKind.TypedVar, typedVar ?? throw new ArgumentNullException(nameof(typedVar)));
@@ -99,6 +100,7 @@ namespace Harlowe.Runtime
     public LambdaValue AsLambda => (LambdaValue)Raw;
     public HookNameValue AsHookName => (HookNameValue)Raw;
     public ColourValue AsColour => (ColourValue)Raw;
+    public GradientValue AsGradient => (GradientValue)Raw;
     public DatatypeValue AsDatatype => (DatatypeValue)Raw;
     public CodeHookValue AsCodeHook => (CodeHookValue)Raw;
     public TypedVarValue AsTypedVar => (TypedVarValue)Raw;
@@ -172,6 +174,8 @@ namespace Harlowe.Runtime
           return ((HookNameValue)raw).Equals((HookNameValue)other.Raw);
         case HarloweValueKind.Colour:
           return ((ColourValue)raw).EqualsColour((ColourValue)other.Raw);
+        case HarloweValueKind.Gradient:
+          return ((GradientValue)raw).EqualsGradient((GradientValue)other.Raw);
         case HarloweValueKind.Datatype:
           return ((DatatypeValue)raw).EqualsDatatype((DatatypeValue)other.Raw);
         case HarloweValueKind.CodeHook:
@@ -232,6 +236,7 @@ namespace Harlowe.Runtime
         case HarloweValueKind.Lambda: h = (h * 397) ^ ((LambdaValue)Raw).GetHashCode(); break;
         case HarloweValueKind.HookName: h = (h * 397) ^ ((HookNameValue)Raw).GetHashCode(); break;
         case HarloweValueKind.Colour: h = (h * 397) ^ ((ColourValue)Raw).GetHashCode(); break;
+        case HarloweValueKind.Gradient: h = (h * 397) ^ ((GradientValue)Raw).GetHashCode(); break;
         case HarloweValueKind.Datatype: h = (h * 397) ^ ((DatatypeValue)Raw).GetHashCode(); break;
         case HarloweValueKind.CodeHook: h = (h * 397) ^ ((CodeHookValue)Raw).GetHashCode(); break;
         case HarloweValueKind.TypedVar:
@@ -457,6 +462,8 @@ namespace Harlowe.Runtime
           return ((HookNameValue)Raw).ToSource();
         case HarloweValueKind.Colour:
           return ((ColourValue)Raw).ToSource();
+        case HarloweValueKind.Gradient:
+          return ((GradientValue)Raw).ToSource(colour => colour.ToSource());
         case HarloweValueKind.Datatype:
           return ((DatatypeValue)Raw).ToSource(depth);
         case HarloweValueKind.CodeHook:
@@ -588,6 +595,8 @@ namespace Harlowe.Runtime
           // <tw-colour> swatch element instead; that's HTML, and the core never
           // puts HTML into the engine-agnostic render channel.
           return ((ColourValue)Raw).ToCssString();
+        case HarloweValueKind.Gradient:
+          return ((GradientValue)Raw).Spec.Css;
         case HarloweValueKind.Datatype:
           // Reference's print() is "[the num datatype]" wrapped in verbatim
           // markup. The body renderer prints only strings as markup, so a
@@ -631,6 +640,7 @@ namespace Harlowe.Runtime
           case HarloweValueKind.Lambda: return "a lambda";
           case HarloweValueKind.HookName: return "the hook name " + ((HookNameValue)Raw).ToSource();
           case HarloweValueKind.Colour: return "a colour";
+          case HarloweValueKind.Gradient: return "a gradient";
           case HarloweValueKind.Datatype: return ((DatatypeValue)Raw).ObjectName;
           case HarloweValueKind.CodeHook: return "a code hook";
           case HarloweValueKind.TypedVar: return ((TypedVarValue)Raw).ObjectName;

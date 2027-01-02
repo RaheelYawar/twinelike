@@ -81,11 +81,19 @@ namespace Harlowe.Runtime
     /// <summary>The colour of a meter's bar, as <see cref="StyleSpec.Color"/> is written, or null for Harlowe's own, a grey that's half transparent.</summary>
     public readonly string Color;
 
+    /// <summary>
+    /// The gradient of a meter's bar, or null when it has a <see cref="Color"/>. It
+    /// spans the whole meter, or half of it when the bar fills from the middle,
+    /// which has it on both sides, going outward. The bar shows as much of it as
+    /// it covers. Stripes keep their own angle and width.
+    /// </summary>
+    public readonly GradientSpec Gradient;
+
     /// <summary>Whether a meter was given a label, which an output without controls shows in its place.</summary>
     internal readonly bool HasLabel;
 
     private InputControl(string id, InputControlKind kind, double width, double margin, int rows, string text, string forced,
-      IReadOnlyList<string> options, int selected, bool isChecked, double fill, TextAlignment alignment, string color, bool hasLabel, bool isDisabled = false)
+      IReadOnlyList<string> options, int selected, bool isChecked, double fill, TextAlignment alignment, string color, bool hasLabel, bool isDisabled = false, GradientSpec gradient = null)
     {
       Id = id;
       Kind = kind;
@@ -102,6 +110,7 @@ namespace Harlowe.Runtime
       Color = color;
       HasLabel = hasLabel;
       IsDisabled = isDisabled;
+      Gradient = gradient;
     }
 
     /// <summary>How much text it holds.</summary>
@@ -127,7 +136,7 @@ namespace Harlowe.Runtime
     internal static InputControl Checkbox(string id, bool isChecked, bool isDisabled = false)
       => new InputControl(id, InputControlKind.Checkbox, 0, 0, 0, null, null, null, -1, isChecked, 0, TextAlignment.Left, null, true, isDisabled);
 
-    internal static InputControl Meter(string id, double width, double margin, double fill, TextAlignment alignment, string color, bool hasLabel)
-      => new InputControl(id, InputControlKind.Meter, width, margin, 0, null, null, null, -1, false, fill, alignment, color, hasLabel);
+    internal static InputControl Meter(string id, double width, double margin, double fill, TextAlignment alignment, string color, GradientSpec gradient, bool hasLabel)
+      => new InputControl(id, InputControlKind.Meter, width, margin, 0, null, null, null, -1, false, fill, alignment, color, hasLabel, false, gradient);
   }
 }

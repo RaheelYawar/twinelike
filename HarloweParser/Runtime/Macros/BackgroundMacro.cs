@@ -47,8 +47,11 @@ namespace Harlowe.Runtime.Macros
         return HarloweValue.OfChanger(
           Changer.FromStyle(new StyleSpec { BackgroundColor = arg.AsColour.ToCssString() }));
 
+      if (arg.Kind == HarloweValueKind.Gradient)
+        return HarloweValue.OfChanger(Changer.FromStyle(new StyleSpec { BackgroundGradient = arg.AsGradient.Spec }));
+
       if (arg.Kind != HarloweValueKind.String)
-        return HarloweValue.OfError($"({_name}:) requires a Colour or String, got {arg.Kind}");
+        return HarloweValue.OfError($"({_name}:) requires a Colour, Gradient or String, got {arg.Kind}");
 
       // Trim once up front. Incidental leading/trailing whitespace would
       // otherwise defeat the shape matchers below — e.g. `" url(art/sky.png) "`
@@ -66,12 +69,9 @@ namespace Harlowe.Runtime.Macros
       var invalid = StyleValueValidator.Validate(_name, value);
       if (invalid != null) return invalid;
 
-      // Gradients need the Gradient value type (and a raw-CSS background
-      // channel) that we don't have yet. Say so, rather than wrapping the
-      // gradient in url(...) and emitting CSS the host silently drops.
-      if (LooksLikeGradient(value))
-        return HarloweValue.OfError(
-          $"({_name}:) doesn't support gradient values yet — Gradient values and the (gradient:) macro aren't implemented");
+      // 3.3.9 only takes linear gradients here, and 4.0 the others too.
+      if (GradientSpec.IsGradient(value))
+        return HarloweValue.OfChanger(Changer.FromStyle(new StyleSpec { BackgroundGradient = GradientSpec.FromCss(value) }));
 
       // Authors may write the CSS-shape ("url(art/sky.png)") rather than a bare
       // path. HtmlRenderOutput wraps BackgroundImage in url(...) when it emits,
@@ -101,7 +101,7 @@ namespace Harlowe.Runtime.Macros
     /// immediately followed by <c>(</c>. Already-trimmed input, so the leading
     /// whitespace allowance is moot. Note <c>linear-gradient(</c> does NOT match
     /// (the hyphen isn't a word char), which is why reference tests gradients
-    /// separately and why <see cref="LooksLikeGradient"/> runs first here.
+    /// separately and why <see cref="GradientSpec.IsGradient"/> runs first here.
     ///
     /// <para>ASCII-only, because JavaScript's <c>\w</c> is: a filename like
     /// <c>"café(1).png"</c> is an image path in reference, and a Unicode-aware
@@ -118,19 +118,6 @@ namespace Harlowe.Runtime.Macros
     /// <summary>JavaScript's <c>\w</c>: <c>[A-Za-z0-9_]</c>.</summary>
     private static bool IsAsciiWordChar(char c) =>
       (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
-
-    /// <summary>
-    /// Reference's gradient test:
-    /// <c>/^\s*(?:repeating-)?(?:linear|radial|conic)-gradient\(/</c>.
-    /// </summary>
-    private static bool LooksLikeGradient(string s)
-    {
-      var lower = s.ToLowerInvariant();
-      if (lower.StartsWith("repeating-", StringComparison.Ordinal)) lower = lower.Substring("repeating-".Length);
-      return lower.StartsWith("linear-gradient(", StringComparison.Ordinal)
-          || lower.StartsWith("radial-gradient(", StringComparison.Ordinal)
-          || lower.StartsWith("conic-gradient(", StringComparison.Ordinal);
-    }
 
     /// <summary>
     /// Case-insensitive test for the four-char <c>url(</c> prefix. Cheap

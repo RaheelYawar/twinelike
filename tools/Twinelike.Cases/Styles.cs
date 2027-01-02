@@ -211,6 +211,14 @@ namespace Twinelike.Cases
       if (s.Color != null) parts.Add("colour " + Css(s.Color));
       if (s.BackgroundColor != null) parts.Add("background " + Css(s.BackgroundColor));
       if (s.BackgroundImage != null) parts.Add("image " + s.BackgroundImage);
+      if (s.BackgroundGradient != null)
+      {
+        var gradient = s.BackgroundGradient;
+        var stops = new List<string>();
+        foreach (var stop in gradient.Stops)
+          stops.Add(Css(stop.Color) + " " + Number(gradient.InPixels ? stop.Position : stop.Position * 100) + (gradient.InPixels ? "px" : "%"));
+        parts.Add("gradient " + (gradient.IsRepeating ? "repeating-" : "") + "linear-gradient(" + Number(gradient.Angle) + "deg, " + string.Join(", ", stops) + ")");
+      }
       if (s.FontFamily != null) parts.Add("font " + s.FontFamily);
       bool shifted = effects.Contains(TextEffect.Superscript) || effects.Contains(TextEffect.Subscript);
       if (s.FontSize != null) size = double.Parse(s.FontSize.Replace("rem", ""), CultureInfo.InvariantCulture);

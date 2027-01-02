@@ -32,6 +32,7 @@ namespace Harlowe.Runtime.Macros
         case HarloweValueKind.Datamap:
         case HarloweValueKind.Dataset:
         case HarloweValueKind.Colour:
+        case HarloweValueKind.Gradient:
         case HarloweValueKind.Datatype:
         case HarloweValueKind.CodeHook:
           return v;

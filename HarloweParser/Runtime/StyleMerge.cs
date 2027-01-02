@@ -77,7 +77,11 @@ namespace Harlowe.Runtime
       if (layer == null) return;
 
       _into.Color = layer.Color ?? _into.Color;
-      _into.BackgroundImage = layer.BackgroundImage ?? _into.BackgroundImage;
+      if (layer.BackgroundImage != null || layer.BackgroundGradient != null)
+      {
+        _into.BackgroundImage = layer.BackgroundImage;
+        _into.BackgroundGradient = layer.BackgroundGradient;
+      }
       _into.FontFamily = layer.FontFamily ?? _into.FontFamily;
       _into.Opacity = layer.Opacity ?? _into.Opacity;
       _into.Bold |= layer.Bold;

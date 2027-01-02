@@ -104,6 +104,8 @@ namespace Harlowe.Runtime
         }
         case HarloweValueKind.Colour:
           return Write(Colour((ColourValue)value.Raw));
+        case HarloweValueKind.Gradient:
+          return Write(((GradientValue)value.Raw).ToSource(Colour));
         case HarloweValueKind.Datatype:
           return Write(((DatatypeValue)value.Raw).ToSource());
         case HarloweValueKind.CodeHook:

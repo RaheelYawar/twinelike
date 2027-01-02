@@ -91,7 +91,7 @@ public interface IRenderOutput
 
   // Bracketing semantic styles. StyleSpec carries flags (Bold, Italic,
   // Underline, Strikethrough, Superscript), value fields (Color, BackgroundColor,
-  // BackgroundImage, FontFamily, FontSize, Opacity, Alignment), layout
+  // BackgroundImage, BackgroundGradient, FontFamily, FontSize, Opacity, Alignment), layout
   // (Box, FloatBox, Button, ColumnCount and Column), borders, corners and padding,
   // TextIndent, Rotations, what Hover changes, the LinkAction that follows a link
   // besides a click, the raw Css of (css:), and a list of named Effects
@@ -269,7 +269,7 @@ A story keeps the semantics of the Harlowe major it declares. `format-version` s
 | `(modulo:)` — an extra of this library, in no Harlowe (use `%`; `MACRO-DIVERGENCES.md` #56) | ✓ |
 | `(dm-names:)`, `(dm-values:)`, `(dm-entries:)`, `(passage:)`, `(passages:)` | ✓ |
 | `(rgb:)`, `(rgba:)`, `(hsl:)`, `(hsla:)`, `(lch:)`, `(lcha:)`, `(mix:)`, `(complement:)`, `(palette:)` | ✓ |
-| `(gradient:)`, `(stripes:)` | ✗ |
+| `(gradient:)`, `(stripes:)` | ✓ |
 | `(sqrt:)`, `(pow:)`, `(exp:)`, `(log:)`, `(log2:)`, `(log10:)`, `(sin:)`, `(cos:)`, `(tan:)` | ✓ |
 | `(round:)`, `(min:)`, `(max:)`, `(floor:)`, `(ceil:)`, `(trunc:)`, `(abs:)`, `(sign:)` | ✓ |
 | `(uppercase:)`, `(lowercase:)`, `(upperfirst:)`, `(lowerfirst:)`, `(substring:)`, `(words:)`, `(str-reversed:)`, `(str-repeated:)`, `(str-nth:)` | ✓ |
@@ -283,7 +283,7 @@ A story keeps the semantics of the Harlowe major it declares. `format-version` s
 | `(subarray:)`, `(reversed:)`, `(shuffled:)`, `(rotated:)`, `(repeated:)`, `(interlaced:)`, `(permutations:)`, `(unique:)`, `(count:)`, `(nth:)` | ✓ |
 | `(text-style:)` — full name set incl. mark, outline, shadow, blur, mirror, shudder, blink, fade-in-out, … (variadic, with `"none"` reset) | ✓ |
 | `(text-color:)` / `(text-colour:)` / `(color:)` / `(colour:)` | ✓ |
-| `(background:)` / `(bg:)` — colour value, hex string, or image url | ✓ |
+| `(background:)` / `(bg:)` — colour value, gradient, hex string, or image url | ✓ |
 | `(font:)`, `(text-size:)` / `(size:)`, `(opacity:)`, `(box:)`, `(float-box:)`, `(button:)` | ✓ |
 | `(align:)` | ✓ |
 | `(border:)`, `(border-colour:)`, `(border-size:)`, `(corner-radius:)`, `(text-indent:)`, `(text-rotate:)` and its `-x`, `-y` and `-z` | ✓ |

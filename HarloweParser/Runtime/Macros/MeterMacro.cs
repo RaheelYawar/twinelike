@@ -8,10 +8,10 @@ namespace Harlowe.Runtime.Macros
   /// showing the variable's number as a share of a maximum. The first string is a
   /// sizing line, which also says where the bar fills from: the left when it
   /// starts there, the middle when there's space on both sides, else the right.
-  /// Then come a label of markup and the bar's colour. The bar and the label
+  /// Then come a label of markup and the bar's colour or gradient. The bar and the label
   /// render again at every write to the variable, and stay as they are while it
   /// isn't a number. It never sets the variable, so it takes <c>bind</c> and not
-  /// <c>2bind</c>. 3.3.9 takes a <c>(gradient:)</c> too, which doesn't exist here.
+  /// <c>2bind</c>.
   /// </summary>
   public class MeterMacro : IMacro, IControlMacro
   {
@@ -27,10 +27,10 @@ namespace Harlowe.Runtime.Macros
       if (error != null) return error;
       bool labelled = args.Count > 3 && args[3].Kind == HarloweValueKind.String;
       if (args.Count > 3 && !labelled)
-        error = InputControls.CheckType(Name, args, 3, args[3].Kind == HarloweValueKind.Colour, "a string or a colour");
+        error = InputControls.CheckType(Name, args, 3, IsFill(args[3]), "a string, a colour or a gradient");
       if (error == null && args.Count > 4)
         error = !labelled ? HarloweValue.OfError("The (meter:) macro's label goes before its colour.")
-          : InputControls.CheckType(Name, args, 4, args[4].Kind == HarloweValueKind.Colour, "a colour");
+          : InputControls.CheckType(Name, args, 4, IsFill(args[4]), "a colour or a gradient");
       if (error != null) return error;
       if (args[0].AsVarBind.IsTwoWay)
         return HarloweValue.OfError("(meter:) shouldn't be given two-way bound variables. Change the \"2bind\" keyword to just \"bind\".");
@@ -40,6 +40,8 @@ namespace Harlowe.Runtime.Macros
         return HarloweValue.OfError($"The (meter:) macro requires {SizingLine.Requirement}, not \"{args[2].AsString}\".");
       return null;
     }
+
+    private static bool IsFill(HarloweValue value) => value.Kind == HarloweValueKind.Colour || value.Kind == HarloweValueKind.Gradient;
 
     public HarloweValue Invoke(List<HarloweValue> args, MacroContext context) => InputControls.Run(this, args, context);
 
@@ -56,7 +58,8 @@ namespace Harlowe.Runtime.Macros
       var last = args[args.Count - 1];
       SizingLine.TryParse(args[2].AsString, out double marginLeft, out double width);
       return new Meter(bind, attached, label, value.AsNumber, args[1].AsNumber, width, marginLeft,
-        last.Kind == HarloweValueKind.Colour ? last.AsColour.ToCssString() : null);
+        last.Kind == HarloweValueKind.Colour ? last.AsColour.ToCssString() : null,
+        last.Kind == HarloweValueKind.Gradient ? last.AsGradient.Spec : null);
     }
 
     private sealed class Meter : PageControl
@@ -65,10 +68,11 @@ namespace Harlowe.Runtime.Macros
       private readonly double _width;
       private readonly double _marginLeft;
       private readonly string _color;
+      private readonly GradientSpec _gradient;
       private readonly bool _hasLabel;
       private double _value;
 
-      public Meter(VarBindValue bind, Changer attached, string label, double value, double maximum, double width, double marginLeft, string color)
+      public Meter(VarBindValue bind, Changer attached, string label, double value, double maximum, double width, double marginLeft, string color, GradientSpec gradient)
         : base(bind, label, attached)
       {
         _value = value;
@@ -76,10 +80,16 @@ namespace Harlowe.Runtime.Macros
         _width = width;
         _marginLeft = marginLeft;
         _color = color;
+        _gradient = gradient;
         _hasLabel = label != null;
       }
 
-      protected override InputControl State => InputControl.Meter(Id, _width, _marginLeft, Fill, Alignment, _color, _hasLabel);
+      protected override InputControl State => InputControl.Meter(Id, _width, _marginLeft, Fill, Alignment, _color, Gradient, _hasLabel);
+
+      // Past its maximum the bar stays full, and 3.3.9 squeezes the gradient instead.
+      private GradientSpec Gradient
+        => _gradient == null || _gradient.InPixels ? _gradient
+          : _gradient.Stretched(_value > _maximum && !double.IsInfinity(_value) ? _maximum / _value : 1, Alignment == TextAlignment.Right ? 270 : 90);
 
       private double Fill
       {

@@ -2,7 +2,7 @@
 
 What an author or player can see differ between Twinelike and real Harlowe 3.3.9, in macros and syntax that work in both. Missing macros and bugs worth fixing are in `TODO.md`. Differences between Harlowe's own majors are in `COMPATIBILITY.md`, so ask which major a behaviour belongs to before adding it here.
 
-**51 active, all low severity: 31 deliberate, one partly (#55).** Numbers are permanent, because code, tests and other docs cite them. A fixed entry moves to the [table at the end](#fixed), and #27 was never used.
+**52 active, all low severity: 32 deliberate, one partly (#55).** Numbers are permanent, because code, tests and other docs cite them. A fixed entry moves to the [table at the end](#fixed), and #27 was never used.
 
 ## What a host will notice
 
@@ -321,6 +321,10 @@ These work here, as the manual says they should:
 - **A typed variable whose part of the pattern wasn't used** is `""` in `(str-find:)`'s datamaps, where 3.3.9 gives an undefined value.
 
 A pattern that tries too many ways to split a string, as `(p: ...(p-many: "a"), "b")` does with a long run of `a`, stops with an error instead of freezing the page.
+
+### 83. `(stripes:)` is written as `(stripes:)` (deliberate)
+
+3.3.9's `(source:)`, and so its saves, write `(stripes: 45, 10, red, white)` as `(gradient:45,0,red,10,red,10,white,20,white)`. A `(gradient:)` takes places from 0 to 1, so that's an error, and a save with stripes in a variable can't be read back. 4.0 does the same. Here it's written as the call that made it.
 
 ## Fixed
 

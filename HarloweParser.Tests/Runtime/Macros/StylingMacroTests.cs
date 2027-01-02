@@ -136,12 +136,11 @@ namespace Harlowe.Tests.Runtime.Macros
     }
 
     [Fact]
-    public void Background_GradientString_Errors()
+    public void Background_GradientString_IsNoImage()
     {
-      // Gradients need the Gradient value type; say so rather than emitting
-      // url(linear-gradient(…)) that the host silently drops.
-      var buf = RenderRaw("(background: \"linear-gradient(red, blue)\")[hi]");
-      AssertError(buf, "gradient");
+      var style = FirstPushedStyle(RenderRaw("(background: \"linear-gradient(red, blue)\")[hi]"));
+      Assert.Null(style.BackgroundImage);
+      Assert.Equal("linear-gradient(red, blue)", style.BackgroundGradient.Css);
     }
 
     [Fact]

@@ -240,6 +240,7 @@ namespace Harlowe.Tests.Runtime
       else if (type == typeof(FloatBoxSpec)) field.SetValue(spec, new FloatBoxSpec(10, 20, 30, 40));
       else if (type == typeof(ButtonSpec)) field.SetValue(spec, new ButtonSpec(60, 20));
       else if (type == typeof(AlignBlockSpec)) field.SetValue(spec, new AlignBlockSpec(50, 17));
+      else if (type == typeof(GradientSpec)) field.SetValue(spec, GradientSpec.FromCss("linear-gradient(red, blue)"));
       else if (type == typeof(ColumnSpec)) field.SetValue(spec, new ColumnSpec(50, 1, 2));
       else Assert.Fail($"StyleSpec.{field.Name} has a type ({type.Name}) SetSample doesn't set yet.");
     }

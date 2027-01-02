@@ -121,6 +121,8 @@ namespace Harlowe.Runtime
           return Write("`[" + ((CustomMacroValue)value.Raw).ObjectName + "]`");
         case HarloweValueKind.Colour:
           return Write("<tw-colour style='background-color:" + Css((ColourValue)value.Raw) + "'></tw-colour>");
+        case HarloweValueKind.Gradient:
+          return Write("<tw-colour style='background:" + ((GradientValue)value.Raw).Spec.Css + "'></tw-colour>");
         case HarloweValueKind.CodeHook:
           return Write(((CodeHookValue)value.Raw).InnerSource);
         case HarloweValueKind.Error:

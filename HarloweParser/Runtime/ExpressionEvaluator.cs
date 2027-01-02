@@ -1182,6 +1182,7 @@ namespace Harlowe.Runtime
         case HarloweValueKind.Number:
         case HarloweValueKind.Bool:
         case HarloweValueKind.Colour:
+        case HarloweValueKind.Gradient:
         case HarloweValueKind.CustomMacro:
         case HarloweValueKind.TypedVar:
         case HarloweValueKind.HookName:
@@ -1645,6 +1646,8 @@ namespace Harlowe.Runtime
           case HarloweValueKind.Colour:
             // Colours are immutable; reference's canSet catch-all.
             return HarloweValue.OfError("I can't modify the colour");
+          case HarloweValueKind.Gradient:
+            return HarloweValue.OfError("I can't modify a gradient");
           default:
           {
             string desc;
@@ -2860,6 +2863,7 @@ namespace Harlowe.Runtime
             continue;
           }
           case HarloweValueKind.Colour:
+          case HarloweValueKind.Gradient:
           {
             string name;
             HarloweValue prop;
@@ -2878,12 +2882,12 @@ namespace Harlowe.Runtime
                 continue;
               }
               if (keyValue.Kind != HarloweValueKind.String)
-                return HarloweValue.OfError($"a colour has no property {DescribeKey(keyValue)}");
+                return container.Kind == HarloweValueKind.Gradient ? NoGradientProperty(DescribeKey(keyValue)) : HarloweValue.OfError($"a colour has no property {DescribeKey(keyValue)}");
               name = keyValue.AsString;
             }
-            prop = container.AsColour.GetProperty(name);
+            prop = container.Kind == HarloweValueKind.Gradient ? container.AsGradient.GetProperty(name) : container.AsColour.GetProperty(name);
             if (prop == null)
-              return HarloweValue.OfError($"a colour has no property '{name}'");
+              return container.Kind == HarloweValueKind.Gradient ? NoGradientProperty($"\"{name}\"") : HarloweValue.OfError($"a colour has no property '{name}'");
             // Readable, never deletable (reference's canSet catch-all).
             if (isLast)
             {
@@ -3874,9 +3878,12 @@ namespace Harlowe.Runtime
       return HarloweValue.OfError($"You can only access position strings/numbers ('4th', 'last', '2ndlast', (2), etc.), slices ('1stTo2ndlast', '3rdTo5th'), 'chars', 'links', 'lines' and 'visited' of {container.ObjectName}, not {what}.");
     }
 
+    private static HarloweValue NoGradientProperty(string what)
+      => HarloweValue.OfError($"You can only get the 'angle' and 'stops' of a gradient, not {what}.");
+
     private static bool TakesPropertyArray(HarloweValueKind kind)
       => kind == HarloweValueKind.Array || kind == HarloweValueKind.String || kind == HarloweValueKind.Datamap
-        || kind == HarloweValueKind.Colour || kind == HarloweValueKind.Dataset
+        || kind == HarloweValueKind.Colour || kind == HarloweValueKind.Gradient || kind == HarloweValueKind.Dataset
         || kind == HarloweValueKind.TypedVar || kind == HarloweValueKind.CustomMacro;
 
     /// <summary>
@@ -4070,6 +4077,8 @@ namespace Harlowe.Runtime
           if (prop != null) return prop;
           return HarloweValue.OfError($"a colour has no property '{name}'");
         }
+        case HarloweValueKind.Gradient:
+          return container.AsGradient.GetProperty(name) ?? NoGradientProperty($"\"{name}\"");
         default:
           return HarloweValue.OfError($"a {container.Kind} has no properties");
       }
@@ -4119,7 +4128,7 @@ namespace Harlowe.Runtime
         case HarloweValueKind.Dataset:
           return DatasetPropertyError();
         default:
-          return HarloweValue.OfError($"a {container.Kind} has no properties");
+          return container.Kind == HarloweValueKind.Gradient ? NoGradientProperty(key.ObjectName) : HarloweValue.OfError($"a {container.Kind} has no properties");
       }
     }
 
