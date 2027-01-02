@@ -120,6 +120,11 @@ namespace Harlowe.Runtime.Macros
       registry.Register(new RestartMacro("restart"));
       registry.Register(new RestartMacro("reload"));
       registry.Register(new PassagesMacro());
+      registry.Register(new MetadataMacro("storylet"));
+      registry.Register(new MetadataMacro("urgency"));
+      registry.Register(new MetadataMacro("exclusivity"));
+      registry.Register(new MetadataMacro("metadata"));
+      registry.Register(new OpenStoryletsMacro());
       registry.Register(new VisitedMacro());
       registry.Register(new CondMacro());
       registry.Register(new ModuloMacro());
@@ -275,6 +280,7 @@ namespace Harlowe.Runtime.Macros
       registry.Register(new PageUrlMacro());
       registry.Register(new LinkGotoMacro());
       registry.Register(new LinkUndoMacro());
+      registry.Register(new LinkStoryletMacro());
       registry.Register(new MacroMacro());
       registry.Register(new OutputDataMacro("output-data"));
       registry.Register(new OutputDataMacro("out-data"));

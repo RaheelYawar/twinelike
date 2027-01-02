@@ -2,7 +2,7 @@
 
 What an author or player can see differ between Twinelike and real Harlowe 3.3.9, in macros and syntax that work in both. Missing macros and bugs worth fixing are in `TODO.md`. Differences between Harlowe's own majors are in `COMPATIBILITY.md`, so ask which major a behaviour belongs to before adding it here.
 
-**49 active, all low severity: 29 deliberate, one partly (#55).** Numbers are permanent, because code, tests and other docs cite them. A fixed entry moves to the [table at the end](#fixed), and #27 was never used.
+**50 active, all low severity: 30 deliberate, one partly (#55).** Numbers are permanent, because code, tests and other docs cite them. A fixed entry moves to the [table at the end](#fixed), and #27 was never used.
 
 ## What a host will notice
 
@@ -305,6 +305,10 @@ With `(change: ?a, (bg: red))` or `(enchant: ?a, (bg: red))` before it, `(if: $x
 - **`(test-true:)` after a click.** `(click: ?a)+(test-true:)[x]` shows `x` at once in 3.3.9, and again on a click. Here it waits for the click.
 - **Errors `(after-error:)` doesn't hear.** One in the `via` lambda of an `(enchant:)` sets it off in 3.3.9 and not here.
 - **`(assert-exists: ?link)`** doesn't see a `[[link]]` after it in 3.3.9. Here it does, as with hooks.
+
+### 81. Storylets that are commented out (deliberate)
+
+In 3.3.9 a `(storylet:)` or other metadata macro inside an HTML comment or verbatim text still counts, so `<!-- (storylet: when true) -->` makes its passage a storylet. Here it does nothing, as the author meant; 4.0 began ignoring commented ones too. Also, a macro holding one of these, as `(metadata: "a", (urgency: 1))` does, is an error that adds nothing to the passage, where 3.3.9 reports it and adds the value all the same.
 
 ## Fixed
 

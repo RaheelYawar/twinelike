@@ -149,6 +149,7 @@ namespace Harlowe.Runtime.Macros
       string name = target.AsString;
       bool builtIn = !MacroNames.IsCustomCall(name)
         && MacroNames.Normalize(name) != MacroNames.Normalize(CustomCommandMacro.MacroName)
+        && MetadataMacro.NameOf(name) == null
         && context.Invoker != null && context.Invoker.Contains(name);
       if (!builtIn)
         return HarloweValue.OfError($"The macro name given to (partial:), \"{name}\", isn't the name of a built-in macro.");

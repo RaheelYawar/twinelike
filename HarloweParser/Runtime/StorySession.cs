@@ -215,6 +215,12 @@ namespace Harlowe.Runtime
       set => _registry.Host = value;
     }
 
+    /// <summary>What the passages declare about themselves. Null until the first render, which reads it, as a later one does when a passage has changed.</summary>
+    private PassageMetadata _metadata;
+
+    /// <summary>The storylet whose condition is running, whose visits <see cref="Visits"/> counts. Null otherwise.</summary>
+    private string _visitsOf;
+
     /// <summary>True while story code may be running, and with it the game's own macros.</summary>
     private bool _running;
 
@@ -296,19 +302,21 @@ namespace Harlowe.Runtime
     /// entered sequence (the resting passage, or the full redirect trail) — the
     /// present plus all past turns, those <c>(forget-undos:)</c> erased included,
     /// but not those whose visits <c>(forget-visits:)</c> forgot, plus the
-    /// visits <c>(mock-visits:)</c> made up.
+    /// visits <c>(mock-visits:)</c> made up. In a <c>(storylet:)</c>'s condition
+    /// they're those of the storylet's own passage.
     /// </summary>
     public HarloweValue Visits
     {
       get
       {
-        if (string.IsNullOrEmpty(_currentPassage)) return HarloweValue.OfNumber(0);
+        string passage = _visitsOf ?? _currentPassage;
+        if (string.IsNullOrEmpty(passage)) return HarloweValue.OfNumber(0);
         var all = EnteredSinceForgetting();
         int count = 0;
-        for (int i = 0; i < all.Count; i++) if (all[i] == _currentPassage) count++;
+        for (int i = 0; i < all.Count; i++) if (all[i] == passage) count++;
         var mock = CurrentMockVisits();
         if (mock != null)
-          for (int i = 0; i < mock.Count; i++) if (mock[i] == _currentPassage) count++;
+          for (int i = 0; i < mock.Count; i++) if (mock[i] == passage) count++;
         return HarloweValue.OfNumber(count);
       }
     }
@@ -358,6 +366,36 @@ namespace Harlowe.Runtime
         map["tags"] = HarloweValue.OfArray(BuildTags());
         return HarloweValue.OfDatamap(map);
       }
+    }
+
+    /// <summary>
+    /// Runs the passages' metadata macros, as 3.3.9 does before a story starts:
+    /// with every variable unset, even when a save is loaded first. Their random
+    /// numbers are their own, so they don't change the ones the story draws.
+    /// </summary>
+    private PassageMetadata LoadMetadata()
+    {
+      var metadata = new PassageMetadata();
+      var ctx = new MacroContext
+      {
+        Store = new HarloweVariableStore(),
+        EvaluationContext = new PassageMetadata.BeforeStart(),
+        Invoker = _registry,
+        Rng = new MulberryRng(_firstSeed),
+        Profile = _story.Profile,
+        PassageExists = name => _story.GetPassage(name) != null,
+        FindPassage = name => _story.GetPassage(name),
+        AllPassages = () => _story.Passages,
+        DebugMode = () => _settingsInForce.DebugMode,
+        PageUrl = () => _settingsInForce.PageUrl,
+        Now = _now,
+        SavedGames = SavedGames,
+      };
+      var prior = _registry.Context;
+      _registry.Context = ctx;
+      try { metadata.Load(_story.Passages, _registry, ctx); }
+      finally { _registry.Context = prior; }
+      return metadata;
     }
 
     private List<HarloweValue> BuildTags()
@@ -1368,6 +1406,9 @@ namespace Harlowe.Runtime
         ctx.PassageExists = name => _story.GetPassage(name) != null;
         ctx.FindPassage = name => _story.GetPassage(name);
         ctx.AllPassages = () => _story.Passages;
+        if (_metadata == null || !_metadata.IsOf(_story.Passages)) _metadata = LoadMetadata();
+        ctx.Metadata = _metadata;
+        ctx.VisitsOf = name => _visitsOf = name;
         ctx.CanUndo = () => _past.Count > 0;
         ctx.ForgetUndos = ForgetUndos;
         ctx.ForgetVisits = ForgetVisits;
@@ -1401,7 +1442,11 @@ namespace Harlowe.Runtime
         Rendering.RenderNodes.StartBuilding(builder.Root, builder);
         ctx.RenderingPassage = true;
         var parts = new PageParts { StartupsReplay = _startupHasRun, UnclosedMarkupRunsOn = _story.Profile.UnclosedMarkupRunsOn };
-        if ((depth == 0 || isRedirect) && ((_past.Count == 0 && ForgottenCount == 0) || !_startupHasRun)) AddTagged("startup", parts, isStartup: true);
+        bool isFirstTurn = _past.Count == 0 && ForgottenCount == 0;
+        // Not again when the player undoes back to it.
+        if (isFirstTurn && _future.Count == 0 && (depth == 0 || isRedirect))
+          for (int i = 0; i < _metadata.Errors.Count; i++) builder.Error(_metadata.Errors[i]);
+        if ((depth == 0 || isRedirect) && (isFirstTurn || !_startupHasRun)) AddTagged("startup", parts, isStartup: true);
         AddTagged("header", parts);
         parts.Add(passage.Ast, isIncluded: false);
         AddTagged("footer", parts);

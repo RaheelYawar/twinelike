@@ -311,7 +311,8 @@ A story keeps the semantics of the Harlowe major it declares. `format-version` s
 | `(open-url:)`, `(goto-url:)`, which the host opens, and `(page-url:)` | ✓ |
 | `(current-date:)`, `(current-time:)`, `(weekday:)`, `(monthday:)`, on a clock the host can set (`StorySession.Now`) | ✓ |
 | Testing: `(test-true:)`, `(test-false:)`, `(ignore:)`, `(assert:)`, `(assert-exists:)`, `(after-error:)`, `(debug:)`, which does nothing | ✓ |
-| Sidebar icons, storylets, full screen, `(scroll:)` | ✗ |
+| Storylets: `(storylet:)`, `(urgency:)`, `(exclusivity:)`, `(open-storylets:)`, `(link-storylet:)`, and `(metadata:)` | ✓ |
+| Sidebar icons, full screen, `(scroll:)` | ✗ |
 
 ### Storage
 

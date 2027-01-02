@@ -40,7 +40,7 @@ namespace Harlowe.Runtime.Macros
       {
         var passage = context.FindPassage(been[i].AsString);
         if (passage == null) continue;
-        var verdict = LambdaInvoker.EvalPredicate(wanted.AsLambda, PassageMacro.Describe(passage), i + 1, context);
+        var verdict = LambdaInvoker.EvalPredicate(wanted.AsLambda, PassageMacro.Describe(passage, context), i + 1, context);
         if (verdict.IsError) return verdict;
         any |= verdict.AsBool;
       }

@@ -166,14 +166,16 @@ namespace Harlowe.Runtime
     /// Whether a <c>when</c> lambda's condition is true now. It has no item, so
     /// <c>it</c> is an error in it, and stays one afterwards, as in reference's
     /// <c>apply()</c>. A result that isn't a boolean is an error too, which 3.3.9
-    /// words as for a <c>where</c> clause.
+    /// words as for a <c>where</c> clause. A <c>where</c> lambda runs the same
+    /// way, as one given as a passage's <c>storylet</c> with <c>(metadata:)</c>
+    /// does.
     /// </summary>
     internal static HarloweValue EvalWhen(LambdaValue lambda, MacroContext ctx)
     {
       var tooDeep = TooDeep(ctx);
       if (tooDeep != null) return tooDeep;
       ctx.Store.SetIt(HarloweValue.OfError($"I can't use 'it', or an implied 'it', in {Describe(lambda.Node)}"));
-      var verdict = new ExpressionEvaluator(ctx.Store, ctx.EvaluationContext, ctx.Invoker, ctx.Rng, ctx.Profile).Evaluate(lambda.Node.WhenClause);
+      var verdict = new ExpressionEvaluator(ctx.Store, ctx.EvaluationContext, ctx.Invoker, ctx.Rng, ctx.Profile).Evaluate(lambda.Node.WhenClause ?? lambda.Node.WhereClause);
       if (verdict.IsError || verdict.Kind == HarloweValueKind.Bool) return verdict;
       return HarloweValue.OfError($"This lambda's 'where' clause must evaluate to true or false, not {verdict.ObjectName}.");
     }

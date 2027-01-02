@@ -732,11 +732,7 @@ namespace Harlowe.Runtime
         case CommandKind.Link:
           adjacent.Attach = changer =>
           {
-            // Reference's (link-goto:) refuses a hook transition, which would
-            // have no effect on a passage link, and shows only the error.
-            if (changer.HasHookTransition)
-              _output.Error("Please attach (transition-depart:) or (transition-arrive:) to a passage link, not (transition:).");
-            else
+            if (!RefusesTransition(changer))
               ApplyToCommand(changer, renderer => renderer.Visit(command.Link), aroundLink: true);
           };
           break;
@@ -758,6 +754,7 @@ namespace Harlowe.Runtime
               // shows is settled now, even if a click shows it later.
               else if (BuiltinCommands.CanonicalName(command.BuiltinName) == "link-undo" && Macros.LinkUndoMacro.ShowsLink(_context) && !changer.HasOutputPatch)
                 ApplyToCommand(changer.WithTransitionDeferred(), renderer => renderer.Plant(() => Macros.LinkUndoMacro.Show(command.Arguments, _context, true, changer)), aroundLink: true);
+              else if (BuiltinCommands.CanonicalName(command.BuiltinName) == "link-storylet") ShowStoryletLink(command, changer);
               else if (changer.IsVerbatim) ApplyToCommand(changer, renderer => renderer.RunVerbatim(command.BuiltinName, command.Arguments));
               else ApplyToCommand(changer, renderer => renderer.RunBuiltin(command.BuiltinName, command.Arguments));
             };
@@ -772,6 +769,34 @@ namespace Harlowe.Runtime
           break;
       }
       return adjacent;
+    }
+
+    /// <summary>
+    /// Reference's <c>(link-goto:)</c> and <c>(link-storylet:)</c> refuse a hook
+    /// transition, which would have no effect on a passage link, and show only
+    /// the error.
+    /// </summary>
+    private bool RefusesTransition(Changer changer)
+    {
+      if (!changer.HasHookTransition) return false;
+      _output.Error("Please attach (transition-depart:) or (transition-arrive:) to a passage link, not (transition:).");
+      return true;
+    }
+
+    /// <summary>A <c>(link-storylet:)</c> with a changer before it, which its last string takes when there's no such storylet.</summary>
+    private void ShowStoryletLink(CommandValue command, Changer changer)
+    {
+      if (RefusesTransition(changer)) return;
+      var shown = _registry.Invoke(command.BuiltinName, command.Arguments, _context);
+      if (shown.IsError) _output.Error(shown.ErrorMessage);
+      else if (shown.Kind == HarloweValueKind.Command) ApplyToCommand(changer, renderer => renderer.Visit(shown.AsCommand.Link), aroundLink: true);
+      else if (shown.AsString.Length == 0) ApplyToCommand(changer, renderer => { });
+      else
+      {
+        var text = new List<HarloweValue> { shown };
+        if (changer.IsVerbatim) ApplyToCommand(changer, renderer => renderer.RunVerbatim("print", text));
+        else ApplyToCommand(changer, renderer => renderer.RunBuiltin("print", text));
+      }
     }
 
     /// <summary>
@@ -803,6 +828,14 @@ namespace Harlowe.Runtime
           ?? _evaluator.EvaluateMacroArguments(macro.Name, arguments, new List<HarloweValue>());
         if (error != null) return new AdjacentExpression { Value = error };
         return new AdjacentExpression { OperationName = $"a ({BuiltinCommands.CanonicalName(macro.Name)}:) operation" };
+      }
+
+      string metadata = Macros.MetadataMacro.NameOf(macro.Name);
+      if (metadata != null)
+      {
+        var values = new List<HarloweValue>();
+        var error = _evaluator.EvaluateMacroArguments(macro.Name, arguments, values) ?? _registry.Invoke(macro.Name, values, _context);
+        return error.IsError ? new AdjacentExpression { Value = error } : new AdjacentExpression { OperationName = $"a ({metadata}:) macro" };
       }
 
       return FromValue(_evaluator.Evaluate(new Ast.Expression.MacroCallNode
@@ -1173,7 +1206,11 @@ namespace Harlowe.Runtime
       // (for instance, "**Balcony**") then that's used instead", with the
       // label as written if rendering it would make any elements.
       bool verbatim = false;
-      if (text == target && _context.PassageExists != null && _context.PassageExists(text))
+      if (node.TargetIsName)
+      {
+        // A (link-storylet:), whose label is always markup.
+      }
+      else if (text == target && _context.PassageExists != null && _context.PassageExists(text))
       {
         verbatim = MakesElements(text, out bool overBudget);
         if (overBudget)

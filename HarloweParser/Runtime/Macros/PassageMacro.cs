@@ -12,9 +12,8 @@ namespace Harlowe.Runtime.Macros
   /// <para>A passage with no tags has one empty tag, because reference splits
   /// the HTML attribute on whitespace, and an empty attribute splits into one
   /// empty string. A run of spaces in a hand-edited attribute would add more
-  /// empty tags there, which this doesn't. The metadata keys from
-  /// <c>(storylet:)</c> and <c>(metadata:)</c> aren't here, as those macros
-  /// aren't implemented.</para>
+  /// empty tags there, which this doesn't. What the passage declares with
+  /// <c>(storylet:)</c>, <c>(metadata:)</c> and the rest comes after those.</para>
   /// </summary>
   public class PassageMacro : IMacro
   {
@@ -44,23 +43,27 @@ namespace Harlowe.Runtime.Macros
       var passage = context.FindPassage?.Invoke(name);
       if (passage == null)
         return HarloweValue.OfError($"There's no passage named '{name}' in this story.");
-      return Describe(passage);
+      return Describe(passage, context);
     }
 
     /// <summary>The datamap <c>(passage:)</c> and <c>(passages:)</c> give for <paramref name="passage"/>, made fresh each time so changing it changes nothing else.</summary>
-    internal static HarloweValue Describe(HarlowePassage passage)
+    internal static HarloweValue Describe(HarlowePassage passage, MacroContext context)
     {
       var tags = new List<HarloweValue>();
       if (passage.Tags != null)
         for (int i = 0; i < passage.Tags.Count; i++) tags.Add(HarloweValue.OfString(passage.Tags[i]));
       if (tags.Count == 0) tags.Add(HarloweValue.OfString(string.Empty));
 
-      return HarloweValue.OfDatamap(new Dictionary<DataName, HarloweValue>
+      var map = new Dictionary<DataName, HarloweValue>
       {
         { "name", HarloweValue.OfString(passage.Name) },
         { "source", HarloweValue.OfString(passage.RawBody) },
         { "tags", HarloweValue.OfArray(tags) },
-      });
+      };
+      var metadata = context.Metadata?.Of(passage);
+      if (metadata != null)
+        for (int i = 0; i < metadata.Count; i++) map[metadata[i].Key] = HarloweVariableStore.DeepCopyValue(metadata[i].Value);
+      return HarloweValue.OfDatamap(map);
     }
   }
 }

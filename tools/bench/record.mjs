@@ -192,8 +192,8 @@ async function nav() {
   await page.evaluate(`window.__marked = ${marked}`);
   const out = [];
   for (const c of cases) {
-    out.push(await page.evaluate(async ({ passages, go, debug, blocks }) => {
-      const { $, State, Engine, Passages, Utils } = window.__H;
+    const shown = page.evaluate(async ({ passages, go, debug, blocks }) => {
+      const { $, State, Engine, Passages, Utils, Section, VarScope } = window.__H;
       // Debug mode as Twine's Test sets it, without opening the debugger panel.
       Utils.options.debug = !!debug;
       $('tw-story').empty();
@@ -201,6 +201,10 @@ async function nav() {
       Passages.clear();
       for (const [name, [tags, text]] of Object.entries(passages))
         Passages.set(name, Passages.create($(`<div name="${name}" tags="${tags}">`).text(text)));
+      // What Harlowe does when a story starts: it runs the metadata macros, and lists their errors in a dialog.
+      const section = Section.create();
+      section.stack = [{ tempVariables: Object.create(VarScope) }];
+      const startErrors = Passages.loadMetadata(section).length;
       const frame = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
       const text = () => {
         const all = document.querySelectorAll('tw-story > tw-passage');
@@ -237,10 +241,12 @@ async function nav() {
         else Engine.goToPassage(name);
         await frame();
         await frame();
-        log.push(text());
+        log.push((State.pastLength || State.futureLength ? '' : '⟦error⟧'.repeat(startErrors)) + text());
       }
       return log;
-    }, c));
+    }, c);
+    // A case Harlowe itself throws on.
+    out.push(await shown.catch(e => [`⟦threw:${e.message.split('\n')[0].slice(0, 80)}⟧`]));
   }
   await browser.close();
   return out;

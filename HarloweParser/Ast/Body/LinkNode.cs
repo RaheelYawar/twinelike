@@ -27,6 +27,9 @@ namespace Harlowe.Ast.Body
     /// <summary>1-based column of the opening <c>[[</c>; <c>0</c> when unknown.</summary>
     public int Column;
 
+    /// <summary>Whether <see cref="Target"/> is the passage's name itself rather than markup, as a <c>(link-storylet:)</c>'s is.</summary>
+    internal bool TargetIsName;
+
     public void Accept(IBodyVisitor visitor) => visitor.Visit(this);
   }
 }

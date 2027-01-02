@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- **Storylets**, as in 3.3.9: a passage says when it can be visited with `(storylet: when $season is "winter")`, and `(open-storylets:)` and `(link-storylet:)` find the ones that can be now, by their `(urgency:)` and `(exclusivity:)`. `(metadata:)` adds values of the author's own to `(passage:)`. **For hosts:** a mistake in one is an error on the story's first page, naming its passage, where Harlowe opens a dialog.
 - **`(animate:)`**, as in 3.3.9: `(animate: ?door, "shudder")` plays a transition on a hook that's showing. **For hosts:** it arrives as a transition layer with a new `StyleSpec.TransitionId`, as a `(change:)` with a `(transition:)` does.
 - **`(append-with:)`, `(prepend-with:)` and `(replace-with:)`**, as in 3.3.9, which add markup to the hook or command they're attached to.
 - **`(current-date:)`, `(current-time:)`, `(weekday:)` and `(monthday:)`**, written as 3.3.9 writes them. **For hosts:** they read `StorySession.Now`, the system's clock unless you set another.

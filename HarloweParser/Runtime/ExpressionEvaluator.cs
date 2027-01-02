@@ -3157,6 +3157,12 @@ namespace Harlowe.Runtime
         _result = HarloweValue.OfError($"unknown macro '{node.Name}'");
         return;
       }
+      string metadata = Macros.MetadataMacro.NameOf(node.Name);
+      if (metadata != null)
+      {
+        _result = HarloweValue.OfError($"The ({metadata}:) macro can't be inside another macro.");
+        return;
+      }
       var operatorError = ValidateAssignmentOperators(node.Name, node.Arguments);
       if (operatorError != null) { _result = operatorError; return; }
       var args = new List<HarloweValue>(node.Arguments.Count);

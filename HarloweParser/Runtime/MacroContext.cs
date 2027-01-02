@@ -72,6 +72,15 @@ namespace Harlowe.Runtime
     /// <summary>Every passage in the story, in story order. Backs <c>(passages:)</c>.</summary>
     public Func<IEnumerable<HarlowePassage>> AllPassages;
 
+    /// <summary>What the passages declare about themselves, for <c>(passage:)</c> and the storylet macros. Null with no story.</summary>
+    internal PassageMetadata Metadata;
+
+    /// <summary>Makes <c>visits</c> count those of another passage, until it's given null.</summary>
+    internal Action<string> VisitsOf;
+
+    /// <summary>True while a storylet's condition runs, in a custom macro it calls too.</summary>
+    internal bool InStorylet;
+
     /// <summary>
     /// The in-prose error for a navigation target that doesn't exist, or null
     /// when <paramref name="passageName"/> is fine — the shared gate every
