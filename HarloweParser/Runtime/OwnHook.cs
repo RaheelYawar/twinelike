@@ -42,6 +42,9 @@ namespace Harlowe.Runtime
     /// <summary>For a link that a false condition leaves nothing to show, what a <c>(show:)</c> renders once the link has been used.</summary>
     public HiddenHookContent HiddenOnceUsed;
 
+    /// <summary>True for a hook written hidden, whose link shows only once a click it's composed with is made.</summary>
+    public bool HoldsLinkBack;
+
     public RenderHookNode Open(RenderTreeBuilder builder)
     {
       if (_node != null) return _node;

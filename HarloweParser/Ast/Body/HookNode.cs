@@ -70,6 +70,14 @@ namespace Harlowe.Ast.Body
     /// <summary>A view of the contents alone, for a changer that gives the hook's element itself (<see cref="Runtime.OwnHook"/>).</summary>
     internal bool IsContents;
 
+    /// <summary>
+    /// True for contents that run in the temp scope their renderer has open,
+    /// rather than one of their own: a click's, a <c>(live:)</c> hook's or a loop
+    /// pass's. So what <c>(link: "p")[(set: _x to 1)]</c> sets is there for the
+    /// next click, as in 3.3.9.
+    /// </summary>
+    internal bool SharesScope;
+
     public void Accept(IBodyVisitor visitor) => visitor.Visit(this);
   }
 }

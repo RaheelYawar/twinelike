@@ -61,11 +61,14 @@ namespace Harlowe.Runtime
     public LiveSpec Live;
 
     /// <summary>
-    /// When set, the renderer iterates the hook contents once per item,
-    /// binding <see cref="IterationSpec.ParamName"/> to each item in turn,
-    /// with <c>it</c> set to the last item. Null for non-loop changers.
+    /// The <c>(for:)</c> loops the hook's contents render in, side by side:
+    /// each pass binds <see cref="IterationSpec.ParamName"/> of every one to its
+    /// next item, until the shortest runs out. Empty for non-loop changers.
     /// </summary>
-    public IterationSpec Iteration;
+    public List<IterationSpec> Loops = new List<IterationSpec>();
+
+    /// <summary>True for a <c>(live:)</c> hook's render, which replaces what's in the hook, so that each pass of <see cref="Loops"/> replaces the last.</summary>
+    internal bool PassesReplace;
 
     /// <summary>
     /// When non-empty, the changer is a revision changer (<c>(replace:)</c> /
@@ -87,13 +90,21 @@ namespace Harlowe.Runtime
     public List<Enchantment> InnerEnchantments = new List<Enchantment>();
 
     /// <summary>
-    /// When set, the changer is an interaction changer (<c>(click:)</c>,
-    /// <c>(mouseover-append:)</c>, etc.): the renderer wraps the targeted
-    /// nodes' content in a <see cref="Rendering.RenderInteractiveNode"/> and registers a
-    /// deferred handler that the session fires on
-    /// <see cref="StorySession.DispatchEvent"/>. Null for ordinary changers.
+    /// The links, clicks and hovers the hook waits for (<c>(link:)</c>,
+    /// <c>(click:)</c>, <c>(mouseover-append:)</c>), in the order composed: the
+    /// renderer wraps each one's target in a
+    /// <see cref="Rendering.RenderInteractiveNode"/> and registers a handler that
+    /// the session fires on <see cref="StorySession.DispatchEvent"/>. Links show
+    /// one after another, each in the place of the last, while every click waits
+    /// at once. Empty for ordinary changers.
     /// </summary>
-    public InteractionSpec Interaction;
+    public List<InteractionSpec> Interactions = new List<InteractionSpec>();
+
+    /// <summary>Whether a <c>(link:)</c> or its kin is among the <see cref="Interactions"/>.</summary>
+    internal bool HasLink => Interactions.Exists(spec => spec.LinkText != null);
+
+    /// <summary>Whether a click or hover on something else on the page is among the <see cref="Interactions"/>, which holds the hook back until then.</summary>
+    internal bool AwaitsEvent => Interactions.Exists(spec => spec.LinkText == null);
 
     /// <summary>
     /// Set by <c>(verbatim:)</c>: the hook shows its source as plain text

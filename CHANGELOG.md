@@ -79,6 +79,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- **Links, clicks, revisions and loops can be added together**, as in 3.3.9. `(link: "p")+(link: "q")[x]` shows one link after the other, `(link: "p")+(append: ?a)[x]` adds to `?a` once the link is used, and `(for: each _a, 1, 2)+(for: each _b, 3, 4)[_a _b]` runs its loops side by side. The later one replaced the earlier, or it was an error.
+- **A temp variable set in a link's or timed hook's text** is there for the next one: `(link: "p")[(set: _x to 1)](link: "q")[_x]` was an error.
+- **`(hook:)` with a revision or a link** names what the hook is rendered into, as in 3.3.9.
+- **`(append: ?a, ?a)` adds twice**, as in 3.3.9, and with `(append: ?a)+(replace: ?a)` the text that's replaced straight away no longer runs its macros.
+- **A loop in a `(live:)` hook or after a `(click-rerun:)`** ends with its last pass alone, as in 3.3.9, and `_i` is gone after `(move: _i into $k)`.
 - **A false condition before a link or `(click:)`** no longer stops it, as in 3.3.9. In `(if: false)+(link: "x")[y]` the link shows, and using it shows nothing. In `(if: false)+(click: ?a)[y]` the click shows the hook anyway. An `(else:)` after a `(click:)` hook now shows its own, since the hook is still hidden.
 - **A used `(link-reveal:)` is plain text** under a dialog its hook opens. It still looked like a link.
 - **`(for:)` works with links and clicks.** `(for: each _i, 1, 2)+(link: "x")[_i]` shows one link, which reveals every pass, as in 3.3.9. It was an error. One hook holds all the passes of a loop, so `(append:)` to it adds once.

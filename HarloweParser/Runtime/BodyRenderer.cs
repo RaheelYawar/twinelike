@@ -1188,13 +1188,15 @@ namespace Harlowe.Runtime
     /// <summary>
     /// Collapses the <c>{…}</c> spans in <paramref name="label"/>, which a click
     /// or a write to a variable has just filled. Nothing else in it collapses,
-    /// inside a span or not, as measured on 3.3.9. While the passage itself
-    /// renders, the collapse at its end does this.
+    /// inside a span or not, as measured on 3.3.9, unless
+    /// <paramref name="collapses"/> is null, for a label that collapses with the
+    /// span it's in. While the passage itself renders, the collapse at its end
+    /// does this.
     /// </summary>
-    internal static void CollapseLabel(Rendering.RenderHookNode label, MacroContext context)
+    internal static void CollapseLabel(Rendering.RenderHookNode label, MacroContext context, bool? collapses = false)
     {
       if (!context.CollapseEachRender || !context.UsesCollapsedWhitespace) return;
-      if (!Rendering.WhitespaceCollapser.CollapseRendered(context.LiveRoot, label, null, false,
+      if (!Rendering.WhitespaceCollapser.CollapseRendered(context.LiveRoot, label, null, collapses,
           Rendering.WhitespaceCollapser.PendingText.None, null, context))
         context.ShowTargetWalkRefusal(context.LiveRoot);
     }
@@ -1354,7 +1356,7 @@ namespace Harlowe.Runtime
       _pieces.Begin();
       bool priorDecodes = _decodes;
       _decodes = !IsPlainPiece(node.Children);
-      using (_context.Store.PushTempScope())
+      using (node.SharesScope ? null : _context.Store.PushTempScope())
       {
         _sentinelUnit = unit;
         if (node.Children != null) RenderChildren(node.Children);
@@ -1794,7 +1796,7 @@ namespace Harlowe.Runtime
 
       // (hook:) names the hook, on a copy, since the AST is shared, and before
       // any path looks at it, so a hidden or timed hook takes the name too.
-      string hookName = changer.HookName;
+      string hookName = changer.NameFor((hook as HookNode)?.IsHidden == true);
       if (hookName != null && hook is HookNode named)
       {
         hook = new HookNode
@@ -1837,7 +1839,7 @@ namespace Harlowe.Runtime
     }
 
     /// <summary>Whether a changer shows its hook, as an <c>(else:)</c> after it sees it: one waiting for a click hasn't shown, and a link has.</summary>
-    private static bool Shows(Changer changer) => changer.IsEnabled && (!changer.HasInteraction || changer.HasLinkInteraction);
+    private static bool Shows(Changer changer) => changer.IsEnabled && !changer.AwaitsEvent;
 
     /// <summary>
     /// For a changer that doesn't simply render the hook where it's written,
@@ -1850,14 +1852,14 @@ namespace Harlowe.Runtime
       // It comes after a leading expression, as the hook does in RenderHookInto.
       if (_plantBeforeHook != null) PlantEnd(_plantBeforeHook);
       _plantBeforeHook = null;
-      hook = new HookNode { Source = whole.Source, Children = whole.Children, UnclosedMarker = whole.UnclosedMarker, IsContents = true };
-      if (whole.Name == null) return new OwnHook(null, whole.Anchor, null, null);
+      hook = new HookNode { Source = whole.Source, Children = whole.Children, UnclosedMarker = whole.UnclosedMarker, IsContents = true, SharesScope = changer.OpensScope };
+      if (whole.Name == null && changer.HookName == null) return new OwnHook(null, whole.Anchor, null, null);
       var written = whole.ViewOf ?? whole;
       // Waiting for a click is being hidden, in reference as here, unless there's a link to show.
       bool waits = changer.HasInteraction && !changer.HasLinkInteraction && !changer.LoopsOverNothing;
       return new OwnHook(whole.Name, whole.Anchor, OriginalFor(written, whole.ViewCollapses), waits ? HiddenContentFor(written, null, changer.Collapses) : null)
       {
-        HiddenOnceUsed = changer.HasLinkInteraction && !changer.IsEnabled ? HiddenContentFor(written, null, changer.Collapses) : null
+        HiddenOnceUsed = changer.HasLinkInteraction && (!changer.IsEnabled || changer.AwaitsEvent) ? HiddenContentFor(written, null, changer.Collapses) : null
       };
     }
 
@@ -1927,28 +1929,25 @@ namespace Harlowe.Runtime
     /// stays hidden, and an <c>(else:)</c> still pairs with the changer's own
     /// condition. Styles, revisions and <c>(for:)</c> don't apply when it's
     /// shown. A <c>(link:)</c> shows its label once the hook is revealed. A
-    /// <c>(click:)</c> on another hook is armed now, and fills this one.
+    /// <c>(click:)</c> on another hook is armed now, and fills this one, or
+    /// shows the label of a link it's composed with.
     /// </summary>
     private void ApplyToHiddenHook(Changer changer, HookNode hook, string macroName)
     {
       UpdateConditionalPairing(macroName, Shows(changer));
 
-      if (changer.HasLinkInteraction)
+      var revealed = changer.HasLinkInteraction ? changer : null;
+      if (!changer.AwaitsEvent || !(_output is Rendering.RenderTreeBuilder builder))
       {
-        PlantHiddenHook(hook, changer);
-        return;
-      }
-      if (!changer.HasInteraction || !(_output is Rendering.RenderTreeBuilder builder))
-      {
-        PlantHiddenHook(hook, collapses: changer.Collapses);
+        PlantHiddenHook(hook, revealed, collapses: changer.Collapses);
         return;
       }
 
       bool insideCollapse = CollapsesWhenRendered(changer);
-      var body = new HookNode { Children = ViewChildren(changer, hook.Children, hook.Source, later: true) };
-      builder.BeginHook(hook.Name, hook.Anchor, HiddenContentFor(hook, null, changer.Collapses));
+      var body = new HookNode { Children = ViewChildren(changer, hook.Children, hook.Source, later: true), SharesScope = changer.OpensScope };
+      builder.BeginHook(hook.Name, hook.Anchor, HiddenContentFor(hook, revealed, changer.Collapses));
       if (hook.Name != null) ((Rendering.RenderHookNode)builder.CurrentContainer).Original = OriginalFor(hook, changer.Collapses);
-      var own = new OwnHook((Rendering.RenderHookNode)builder.CurrentContainer);
+      var own = new OwnHook((Rendering.RenderHookNode)builder.CurrentContainer) { HoldsLinkBack = true };
       changer.ApplyToHook(_output, target => RenderHookInto(body, target, insideCollapse), _context, own);
       builder.EndHook();
     }
@@ -1995,7 +1994,7 @@ namespace Harlowe.Runtime
       }
 
       var scopes = _context.Store.CaptureScopeChain();
-      var body = new HookNode { Children = ViewChildren(changer, hook.Children, hook.Source, later: true) };
+      var body = new HookNode { Children = ViewChildren(changer, hook.Children, hook.Source, later: true), SharesScope = true };
       var registry = _registry;
       var context = _context;
       _context.LiveHooks.Add(new LiveHook
@@ -2016,7 +2015,7 @@ namespace Harlowe.Runtime
           context.Output = into;
           try
           {
-            using (context.Store.EnterScopeChain(scopes))
+            using (context.Store.EnterScopeChain(scopes, newScope: false))
               changer.ApplyLive(node, root, into, output => renderer.RenderHookInto(body, output, insideCollapse), context);
           }
           finally
@@ -2067,7 +2066,7 @@ namespace Harlowe.Runtime
       var scopes = _context.Store.CaptureScopeChain();
       var registry = _registry;
       var context = _context;
-      var body = new HookNode { Children = ViewChildren(shownThrough, hook.Children, hook.Source, later: true) };
+      var body = new HookNode { Children = ViewChildren(shownThrough, hook.Children, hook.Source, later: true), SharesScope = shownThrough != null && shownThrough.OpensScope };
       // Revealed while the passage renders, a hook a (collapse:) hid collapses,
       // as reference's collapse() at the passage's end finds it; a (verbatim:) or
       // (collapse:) on the (show:) asks for the same. A link shows it later.
@@ -2081,11 +2080,12 @@ namespace Harlowe.Runtime
           string text = hook.Source ?? new Twee.MarkupPrinter().Print(new PassageBody { Children = children });
           children = text.Length == 0 ? new List<IBodyNode>() : new List<IBodyNode> { new TextNode { Content = text, Verbatim = true } };
         }
-        using (context.Store.EnterScopeChain(scopes))
+        // A link's own contents run where the hook is written.
+        using (context.Store.EnterScopeChain(scopes, newScope: shownThrough == null))
         {
           if (shownThrough != null)
           {
-            var later = verbatim ? new HookNode { Children = children } : body;
+            var later = verbatim ? new HookNode { Children = children, SharesScope = body.SharesScope } : body;
             // A link goes in the hook itself, as it does when the hook isn't hidden.
             var into = (target as Rendering.RenderTreeBuilder)?.CurrentContainer as Rendering.RenderHookNode;
             if (into != null && shownThrough.NeedsOwnHook) shownThrough.ApplyToHook(target, inner => renderer.RenderHookInto(later, inner, insideCollapse), context, new OwnHook(into));
@@ -2280,7 +2280,7 @@ namespace Harlowe.Runtime
           // already been run on (TwineScript_Attach in the build's
           // datatypes/customcommand). 4.0's runCommand has them the other way
           // round, with no word of why, so 3.3.9's order holds under every profile.
-          var changer = attached != null ? own.Compose(attached) : own;
+          var changer = attached != null ? own.Compose(attached.LoopingOverTemps(command.Temps)) : own;
           if (changer.Live != null)
           {
             // Reference's refusal, as for a built-in command, and the

@@ -195,6 +195,9 @@ namespace Twinelike.Cases
     {
       public string Target, Region;
 
+      /// <summary>The click area around a link, which a click on the link reaches too. Null for none.</summary>
+      public string Around;
+
       /// <summary>False for a link whose <c>(action:)</c> has put something else in the place of a click.</summary>
       public bool TakesClicks = true;
     }
@@ -208,16 +211,28 @@ namespace Twinelike.Cases
     internal static List<Link> Links(RenderResult result)
     {
       var links = new List<Link>();
+      var open = new List<InteractiveRegion>();
       foreach (var e in result.Entries)
       {
-        if (e.Kind == BufferedRenderOutput.Kind.Link) links.Add(new Link { Target = e.Target });
-        else if (e.Kind == BufferedRenderOutput.Kind.BeginInteractive && (e.Region.Kind == InteractionKind.Click || e.Region.IsLink))
-          links.Add(new Link { Region = e.Region.Id, TakesClicks = e.Region.Kind == InteractionKind.Click });
+        // A click reaches the outermost (click:) area around it, as well as a link's own label.
+        string around = open.Find(region => region.Kind == InteractionKind.Click && !region.IsLink)?.Id;
+        if (e.Kind == BufferedRenderOutput.Kind.EndInteractive) open.RemoveAt(open.Count - 1);
+        else if (e.Kind == BufferedRenderOutput.Kind.Link) links.Add(new Link { Target = e.Target });
+        else if (e.Kind == BufferedRenderOutput.Kind.BeginInteractive)
+        {
+          open.Add(e.Region);
+          if (e.Region.IsLink) links.Add(new Link { Region = e.Region.Id, TakesClicks = e.Region.Kind == InteractionKind.Click, Around = around });
+          else if (e.Region.Kind == InteractionKind.Click) links.Add(new Link { Region = around ?? e.Region.Id });
+        }
       }
       return links;
     }
 
     internal static RenderResult Click(StorySession session, Link link, RenderResult page)
-      => !link.TakesClicks ? page : link.Target != null ? session.Goto(link.Target) : session.DispatchEvent(link.Region);
+    {
+      if (link.Target != null) return session.Goto(link.Target);
+      if (link.TakesClicks) page = session.DispatchEvent(link.Region);
+      return link.Around != null ? session.DispatchEvent(link.Around) : page;
+    }
   }
 }

@@ -175,6 +175,19 @@ namespace Harlowe.Runtime
     internal string HookName => BuildDescriptor().HookName;
 
     /// <summary>
+    /// What its <c>(hook:)</c> names the hook it's attached to as that's
+    /// written, or null. What the content renders into takes the name, so a hook
+    /// beside a revision isn't named, unless it renders nothing now, as a hidden
+    /// one does. One holding a link is named once that's used.
+    /// </summary>
+    internal string NameFor(bool isHidden)
+    {
+      var descriptor = BuildDescriptor();
+      bool rendersNow = !isHidden && descriptor.Enabled && !descriptor.AwaitsEvent;
+      return descriptor.HasLink || rendersNow && descriptor.Revisions.Count > 0 ? null : descriptor.HookName;
+    }
+
+    /// <summary>
     /// The macro name at the front of <see cref="Source"/>, "if" for
     /// <c>(if:true)+(text-style:"bold")</c>, or null when unstamped: the head
     /// of the save form, which for a baked <c>(else:)</c> is <c>if</c>. See
@@ -222,13 +235,16 @@ namespace Harlowe.Runtime
     internal bool IsEnabled => BuildDescriptor().Enabled;
 
     /// <summary>True when this changer makes content appear on a click or hover.</summary>
-    internal bool HasInteraction => BuildDescriptor().Interaction != null;
+    internal bool HasInteraction => BuildDescriptor().Interactions.Count > 0;
 
-    /// <summary>True when this changer renders its hook into other hooks: a <c>(replace:)</c>, <c>(append:)</c> or <c>(prepend:)</c>.</summary>
+    /// <summary>True when something in it holds its hook back until a click or hover on something else.</summary>
+    internal bool AwaitsEvent => BuildDescriptor().AwaitsEvent;
+
+    /// <summary>True when this changer renders its hook into other hooks: a <c>(replace:)</c>, a <c>(click-append:)</c>.</summary>
     internal bool HasRevision => BuildDescriptor().Revisions.Count > 0;
 
     /// <summary>True for the <c>(link:)</c> family, whose label takes the attached hook's place.</summary>
-    internal bool HasLinkInteraction => BuildDescriptor().Interaction?.LinkText != null;
+    internal bool HasLinkInteraction => BuildDescriptor().HasLink;
 
     /// <summary>
     /// This changer without <c>(output:)</c>, for the command it makes, as
@@ -390,7 +406,7 @@ namespace Harlowe.Runtime
       get
       {
         var descriptor = BuildDescriptor();
-        return descriptor.Interaction != null || descriptor.Revisions.Count > 0 || descriptor.Iteration != null || descriptor.Transition?.Transition != null;
+        return descriptor.Interactions.Count > 0 || descriptor.Revisions.Count > 0 || descriptor.Loops.Count > 0 || descriptor.Transition?.Transition != null;
       }
     }
 
@@ -410,14 +426,40 @@ namespace Harlowe.Runtime
       // changer is, and the hook renders after it, as reference's section
       // renders the error its changer's run returns and then the hook.
       if (error != null) output.Error(error);
+      renderHook = TakeBrokenLinks(descriptor, ctx) ?? renderHook;
 
       // A conditional in the composition disabled the hook: render nothing. In
       // 3.3.9 that doesn't stop a link or a (click:) after it from waiting: a
       // used (link:) then shows nothing, and a (click:) shows the hook anyway.
-      if (!descriptor.Enabled && descriptor.Interaction == null) return false;
+      if (!descriptor.Enabled && descriptor.Interactions.Count == 0) return false;
       // Only a command that shows a link of its own heeds it.
       if (aroundCommand && (aroundLink || _transitionDeferred) && descriptor.Action != null) descriptor.Styles.Add(new StyleSpec { LinkAction = descriptor.Action });
-      return Execute(descriptor, output, renderHook, ctx, aroundCommand, own);
+      // Every target of a revision renders in one temp scope, as reference runs them at once.
+      using (descriptor.Revisions.Count > 0 && descriptor.Interactions.Count == 0 && descriptor.Loops.Count == 0 ? ctx?.Store?.PushTempScope() : null)
+        return Execute(descriptor, output, renderHook, ctx, aroundCommand, own);
+    }
+
+    /// <summary>
+    /// This changer for a custom command that holds <paramref name="temps"/>.
+    /// Reference gives a command its variables as loops of one value each, and
+    /// loops run as often as the shortest, so a <c>(for:)</c> attached to one
+    /// runs it once, unless it loops over the only variable there is.
+    /// </summary>
+    internal Changer LoopingOverTemps(Dictionary<string, HarloweValue> temps)
+    {
+      var loops = BuildDescriptor().Loops;
+      if (loops.Count == 0) return this;
+      foreach (var temp in temps)
+      {
+        if (loops.Exists(loop => loop.ParamIsTemporary && loop.ParamName == temp.Key)) continue;
+        var patches = new List<IChangerPatch>(_patches);
+        patches.Add(new IterationPatch
+        {
+          Iteration = new IterationSpec { Items = new List<HarloweValue> { temp.Value }, ParamName = temp.Key, ParamIsTemporary = true, Picked = true }
+        });
+        return new Changer(patches) { Source = Source, Calls = Calls };
+      }
+      return this;
     }
 
     /// <summary>
@@ -431,24 +473,33 @@ namespace Harlowe.Runtime
     {
       var descriptor = ForRun(ctx, out string error).BuildDescriptor();
       if (error != null) output.Error(error);
-      if (descriptor.Interaction == null && descriptor.Revisions.Count == 0)
+      renderHook = TakeBrokenLinks(descriptor, ctx) ?? renderHook;
+      if (descriptor.Interactions.Count == 0 && descriptor.Revisions.Count == 0)
       {
         StyleFilled(hook, descriptor.Styles, root, ctx);
         descriptor.Styles.Clear();
       }
+      descriptor.PassesReplace = true;
       Execute(descriptor, output, renderHook, ctx, false, new OwnHook(hook));
     }
 
     /// <summary>The enchantments it gives the hook it's attached to, from the <c>(enchant-in:)</c> family.</summary>
     internal List<Enchantment> InnerEnchantments => BuildDescriptor().InnerEnchantments;
 
-    /// <summary>Whether its <c>(for:)</c> loop has no values, which leaves the hook empty rather than hidden.</summary>
-    internal bool LoopsOverNothing
+    /// <summary>Whether a <c>(for:)</c> loop of its has no values, which leaves the hook empty rather than hidden.</summary>
+    internal bool LoopsOverNothing => RunNoPasses(BuildDescriptor().Loops);
+
+    /// <summary>True for loops that end before they begin, as one of them has nothing to loop over. False with no loops.</summary>
+    internal static bool RunNoPasses(List<IterationSpec> loops)
+      => loops.Exists(loop => loop.Items == null || loop.Items.Count == 0);
+
+    /// <summary>Whether its hook's contents run in a temp scope that's open when they do: that of a <c>(for:)</c> pass, one for all the targets of a revision, or the one a link or click was written in.</summary>
+    internal bool OpensScope
     {
       get
       {
-        var loop = BuildDescriptor().Iteration;
-        return loop != null && (loop.Items == null || loop.Items.Count == 0);
+        var descriptor = BuildDescriptor();
+        return descriptor.Interactions.Count > 0 || descriptor.Loops.Count > 0 || descriptor.Revisions.Count > 0;
       }
     }
 
@@ -458,12 +509,8 @@ namespace Harlowe.Runtime
     private static bool Execute(HookDescriptor descriptor, IRenderOutput output, System.Action<IRenderOutput> renderHook, MacroContext ctx, bool aroundCommand, OwnHook own)
     {
       var builder = output as RenderTreeBuilder;
-      if (descriptor.Interaction != null && descriptor.Revisions.Count > 0)
-      {
-        output.Error("changers can't be combined here: (click:) and a revision each put the hook somewhere else");
-        return true;
-      }
-      if (descriptor.Iteration != null)
+      bool waits = descriptor.Interactions.Count > 0;
+      if (descriptor.Loops.Count > 0)
       {
         if (ctx == null)
         {
@@ -471,7 +518,7 @@ namespace Harlowe.Runtime
           return true;
         }
         // With nothing to loop over, a link isn't shown either.
-        if (descriptor.Interaction?.LinkText != null && (descriptor.Iteration.Items == null || descriptor.Iteration.Items.Count == 0))
+        if (descriptor.HasLink && RunNoPasses(descriptor.Loops))
         {
           own?.Plant(builder);
           return true;
@@ -479,21 +526,21 @@ namespace Harlowe.Runtime
       }
       // A hook's transition is on its contents, so what's added to it later
       // doesn't play it, and each pass of a (for:) plays its own.
-      if (own != null && builder != null && descriptor.Interaction == null && descriptor.Revisions.Count == 0)
+      if (own != null && builder != null && !waits && descriptor.Revisions.Count == 0)
       {
         var transition = descriptor.Styles.FindAll(layer => layer?.Transition != null);
         descriptor.Styles.RemoveAll(layer => layer?.Transition != null);
         renderHook = Inside(transition, renderHook);
       }
       // One element holds every pass, as reference's renderInto loops inside it.
-      // A (click-replace:) or its kin fills its targets again for each instead.
-      if (descriptor.Iteration != null && descriptor.Revisions.Count == 0 && descriptor.Interaction?.Mode == null) renderHook = EachPass(descriptor.Iteration, renderHook, ctx);
+      // A revision fills its targets again for each instead.
+      if (descriptor.Loops.Count > 0 && descriptor.Revisions.Count == 0) renderHook = EachPass(descriptor.Loops, renderHook, ctx, descriptor.PassesReplace || descriptor.Interactions.Exists(spec => spec.LinkText == null && !spec.Once));
 
-      if (descriptor.Interaction != null) RunInteraction(descriptor, output, renderHook, ctx, own);
+      if (waits) RunInteractions(descriptor, output, renderHook, ctx, own);
       else if (descriptor.Revisions.Count > 0)
       {
         own?.Plant(builder);
-        if (descriptor.Iteration != null) RunRevisionPasses(descriptor, output, renderHook, ctx);
+        if (descriptor.Loops.Count > 0) RunRevisionPasses(descriptor, output, renderHook, ctx);
         else RunRevision(descriptor, output, renderHook, ctx);
       }
       else if (builder != null && (own != null || descriptor.InnerEnchantments.Count > 0))
@@ -516,17 +563,29 @@ namespace Harlowe.Runtime
 
     /// <summary>Finds the targets again for each pass, as the one before can have added some.</summary>
     private static void RunRevisionPasses(HookDescriptor d, IRenderOutput output, System.Action<IRenderOutput> renderHook, MacroContext ctx)
-      => EachPass(d.Iteration, into => RunRevision(d, into, renderHook, ctx), ctx)(output);
+      => EachPass(d.Loops, into => RunRevision(d, into, renderHook, ctx), ctx)(output);
 
-    /// <summary><paramref name="render"/>, run for each of a (for:) loop's values, which <see cref="ForRun"/> has picked already, setting <c>it</c>.</summary>
-    private static System.Action<IRenderOutput> EachPass(IterationSpec iter, System.Action<IRenderOutput> render, MacroContext ctx)
-      => output => RunPasses(iter, run => run(output), render, ctx);
+    /// <summary>
+    /// <paramref name="render"/>, run for each pass of the (for:) loops, whose
+    /// values <see cref="ForRun"/> has picked already, setting <c>it</c>. Where a
+    /// render replaces what the hook held, each pass <paramref name="replaces"/>
+    /// the one before, as in reference, so the last one is left.
+    /// </summary>
+    private static System.Action<IRenderOutput> EachPass(List<IterationSpec> loops, System.Action<IRenderOutput> render, MacroContext ctx, bool replaces = false)
+      => output => RunPasses(loops, run =>
+      {
+        if (replaces && output is RenderTreeBuilder builder) builder.CurrentContainer.Children.Clear();
+        run(output);
+      }, render, ctx);
 
-    /// <summary>Runs a (for:) loop's passes, each through <paramref name="show"/>, which is given what a pass renders.</summary>
-    internal static void RunPasses(IterationSpec iter, System.Action<System.Action<IRenderOutput>> show, System.Action<IRenderOutput> render, MacroContext ctx)
+    /// <summary>
+    /// Runs the passes of the (for:) loops, side by side and as many as the
+    /// shortest has values, each through <paramref name="show"/>, which is given
+    /// what a pass renders.
+    /// </summary>
+    internal static void RunPasses(List<IterationSpec> loops, System.Action<System.Action<IRenderOutput>> show, System.Action<IRenderOutput> render, MacroContext ctx)
     {
-      var items = iter.Items;
-      for (int i = 0; items != null && i < items.Count; i++)
+      for (int i = 0; loops.TrueForAll(loop => loop.Items != null && i < loop.Items.Count); i++)
       {
         // A custom macro's (output-data:) or a (goto:) in the loop ends it.
         if (ctx.RenderBlocked) return;
@@ -536,21 +595,40 @@ namespace Harlowe.Runtime
           show(output => output.Error(MacroContext.OverBudgetMessage));
           return;
         }
-        var item = items[i];
-        if (item != null && item.IsError) { show(output => output.Error(item.ErrorMessage)); continue; }
-        // The iteration's own scope holds the loop variable, so a click armed
-        // inside the loop still finds this iteration's value when it fires.
+        var failed = loops.Find(loop => loop.Items[i] != null && loop.Items[i].IsError);
+        if (failed != null)
+        {
+          string message = failed.Items[i].ErrorMessage;
+          show(output => output.Error(message));
+          continue;
+        }
+        // The iteration's own scope holds the loop variables, so a click armed
+        // inside the loop still finds this iteration's values when it fires.
         // `pos` belongs to lambda clauses alone, so the hook can't read it.
         using (ctx.Store.PushTempScope())
-        {
-          // A temp loop variable just lives in that scope. A binding would take
-          // it back out when the iteration ends, before any click could read it.
-          System.IDisposable storyBinding = null;
-          if (iter.ParamIsTemporary) ctx.Store.SetInCurrentScope(iter.ParamName, true, item);
-          else storyBinding = ctx.Store.PushBinding(iter.ParamName, false, item);
-          using (storyBinding) show(output => render?.Invoke(output));
-        }
+          BindAndShow(loops, 0, i, show, render, ctx);
       }
+    }
+
+    /// <summary>
+    /// Binds the variable of each loop from <paramref name="next"/> on to its
+    /// value for this <paramref name="pass"/>, and then shows the hook. A temp
+    /// variable just lives in the pass's scope: a binding would take it back out
+    /// when the pass ends, before any click could read it.
+    /// </summary>
+    private static void BindAndShow(List<IterationSpec> loops, int next, int pass, System.Action<System.Action<IRenderOutput>> show, System.Action<IRenderOutput> render, MacroContext ctx)
+    {
+      for (; next < loops.Count; next++)
+      {
+        var loop = loops[next];
+        if (!loop.ParamIsTemporary)
+        {
+          using (ctx.Store.PushBinding(loop.ParamName, false, loop.Items[pass])) BindAndShow(loops, next + 1, pass, show, render, ctx);
+          return;
+        }
+        ctx.Store.SetInCurrentScope(loop.ParamName, true, loop.Items[pass]);
+      }
+      show(output => render?.Invoke(output));
     }
 
     /// <summary>
@@ -687,9 +765,17 @@ namespace Harlowe.Runtime
           for (int i = 0; i < wraps.Count; i++) targets.Add(new RevisionTarget(wraps[i], rev.Mode));
         }
       }
+      NameTargets(targets, d.HookName);
       StyleTargets(targets, d.Styles, false, liveRoot, ctx);
       RenderInPlace(targets, d.InnerEnchantments, renderHook, liveRoot, ctx);
       FinishTargets(targets, d.Styles, liveRoot, ctx);
+    }
+
+    /// <summary>Gives a <c>(hook:)</c>'s <paramref name="name"/> to the hooks among <paramref name="targets"/>, in place of any they have, as reference sets its attributes on what it renders into.</summary>
+    internal static void NameTargets(List<RevisionTarget> targets, string name)
+    {
+      for (int i = 0; name != null && i < targets.Count; i++)
+        if (targets[i].Target is RenderHookNode hook && !EnchantmentPass.IsMatchedText(hook)) hook.Name = name;
     }
 
     /// <summary>
@@ -796,7 +882,9 @@ namespace Harlowe.Runtime
     /// enchantments, go to each target, so they reach all it holds, as in 3.3.9.</para>
     ///
     /// <para>So a revision in the content lands on top of it, and after an
-    /// inner <c>(replace:)</c> the rest of the content goes nowhere. Each
+    /// inner <c>(replace:)</c> the rest of the content goes nowhere. What a later
+    /// target's <see cref="RevisionMode.Replace"/> took out again never runs:
+    /// <c>(append: ?a)+(replace: ?a)[…]</c> runs its content once. Each
     /// rendering is charged a fixed cost before it starts and its size after
     /// it finishes, and the budget error, once reached, takes the place of
     /// the rest.</para>
@@ -809,7 +897,7 @@ namespace Harlowe.Runtime
 
       // Nested revisions recurse through the loop, so what comes before it,
       // and what it looks up, is kept off this method's stack frame.
-      var placeholders = PlantPlaceholders(targets, liveRoot);
+      var placeholders = PlantPlaceholders(targets, liveRoot, out var cleared);
       var order = OrderOf(placeholders, liveRoot, ctx);
       var spans = placeholders.Count > 1 && liveRoot != null && ctx != null && ctx.UsesCollapsedWhitespace
         ? new CollapsedTargets(placeholders, liveRoot, ctx) : null;
@@ -817,6 +905,7 @@ namespace Harlowe.Runtime
       {
         if (ctx != null && ctx.RenderBlocked) return;
         var placeholder = (RenderHookNode)placeholders[order[k]];
+        if (cleared.Contains(placeholder)) continue;
         var builder = RenderTreeBuilder.ForPlaceholder(placeholder, targets[order[k]].Target, liveRoot);
         if (spans != null) builder.SetBaseInCollapse(spans.Hold(placeholder));
         // Revisions nested in revisions recurse through here, so the stack is
@@ -852,9 +941,11 @@ namespace Harlowe.Runtime
       }
     }
 
-    private static List<RenderNode> PlantPlaceholders(List<RevisionTarget> targets, RenderRoot liveRoot)
+    private static List<RenderNode> PlantPlaceholders(List<RevisionTarget> targets, RenderRoot liveRoot, out HashSet<RenderNode> cleared)
     {
       var placeholders = new List<RenderNode>(targets.Count);
+      var planted = targets.Count > 1 ? new HashSet<RenderNode>() : null;
+      cleared = new HashSet<RenderNode>();
       for (int i = 0; i < targets.Count; i++)
       {
         var target = targets[i].Target;
@@ -865,6 +956,12 @@ namespace Harlowe.Runtime
         switch (targets[i].Mode)
         {
           case RevisionMode.Replace:
+            if (planted?.Count > 0)
+            {
+              var inside = new List<RenderNode>();
+              RenderNodes.CollectWhere(target, planted.Contains, inside);
+              cleared.UnionWith(inside);
+            }
             target.Children.Clear();
             target.Children.Add(placeholder);
             break;
@@ -876,6 +973,7 @@ namespace Harlowe.Runtime
             break;
         }
         placeholders.Add(placeholder);
+        planted?.Add(placeholder);
       }
       return placeholders;
     }
@@ -917,7 +1015,8 @@ namespace Harlowe.Runtime
 
     /// <summary>
     /// Execute an interaction changer. Records a persistent
-    /// <see cref="Interaction"/> on <see cref="MacroContext.Interactions"/>
+    /// <see cref="Interaction"/> on <see cref="MacroContext.Interactions"/> for
+    /// each link, click and hover in it
     /// (target query, composed style layers, deferred-hook renderer, mode,
     /// kind, and a stable region id) rather than resolving and wrapping inline.
     /// <see cref="InteractionPass"/> re-resolves and re-wraps it after the body
@@ -927,10 +1026,10 @@ namespace Harlowe.Runtime
     ///
     /// <para>
     /// The hook it's attached to, <paramref name="own"/>, stands empty where
-    /// it's written, as reference's disabled <c>&lt;tw-hook&gt;</c> does. For a
-    /// plain (non-combo) interaction it's tagged with the region id as the
-    /// reveal anchor, which the dispatch finds in the live tree by that tag and
-    /// fills with the deferred hook's render. The composed style layers go on
+    /// it's written, as reference's disabled <c>&lt;tw-hook&gt;</c> does. It's
+    /// tagged with the first one's region id, by which the dispatch finds it in
+    /// the live tree, and is filled with the deferred hook's render unless a
+    /// revision sends that elsewhere. The composed style layers go on
     /// it then, not on the armed region (reference applies the descriptor's
     /// styles at the event's <c>renderInto</c>); the armed region is styled by
     /// the macro's optional second argument.
@@ -939,69 +1038,103 @@ namespace Harlowe.Runtime
     /// <para>
     /// A <c>(link:)</c>-family interaction (<see cref="InteractionSpec.LinkText"/>
     /// set) is <em>self-armed</em>: instead of targeting existing content it
-    /// plants its own label, armed each pass by tag, in the reveal anchor. A
+    /// plants its own label, armed each pass by tag, in the hook. A
     /// (replace:) of the hook or a (rerun:) takes the link out with the rest.
+    /// Only the first link shows now. Each event renders the hook anew, which
+    /// shows the first link not used yet, as reference's <c>enablers</c> do, and
+    /// so a click that comes before the last link is used has no other effect.
     /// </para>
     /// </summary>
-    private static void RunInteraction(HookDescriptor d, IRenderOutput output, System.Action<IRenderOutput> renderHook, MacroContext ctx, OwnHook own)
+    private static void RunInteractions(HookDescriptor d, IRenderOutput output, System.Action<IRenderOutput> renderHook, MacroContext ctx, OwnHook own)
     {
       if (ctx == null) { output.Error("interaction changers require a render context"); return; }
-
-      var spec = d.Interaction;
-      if (spec == null || (spec.HookTarget == null && spec.StringTarget == null && spec.LinkText == null)) return;
 
       // Snapshot the composed style layers; the dispatch clones them again
       // when rendering, so these stay an immutable template across passes.
       var styles = new List<StyleSpec>(d.Styles.Count);
       for (int i = 0; i < d.Styles.Count; i++) styles.Add(d.Styles[i]?.Clone());
 
-      var missing = spec.ThenGoto != null ? ctx.MissingPassageError("link to", spec.ThenGoto) : null;
-      if (missing != null)
+      // A link doesn't lift what holds the hook back, a false condition or a click.
+      bool linkShowsNothing = !d.Enabled || d.AwaitsEvent;
+      var scopes = ctx.Store.CaptureScopeChain();
+      var links = d.HasLink ? new List<Interaction>() : null;
+      var armed = new List<Interaction>();
+      string hookId = null;
+      for (int i = 0; i < d.Interactions.Count; i++)
       {
-        own?.Open(output as RenderTreeBuilder);
-        BodyRenderer.PrintLabel(spec.LinkText, output, ctx, spec.LinkIsVerbatim);
-        output.Error(missing.ErrorMessage);
-        own?.Close(output as RenderTreeBuilder);
-        return;
-      }
-
-      bool showsNothing = !d.Enabled && spec.LinkText != null;
-      string regionId = ctx.AllocateRegionId();
-      if (output is RenderTreeBuilder builder)
-      {
-        if (own == null && spec.Mode == null) own = new OwnHook(null, Ast.Body.HookAnchor.None, null, null);
-        if (own != null)
+        var spec = d.Interactions[i];
+        bool isLink = spec.LinkText != null;
+        if (spec.HookTarget == null && spec.StringTarget == null && !isLink) continue;
+        string regionId = ctx.AllocateRegionId();
+        if (hookId == null) hookId = regionId;
+        var waiting = new Interaction
         {
-          var hook = own.Open(builder);
-          if (spec.Mode == null) hook.RevealRegionId = regionId;
-          if (spec.LinkText != null) BodyRenderer.PlantLink(builder, regionId, spec.LinkText, ctx, spec.LinkIsVerbatim);
-          own.Close(builder);
-        }
+          Target = spec.HookTarget,
+          StringTarget = spec.StringTarget,
+          LabelTarget = isLink,
+          Label = spec.LinkText,
+          LabelIsVerbatim = spec.LinkIsVerbatim,
+          Links = links,
+          Kind = spec.Kind,
+          Revisions = d.Revisions.Count > 0 ? d.Revisions : null,
+          Once = spec.Once,
+          RevealMode = spec.RevealMode ?? (spec.Once ? RevisionMode.Append : RevisionMode.Replace),
+          ArmChanger = spec.ArmChanger,
+          ArmLambda = spec.ArmLambda,
+          Styles = styles,
+          HookName = d.HookName,
+          InnerEnchantments = d.InnerEnchantments,
+          Loops = d.Loops,
+          ThenGoto = spec.ThenGoto,
+          Move = spec.ThenGoto != null ? d.PassageMove : null,
+          KeepsLabel = isLink && !spec.Once && spec.RevealMode == RevisionMode.Replace,
+          ShowsNothing = isLink && linkShowsNothing,
+          RenderDeferredHook = renderHook,
+          HiddenOnceUsed = isLink && linkShowsNothing ? own?.HiddenOnceUsed : null,
+          TempScopes = scopes,
+          HookRegionId = hookId,
+          RegionId = regionId
+        };
+        if (isLink) links.Add(waiting);
+        if (!isLink || links.Count == 1 && own?.HoldsLinkBack != true) armed.Add(waiting);
       }
+      if (hookId == null) return;
 
-      ctx.Interactions.Add(new Interaction
+      bool usesHook = links != null || d.Revisions.Count == 0;
+      if (own == null && usesHook) own = new OwnHook(null, Ast.Body.HookAnchor.None, null, null);
+      if (own != null && output is RenderTreeBuilder builder)
       {
-        Order = ctx.NextWrapOrder(),
-        Target = spec.HookTarget,
-        StringTarget = spec.StringTarget,
-        LabelTarget = spec.LinkText != null,
-        Kind = spec.Kind,
-        Mode = spec.Mode,
-        Once = spec.Once,
-        RevealMode = spec.RevealMode ?? (spec.Once ? RevisionMode.Append : RevisionMode.Replace),
-        ArmChanger = spec.ArmChanger,
-        ArmLambda = spec.ArmLambda,
-        Styles = styles,
-        InnerEnchantments = d.InnerEnchantments,
-        Loop = d.Iteration,
-        ThenGoto = spec.ThenGoto,
-        Move = spec.ThenGoto != null ? d.PassageMove : null,
-        KeepsLabel = spec.LinkText != null && !spec.Once && spec.RevealMode == RevisionMode.Replace,
-        RenderDeferredHook = showsNothing ? _ => { } : renderHook,
-        HiddenOnceUsed = showsNothing ? own?.HiddenOnceUsed : null,
-        TempScopes = ctx.Store.CaptureScopeChain(),
-        RegionId = regionId
-      });
+        var hook = own.Open(builder);
+        if (usesHook) hook.RevealRegionId = hookId;
+        if (links != null && !own.HoldsLinkBack) BodyRenderer.PlantLink(builder, links[0].RegionId, links[0].Label, ctx, links[0].LabelIsVerbatim);
+        own.Close(builder);
+      }
+      for (int i = 0; i < armed.Count; i++) ctx.Arm(armed[i]);
+    }
+
+    /// <summary>
+    /// Takes the links out of <paramref name="d"/> whose passage doesn't exist,
+    /// and gives what shows in the hook's place because of one: its label and
+    /// the error. Null when there's none.
+    /// </summary>
+    private static System.Action<IRenderOutput> TakeBrokenLinks(HookDescriptor d, MacroContext ctx)
+    {
+      System.Action<IRenderOutput> shown = null;
+      for (int i = d.Interactions.Count - 1; ctx != null && i >= 0; i--)
+      {
+        var spec = d.Interactions[i];
+        var missing = spec.ThenGoto != null ? ctx.MissingPassageError("link to", spec.ThenGoto) : null;
+        if (missing == null) continue;
+        d.Interactions.RemoveAt(i);
+        if (shown == null) shown = into => PrintBrokenLink(spec, missing.ErrorMessage, into, ctx);
+      }
+      return shown;
+    }
+
+    private static void PrintBrokenLink(InteractionSpec link, string error, IRenderOutput output, MacroContext ctx)
+    {
+      BodyRenderer.PrintLabel(link.LinkText, output, ctx, link.LinkIsVerbatim);
+      output.Error(error);
     }
 
     /// <summary>
@@ -1072,7 +1205,7 @@ namespace Harlowe.Runtime
       if (t == null) return descriptor;
       t.PassageLink = passageLink;
       if (!passageLink) t.TransitionDepart = t.TransitionArrive = null;
-      if (_transitionDeferred && (descriptor.Interaction == null || descriptor.Interaction.LinkText != null)) t.Transition = null;
+      if (_transitionDeferred && !descriptor.AwaitsEvent) t.Transition = null;
       // A delay and a skip are the hook transition's alone.
       if (t.Transition == null) t.TransitionDelay = t.TransitionSkip = null;
       if (t.Transition != null || t.TransitionDepart != null || t.TransitionArrive != null || (passageLink && t.TransitionTime != null))

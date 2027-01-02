@@ -234,7 +234,13 @@ namespace Harlowe.Runtime
   {
     public IterationSpec Iteration;
 
-    public void Apply(HookDescriptor descriptor) => descriptor.Iteration = Iteration;
+    /// <summary>Adds the loop, in the place of an earlier one over the same variable.</summary>
+    public void Apply(HookDescriptor descriptor)
+    {
+      if (Iteration == null) return;
+      descriptor.Loops.RemoveAll(loop => loop.ParamName == Iteration.ParamName && loop.ParamIsTemporary == Iteration.ParamIsTemporary);
+      descriptor.Loops.Add(Iteration);
+    }
 
     public override bool Equals(object obj)
     {
@@ -280,10 +286,12 @@ namespace Harlowe.Runtime
     public void Apply(HookDescriptor descriptor)
     {
       if (Revisions == null) return;
+      // Only what an earlier changer targets is left out: (append: ?a, ?a) adds twice.
+      int earlier = descriptor.Revisions.Count;
       for (int i = 0; i < Revisions.Count; i++)
       {
         bool duplicate = false;
-        for (int j = 0; j < descriptor.Revisions.Count; j++)
+        for (int j = 0; j < earlier; j++)
           if (descriptor.Revisions[j].SameAs(Revisions[i])) { duplicate = true; break; }
         if (!duplicate) descriptor.Revisions.Add(Revisions[i]);
       }
@@ -352,7 +360,14 @@ namespace Harlowe.Runtime
   {
     public InteractionSpec Interaction;
 
-    public void Apply(HookDescriptor descriptor) => descriptor.Interaction = Interaction;
+    /// <summary>Adds it, and for a <c>(click-replace:)</c> or its kin, the revision of its target.</summary>
+    public void Apply(HookDescriptor descriptor)
+    {
+      if (Interaction == null) return;
+      descriptor.Interactions.Add(Interaction);
+      if (Interaction.Mode != null)
+        descriptor.Revisions.Add(new RevisionSpec { HookTarget = Interaction.HookTarget, StringTarget = Interaction.StringTarget, Mode = Interaction.Mode.Value });
+    }
 
     public override bool Equals(object obj)
     {

@@ -19,9 +19,9 @@ namespace Harlowe.Runtime
   /// <see cref="MacroContext.ClickHandlers"/>; when the host reports an event,
   /// <see cref="StorySession.DispatchEvent"/> renders
   /// <see cref="RenderDeferredHook"/> (wrapped in <see cref="Styles"/>) into
-  /// the reveal anchor tagged <see cref="RenderHookNode.RevealRegionId"/>
-  /// (plain macros) or into every target using <see cref="Mode"/> (combos —
-  /// string-occurrence targets found by their
+  /// the hook it waits in, tagged <see cref="RenderHookNode.RevealRegionId"/>
+  /// (plain macros), or into every target of its <see cref="Revisions"/> (combos —
+  /// its own string-occurrence targets found by their
   /// <see cref="RenderHookNode.SourceRegionId"/> tag). Single-use unless <see cref="Once"/> is false
   /// (<c>(click-rerun:)</c>).
   /// </para>
@@ -49,13 +49,26 @@ namespace Harlowe.Runtime
     /// <summary>Which event kind the engine reports for this region.</summary>
     public InteractionKind Kind;
 
+    /// <summary>A link's text, for one that shows only once the links before it are used, or again after a click. Null without <see cref="Links"/>.</summary>
+    internal string Label;
+
+    /// <summary>True when <see cref="Label"/> shows as written.</summary>
+    internal bool LabelIsVerbatim;
+
+    /// <summary>The links of the same changer that aren't used yet, first to last, which every interaction of it shares. Null when it has none.</summary>
+    internal List<Interaction> Links;
+
+    /// <summary>True for a link that a false condition, or a click in the same changer, leaves nothing to show.</summary>
+    internal bool ShowsNothing;
+
     /// <summary>
-    /// Combo splice mode (<c>(click-replace:)</c> etc.), or <c>null</c> for the
-    /// plain macros, whose deferred hook reveals at the macro's own position —
-    /// the anchor node tagged <see cref="RenderHookNode.RevealRegionId"/> that
-    /// <see cref="Changer"/> planted when the changer applied.
+    /// Where the deferred hook goes: <c>(click-replace:)</c>'s target, and those
+    /// of the revisions composed with it. Null for the plain macros, whose hook
+    /// reveals at the macro's own position — the node tagged
+    /// <see cref="RenderHookNode.RevealRegionId"/> that <see cref="Changer"/>
+    /// planted when the changer applied.
     /// </summary>
-    public RevisionMode? Mode;
+    internal List<RevisionSpec> Revisions;
 
     /// <summary>
     /// False for <c>(click-rerun:)</c>, <c>(link-repeat:)</c>, and
@@ -116,11 +129,14 @@ namespace Harlowe.Runtime
     /// </summary>
     public List<StyleSpec> Styles;
 
+    /// <summary>The name a <c>(hook:)</c> gives each hook the deferred content goes in, or null.</summary>
+    internal string HookName;
+
     /// <summary>The <c>(enchant-in:)</c> family's enchantments for each hook the deferred content goes in.</summary>
     internal List<Enchantment> InnerEnchantments;
 
-    /// <summary>The <c>(for:)</c> loop the hook runs in, or null. Without a <see cref="Mode"/>, <see cref="RenderDeferredHook"/> runs all its passes.</summary>
-    internal IterationSpec Loop;
+    /// <summary>The <c>(for:)</c> loops the hook runs in, or null. Without <see cref="Revisions"/>, <see cref="RenderDeferredHook"/> runs all their passes.</summary>
+    internal List<IterationSpec> Loops;
 
     /// <summary>Optional second-argument changer styling the armed region while it waits; cloned style layers re-wrap every pass.</summary>
     public Changer ArmChanger;
@@ -143,6 +159,9 @@ namespace Harlowe.Runtime
     /// <see cref="RenderResult"/> keeps resolving to the same interaction.
     /// </summary>
     public string RegionId;
+
+    /// <summary>The id its hook is tagged with, when that's the region of another interaction of the same changer. Null for its own.</summary>
+    internal string HookRegionId;
 
     /// <summary>When its macro ran, among the page's enchantments and interactions: a later one's wraps go inside an earlier one's.</summary>
     internal long Order;

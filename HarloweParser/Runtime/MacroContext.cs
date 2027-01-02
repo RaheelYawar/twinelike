@@ -363,6 +363,13 @@ namespace Harlowe.Runtime
     /// <summary>How many it has told so far.</summary>
     internal int FollowersTold;
 
+    /// <summary>Adds an interaction to the page, after the ones and the enchantments there.</summary>
+    internal void Arm(Interaction waiting)
+    {
+      waiting.Order = NextWrapOrder();
+      Interactions.Add(waiting);
+    }
+
     /// <summary>
     /// Forgets the controls and links that left the page for good, which a
     /// <c>(live:)</c> hook that shows one would otherwise pile up. Only for

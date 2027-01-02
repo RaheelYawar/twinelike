@@ -2,7 +2,7 @@
 
 What an author or player can see differ between Twinelike and real Harlowe 3.3.9, in macros and syntax that work in both. Missing macros and bugs worth fixing are in `TODO.md`. Differences between Harlowe's own majors are in `COMPATIBILITY.md`, so ask which major a behaviour belongs to before adding it here.
 
-**47 active, all low severity: 26 deliberate, one partly (#55).** Numbers are permanent, because code, tests and other docs cite them. A fixed entry moves to the [table at the end](#fixed), and #27 was never used.
+**47 active, all low severity: 27 deliberate, one partly (#55).** Numbers are permanent, because code, tests and other docs cite them. A fixed entry moves to the [table at the end](#fixed), and #27 was never used.
 
 ## What a host will notice
 
@@ -102,10 +102,6 @@ Spread datasets, `(sorted:)`, `(passages:)`, `startup` passages and the `(dm-nam
 ### 41. A revision's later copies aren't there while an earlier one runs
 
 3.3.9 puts a revision's content into every target before running any of it. Here each copy renders in turn, so a later one is still empty: `|a>[x]|a>[y](link: 'go')[(replace: ?a)[|c>[w](append: ?c)[q]]]` is `wqqqwq` there after the click and `wqqwq` here. It only shows after the passage has rendered, or with macros that aren't revisions. Matching it means rendering every copy's text before running any copy's macros, which the renderer can't separate.
-
-### 42. Overlapping revision targets run the content twice in either order
-
-`(set: $n to 0)|a>[x](replace: ?a, "x")[(set: $n to it + 1)]$n` is `2` in both, but with the targets swapped, `(replace: "x", ?a)`, it's `1` in 3.3.9 and `2` here. There it depends on whether the inner copy goes in before the outer target is emptied. Here every copy runs.
 
 ### 44. A list inside `{…}` or formatting keeps the rest of its item
 
@@ -292,6 +288,13 @@ Both come from overflow, such as `1e308 * 10`. 3.3.9 writes them into a save as 
 
 In 3.3.9, `(action: "click")[[x->b]]` and the same on `(link-goto:)` only follow the link on a double click. The macro's article calls `"click"` the normal behaviour of a link, so that looks like a mistake, and here a click works.
 
+### 78. Links and clicks that share a hook with something else (deliberate)
+
+Changers added together behave as in 3.3.9 except where its hook ends up out of the player's reach:
+
+- **Timed.** A link in an `(after:)` or `(live:)` hook, as in `(after: 2s)+(link: "p")[x]`, never shows its hook there. And `(after: 2s)+(click: ?a)[x]` shows `x` when the time comes, clicked or not, and again on a click. Here the hook waits for both.
+- **After a `(link-rerun:)`.** In `(link-rerun: "p")+(link: "q")[x]`, a second click on `p` acts on `q` there, as both labels sit in one hook. Here it shows `q` again.
+
 ## Fixed
 
 The full write-ups are in git: `git show 22b445c:MACRO-DIVERGENCES.md`. All dates are 2026 unless they give a year.
@@ -327,6 +330,7 @@ The full write-ups are in git: `git show 22b445c:MACRO-DIVERGENCES.md`. All date
 | 60 | `(unpack:)` refused an untyped rest | 12-11 |
 | 61 | Bare `each` lambdas, `each … where` and `making` without an item were errors | 12-11 |
 | 43 | `(for:)` with a click, hover or link changer was an error | 2027-01-01 |
+| 42 | `(replace: "x", ?a)` ran its content for the `x` that emptying `?a` had removed | 2027-01-01 |
 
 ## Checked, and the same
 

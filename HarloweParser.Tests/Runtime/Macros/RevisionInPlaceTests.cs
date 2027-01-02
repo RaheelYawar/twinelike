@@ -144,17 +144,17 @@ namespace Harlowe.Tests.Runtime.Macros
     [InlineData(@"|a>[x](replace: ?a)[(replace: ?a)[y](if: true)[(click: ?a)[u]]]", @"20,20@0", @"y")] // f32#1
     [InlineData(@"|a>[x](replace: ?a)[(replace: ?a)[y]|c>[(click: ?a)[u]]]", @"20,20@0", @"y")] // f32#2
     [InlineData(@"|a>[x](replace: ?a)[(replace: ?a)[y]{(click: ?a)[u]}]", @"20,20@0", @"y")] // f32#3
+    [InlineData(@"(set: $n to 0)|a>[x](replace: ""x"", ?a)[(set: $n to it + 1)]$n", @"20", @"1")] // f26#8
     public void MatchesReference(string source, string steps, string expected)
       => Assert.Equal(expected, Play(source, steps));
 
     /// <summary>
     /// The differences that stay, with what real 3.3.9 shows: a later copy's
-    /// content during a click, a revision whose targets overlap, and a hook
+    /// content during a click, and a hook
     /// that hides itself or is copied while hidden.
     /// </summary>
     [Theory]
     [InlineData(@"|a>[x]|a>[y](link: 'go')[(replace: ?a)[|c>[w](append: ?c)[q]]]", @"20,20@0", @"wqqwq", @"wqqqwq")] // f26#5
-    [InlineData(@"(set: $n to 0)|a>[x](replace: ""x"", ?a)[(set: $n to it + 1)]$n", @"20", @"2", @"1")] // f26#8
     [InlineData(@"|a>[x(hide: ?a)(replace: ""x"")[y]](show: ?a)", @"20", @"y", @"xy")] // f31#0
     [InlineData(@"|o>[]|q>[](append: ?o, ?q)[|a>[x](hide: ?a)](show: ?a's 1st)", @"20", @"x", @"xx")] // f31#1
     [InlineData(@"|o>[]|q>[](append: ?o, ?q)[|a>[x](hide: ?a)](show: ?a)", @"20", @"xx", @"x")] // f31#2

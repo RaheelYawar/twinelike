@@ -308,13 +308,24 @@ async function afterB(look) {
   const browser = await launch();
   const out = [];
   let next = 0;
-  await Promise.all(Array.from({ length: 8 }, async () => {
+  const open = async () => {
     const { page } = await openPage(browser, blank());
     await settle(page);
     await page.clock.pauseAt(1_000_000);
+    return page;
+  };
+  await Promise.all(Array.from({ length: 8 }, async () => {
+    let page = await open();
     for (let i; (i = next++) < cases.length;) {
-      const threw = await page.evaluate(showAfterB, cases[i].source ?? cases[i]);
-      out[i] = threw ? `⟦threw:${threw}⟧` : await look(page, cases[i].then ?? []);
+      try {
+        const threw = await page.evaluate(showAfterB, cases[i].source ?? cases[i]);
+        out[i] = threw ? `⟦threw:${threw}⟧` : await look(page, cases[i].then ?? []);
+      } catch (error) {
+        // Harlowe threw in an event or a timer, so the page can't be trusted any more.
+        out[i] = `⟦threw:${error.message.split('\n')[0]}⟧`;
+        await page.close();
+        page = await open();
+      }
     }
   }));
   await browser.close();

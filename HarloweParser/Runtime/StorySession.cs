@@ -1654,59 +1654,95 @@ namespace Harlowe.Runtime
         context.Interactions.Remove(fired);
       var checkbox = (fired.ArmChanger?.Action ?? fired.Kind) == InteractionKind.Click ? CheckboxAround(regionId, context, root) : null;
 
-      // The deferred hook renders into each place it goes, using the live
-      // context, so inner (click:)/(enchant:)/(replace:) calls register against
-      // the live session state and its content is on the page while its
-      // macros run, as reference renders into the target. The composed style
-      // layers wrap each rendering: (b)+(click: ?a)[x] bolds the revealed x.
+      // A link's label is plain text, or gone, before anything renders or a
+      // revision looks for its target, as reference's clickLinkEvent has it.
+      fired.Links?.Remove(fired);
+      Rendering.IRenderContainer labelled = null;
+      var label = fired.LabelTarget ? TakeOutLabel(fired, root, out labelled) : null;
+      var hooks = new List<Rendering.RenderNode>();
+      if (fired.LabelTarget || fired.Revisions == null || fired.Links?.Count > 0)
+        Rendering.RenderNodes.CollectWhere(root,
+          n => n is Rendering.RenderHookNode h && h.RevealRegionId == (fired.HookRegionId ?? regionId), hooks);
+
+      if (fired.Links?.Count > 0) ShowNextLink(fired, hooks, context, root);
+      else RenderWaiting(fired, hooks, context, root);
+
+      if (label != null) labelled.Children.Insert(0, label);
+      if (fired.HiddenOnceUsed != null && !fired.KeepsLabel && fired.Once && fired.Links.Count == 0)
+        for (int i = 0; i < hooks.Count; i++) ((Rendering.RenderHookNode)hooks[i]).Hidden = fired.HiddenOnceUsed;
+
+      if (fired.ThenGoto != null) context.ThenGoto = fired;
+
+      // A browser passes a click anywhere in a label on to its checkbox, after
+      // what was clicked has run.
+      if (checkbox != null && !context.NavigationHalt && IsInReach(checkbox, root)) checkbox.Activate();
+    }
+
+    /// <summary>
+    /// Shows the first link of a changer that hasn't been used in the place of
+    /// what its hook held: the next one when a link was used, and the same one
+    /// again when <paramref name="fired"/> is a click it's composed with.
+    /// </summary>
+    private static void ShowNextLink(Interaction fired, List<Rendering.RenderNode> hooks, MacroContext context, Rendering.RenderRoot root)
+    {
+      var next = fired.Links[0];
+      if (fired.LabelTarget && !fired.KeepsLabel) context.Interactions.Remove(fired);
       var places = new List<Changer.RevisionTarget>();
-      bool empty = fired.Loop != null && (fired.Loop.Items == null || fired.Loop.Items.Count == 0);
-      if (fired.Mode != null)
+      for (int i = 0; i < hooks.Count; i++)
       {
-        // Combo: every target. A hook-name query is re-resolved fresh,
-        // matching Harlowe's "?name is a query" rule; a string target's
-        // occurrence wraps are found by their region-id tag, and one that left
-        // the tree (e.g. replaced by a via-lambda error) is simply not found.
-        // The consumed region's leftover wrap is harmless: the interaction pass
-        // strips all wraps next.
-        // A loop over nothing leaves its targets as they are.
-        var targets = new List<Rendering.RenderNode>();
-        if (!empty && fired.Target != null)
-          targets.AddRange(Rendering.HookResolver.Resolve(root, fired.Target, context));
-        else if (!empty)
-          Rendering.RenderNodes.CollectWhere(root,
-            n => n is Rendering.RenderHookNode h && h.SourceRegionId == regionId, targets);
-        for (int i = 0; i < targets.Count; i++)
-          if (targets[i] is Rendering.IRenderContainer container)
-            places.Add(new Changer.RevisionTarget(container, fired.Mode.Value));
+        ((Rendering.RenderHookNode)hooks[i]).Hidden = null;
+        places.Add(new Changer.RevisionTarget((Rendering.IRenderContainer)hooks[i], RevisionMode.Replace));
+      }
+      Rendering.RenderHookNode label = null;
+      using (next.TempScopes != null ? context.Store.EnterScopeChain(next.TempScopes) : null)
+        Changer.RenderInPlace(places, null, output => label = BodyRenderer.PlantLink((Rendering.RenderTreeBuilder)output, next.RegionId, next.Label, context, next.LabelIsVerbatim), root, context);
+      if (label != null) BodyRenderer.CollapseLabel(label, context, collapses: null);
+      if (!context.Interactions.Contains(next)) context.Arm(next);
+    }
+
+    /// <summary>
+    /// Renders the hook an interaction was waiting to show into each place it
+    /// goes, using the live context, so inner (click:)/(enchant:)/(replace:)
+    /// calls register against the live session state and its content is on the
+    /// page while its macros run, as reference renders into the target. The
+    /// composed style layers wrap each rendering: (b)+(click: ?a)[x] bolds the
+    /// revealed x. <paramref name="hooks"/> is the hook the changer is on.
+    /// </summary>
+    private static void RenderWaiting(Interaction fired, List<Rendering.RenderNode> hooks, MacroContext context, Rendering.RenderRoot root)
+    {
+      // A loop over nothing leaves its targets as they are.
+      bool empty = fired.Loops != null && Changer.RunNoPasses(fired.Loops);
+      if (fired.LabelTarget && fired.RevealMode == RevisionMode.Replace && (fired.Revisions != null || fired.ShowsNothing))
+        for (int i = 0; i < hooks.Count; i++) ((Rendering.IRenderContainer)hooks[i]).Children.Clear();
+      if (fired.ShowsNothing || empty && fired.Revisions != null) return;
+      var places = new List<Changer.RevisionTarget>();
+      if (fired.Revisions != null)
+      {
+        FindTargets(fired, places, root, context, isFirst: true);
       }
       else
       {
         // Plain macro or (link:)-family changer: the deferred hook shows in the
-        // hook the changer is on, the anchor tagged with this region id. The
-        // interaction's RevealMode decides how: Append accumulates (plain
-        // click, (link-reveal:), (link-repeat:)), and Replace overwrites the
-        // previous run ((click-rerun:), (link-rerun:)) or the label
-        // ((link-replace:)). An anchor that has left the page still gets its
-        // content, out of sight, as reference renders into the detached hook,
-        // so its macros still run.
-        var anchors = new List<Rendering.RenderNode>();
-        Rendering.RenderNodes.CollectWhere(root,
-          n => n is Rendering.RenderHookNode h && h.RevealRegionId == regionId, anchors);
-        for (int i = 0; i < anchors.Count; i++)
-          if (anchors[i] is Rendering.RenderHookNode anchor)
-          {
-            // It's hidden still, to a (hide:) or (show:), unless this replaces it.
-            if (fired.RevealMode == RevisionMode.Replace && !fired.KeepsLabel) anchor.Hidden = null;
-            places.Add(new Changer.RevisionTarget(anchor, fired.RevealMode));
-          }
+        // hook the changer is on. The interaction's RevealMode decides how:
+        // Append accumulates (plain click, (link-reveal:), (link-repeat:)), and
+        // Replace overwrites the previous run ((click-rerun:), (link-rerun:)) or
+        // the label ((link-replace:)). A hook that has left the page still gets
+        // its content, out of sight, as reference renders into the detached
+        // hook, so its macros still run.
+        for (int i = 0; i < hooks.Count; i++)
+        {
+          var hook = (Rendering.RenderHookNode)hooks[i];
+          // It's hidden still, to a (hide:) or (show:), unless this replaces it.
+          if (fired.RevealMode == RevisionMode.Replace && !fired.KeepsLabel) hook.Hidden = null;
+          places.Add(new Changer.RevisionTarget(hook, fired.RevealMode));
+        }
         if (places.Count == 0)
           places.Add(new Changer.RevisionTarget(new Rendering.RenderHookNode(), fired.RevealMode));
       }
-      Rendering.IRenderContainer labelled = null;
-      var label = fired.LabelTarget ? TakeOutLabel(fired, root, out labelled) : null;
-      // The hook runs with the temp variables it could see when it was armed.
-      using (fired.TempScopes != null ? context.Store.EnterScopeChain(fired.TempScopes) : null)
+
+      // The hook runs with the temp variables it could see when it was armed,
+      // and what it sets is there for the next one written in the same place.
+      using (fired.TempScopes != null ? context.Store.EnterScopeChain(fired.TempScopes, newScope: false) : null)
       {
         bool again = false, refused = false;
         void Fill(System.Action<IRenderOutput> render)
@@ -1716,44 +1752,55 @@ namespace Harlowe.Runtime
           {
             refused = !context.TrySpendOnTargetWalk(root);
             if (refused) context.ShowTargetWalkRefusal(root);
-            else FindAgain(fired, places, root, context);
+            else FindTargets(fired, places, root, context, isFirst: false);
           }
           if (refused) return;
-          again = fired.Mode != null;
+          again = fired.Revisions != null;
           var filled = new List<Changer.RevisionTarget>(places);
-          Changer.StyleTargets(filled, fired.Styles, fired.Mode == null, root, context);
+          Changer.NameTargets(filled, fired.HookName);
+          Changer.StyleTargets(filled, fired.Styles, fired.Revisions == null, root, context);
           Changer.RenderInPlace(filled, fired.InnerEnchantments, render, root, context);
-          if (fired.Mode != null) Changer.FinishTargets(filled, fired.Styles, root, context);
+          if (fired.Revisions != null) Changer.FinishTargets(filled, fired.Styles, root, context);
         }
-        if (fired.Loop != null && fired.Mode != null) Changer.RunPasses(fired.Loop, Fill, fired.RenderDeferredHook, context);
+        if (fired.Loops?.Count > 0 && fired.Revisions != null) Changer.RunPasses(fired.Loops, Fill, fired.RenderDeferredHook, context);
         else if (!empty) Fill(fired.RenderDeferredHook);
       }
-
-      if (label != null) labelled.Children.Insert(0, label);
-      if (fired.HiddenOnceUsed != null && !fired.KeepsLabel && fired.Once)
-        for (int i = 0; i < places.Count; i++)
-          if (places[i].Target is Rendering.RenderHookNode used) used.Hidden = fired.HiddenOnceUsed;
-
-      if (fired.ThenGoto != null) context.ThenGoto = fired;
-
-      // A browser passes a click anywhere in a label on to its checkbox, after
-      // what was clicked has run.
-      if (checkbox != null && !context.NavigationHalt && IsInReach(checkbox, root)) checkbox.Activate();
     }
 
-    /// <summary>Fills <paramref name="places"/> with the targets of a <c>(click-replace:)</c> or its kin as the page is now.</summary>
-    private static void FindAgain(Interaction fired, List<Changer.RevisionTarget> places, Rendering.RenderRoot root, MacroContext context)
+    /// <summary>
+    /// Fills <paramref name="places"/> with the targets of a
+    /// <c>(click-replace:)</c> or its kin, and of the revisions composed with it,
+    /// as the page is now: a hook-name query is re-resolved fresh, matching
+    /// Harlowe's "?name is a query" rule. The <paramref name="isFirst"/> time, the
+    /// string occurrences that were armed are found by their region-id tag, and
+    /// one that left the tree (e.g. replaced by a via-lambda error) is simply not
+    /// found. The consumed region's leftover wrap is harmless: the interaction
+    /// pass strips all wraps next.
+    /// </summary>
+    private static void FindTargets(Interaction fired, List<Changer.RevisionTarget> places, Rendering.RenderRoot root, MacroContext context, bool isFirst)
     {
       places.Clear();
-      if (fired.Target != null)
+      for (int r = 0; r < fired.Revisions.Count; r++)
       {
-        var found = Rendering.HookResolver.Resolve(root, fired.Target, context);
-        for (int i = 0; i < found.Count; i++)
-          if (found[i] is Rendering.IRenderContainer container) places.Add(new Changer.RevisionTarget(container, fired.Mode.Value));
-        return;
+        var revision = fired.Revisions[r];
+        // Past the first, each is one more search of the page.
+        if (r > 0 && !context.TrySpendOnTargetWalk(root))
+        {
+          context.ShowTargetWalkRefusal(root);
+          return;
+        }
+        var targets = new List<Rendering.RenderNode>();
+        if (revision.HookTarget != null)
+          targets.AddRange(Rendering.HookResolver.Resolve(root, revision.HookTarget, context));
+        else if (isFirst && revision.StringTarget == fired.StringTarget)
+          Rendering.RenderNodes.CollectWhere(root,
+            n => n is Rendering.RenderHookNode h && h.SourceRegionId == fired.RegionId, targets);
+        else
+          targets.AddRange(Rendering.TextOccurrenceFinder.FindAndWrap(root, revision.StringTarget, null));
+        for (int i = 0; i < targets.Count; i++)
+          if (targets[i] is Rendering.IRenderContainer container)
+            places.Add(new Changer.RevisionTarget(container, revision.Mode));
       }
-      var wraps = Rendering.TextOccurrenceFinder.FindAndWrap(root, fired.StringTarget, null);
-      for (int i = 0; i < wraps.Count; i++) places.Add(new Changer.RevisionTarget(wraps[i], fired.Mode.Value));
     }
 
     /// <summary>
@@ -1783,7 +1830,7 @@ namespace Harlowe.Runtime
       }
       var anchors = new List<Rendering.RenderNode>();
       Rendering.RenderNodes.CollectWhere(root,
-        n => n is Rendering.RenderHookNode h && h.RevealRegionId == fired.RegionId, anchors);
+        n => n is Rendering.RenderHookNode h && h.RevealRegionId == (fired.HookRegionId ?? fired.RegionId), anchors);
       if (anchors.Count == 0) return null;
       from = (Rendering.IRenderContainer)anchors[0];
       return Rendering.TargetWraps.TakeOut(parents, label);

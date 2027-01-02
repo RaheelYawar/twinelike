@@ -16,7 +16,7 @@
     "compared": 44
   },
   "unset": {
-    "matched": 303,
+    "matched": 304,
     "compared": 313
   },
   "lists": {
@@ -24,8 +24,8 @@
     "compared": 138
   },
   "clicks": {
-    "matched": 597,
-    "compared": 602
+    "matched": 609,
+    "compared": 613
   },
   "nav": {
     "matched": 779,
@@ -44,7 +44,7 @@
     "compared": 92
   },
   "revisions": {
-    "matched": 77,
+    "matched": 78,
     "compared": 82
   },
   "walks:files-005": {
@@ -64,11 +64,11 @@
     "compared": 6
   },
   "specs:3.3.9": {
-    "matched": 6010,
+    "matched": 6013,
     "compared": 7001
   },
   "specs:4.0.0": {
-    "matched": 6024,
+    "matched": 6027,
     "compared": 7001
   },
   "walks:early-in-the-morning": {
@@ -124,7 +124,7 @@
     "compared": 335
   },
   "spans": {
-    "matched": 3535,
-    "compared": 3677
+    "matched": 5855,
+    "compared": 6043
   }
 }

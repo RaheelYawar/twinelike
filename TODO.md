@@ -52,11 +52,6 @@ None is known to break a real story. Of the divergences, #48 and #67 are the one
 
 | Written | 3.3.9 | Here |
 |---|---|---|
-| `(for: each _a, 1, 2)+(for: each _b, 3, 4, 5)[_a _b;]` | `1 3;2 4;`: loops run side by side, as often as the shortest | The later loop replaces the earlier, so `_a` is an error |
-| `(link: "p")+(link: "q")[x]` | `p`, then `q`, then `x` | `q`, then `x`: the later link replaces the earlier |
-| `(link: "p")+(append: ?a)[x]`, or a `(click:)` with a revision | The text goes to `?a` once the link is used | Error |
-| `(for: each _i, 1, 2)[(move: _i into $k)_i]` | `_i` is an error once moved | `12` |
-| `(for: each _i, 1, 2)($m: 5)`, where `$m` takes a parameter | Runs once | Runs twice, as both do for a macro with no parameters |
 | `(change: ?a, (bg: red))\|a>[x]` | Red: while the passage renders, `(change:)` reaches later text and hooks too | Plain: it reaches what's before it, as `(replace:)` does |
 | `x(click: "x")[hi](enchant: ?link, (text-colour: red))` | Red: `?link` matches `(click:)`'s text | Plain. 12 cases of `link-t8n/labels` |
 | `\|a>[x](enchant: ?a, (click: ?a))`, or with `(link: "q")` | Accepted, with no effect | Error |

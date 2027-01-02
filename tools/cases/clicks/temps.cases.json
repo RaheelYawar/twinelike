@@ -1,0 +1,13 @@
+[
+{"source":"(link: \"p\")[(set: _x to 1)](link: \"q\")[_x]","clicks":[0,0]},
+{"source":"(link-repeat: \"p\")[(set: _x to it + 1)_x]","clicks":[0,0]},
+{"source":"(link-repeat: \"p\")[(if: _x is 1)[y](set: _x to 1)]","clicks":[0,0]},
+{"source":"[(link: \"p\")[(set: _x to 1)](link: \"q\")[_x]](link: \"r\")[_x]","clicks":[0,0,0]},
+{"source":"(link: \"p\")[(set: _x to 1)(link: \"q\")[_x]]","clicks":[0,0]},
+{"source":"(for: each _i, 1, 2)[(link: \"p\")[(set: _x to _i)](link: \"q\")[_x]]","clicks":[0,0]},
+{"source":"(link: \"p\")[(set: _x to 1)][(link: \"q\")[_x]]","clicks":[0,0]},
+{"source":"(link: \"p\")[(set: _x to 1)](link: \"q\")[(set: _x to 2)](link: \"r\")[_x]","clicks":[0,0,0]},
+{"source":"(link: \"p\")[(set: _x to 1)]|a>[](link: \"q\")[(replace: ?a)[_x]]","clicks":[0,0]},
+{"source":"(link-rerun: \"p\")[(set: _x to it+1)_x]","clicks":[0,0]},
+{"source":"(click-rerun: ?a)[(set: _x to it+1)_x]|a>[a]","clicks":[0,0]}
+]
