@@ -120,7 +120,7 @@ namespace Twinelike.Probe
       {
         var ex = h.Replace("\r", "").Replace("\n", "⏎");
         o.AppendLine();
-        o.AppendLine("HANG   " + (ex.Length > 300 ? ex.Substring(0, 300) + "…" : ex));
+        o.AppendLine("HANG   " + ex);
       }
       File.WriteAllText(report, o.ToString(), new UTF8Encoding(false));
       return total == 0 && hangs.Count == 0 ? 0 : 1;

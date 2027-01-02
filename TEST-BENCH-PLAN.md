@@ -6,7 +6,7 @@ What's left to test, game engines first. The bench compares Twinelike on desktop
 
 | Measure | Result |
 |---|---|
-| Unit tests | 8,676 pass on .NET 8 and on .NET Framework 4.8 |
+| Unit tests | 8,676 pass on .NET 10 and on .NET Framework 4.8 |
 | Generated markup | 103,463 of 103,470 comparable snippets match 3.3.9 |
 | Style layers | 7,062 of 7,281 match, and 218 of the misses are divergence #68 |
 | Passage transitions | 1,188 of 1,200 match on links, and all 228 from commands |
@@ -19,11 +19,9 @@ The other suites' counts are in `tools/cases/expected.json`.
 
 ## What to build, in order
 
-### 1. The bench in CI (S)
+### 1. A result for each case (S)
 
-CI builds and runs the unit tests, so a push can lose matches without failing. `node tools/bench/verify.mjs` needs no browser or network. Move CI and the tests to .NET 10 in the same change, because .NET 8 left support on 2026-11-10. The library stays on `netstandard2.0`, so no engine is affected.
-
-The ratchet counts matches per suite, so one gain can hide one loss. Recording each case's result would catch that, with a reason beside each deliberate mismatch.
+CI runs the bench on a normal, a trimmed and a Native AOT build, and fails when a suite matches fewer cases than before. That counts matches per suite, so one gain can hide one loss. Recording each case's result would catch that, with a reason beside each deliberate mismatch.
 
 ### 2. The rest of Unity (S)
 

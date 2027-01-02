@@ -8,7 +8,7 @@ A C# library for parsing and running [Twine/Harlowe](https://twinery.org/) inter
 
 It accepts Twine 2 HTML exports and Twee 3 source, parses the full Harlowe markup language, evaluates author-written macros at runtime, and surfaces rendered content through an engine-agnostic `IRenderOutput` interface — plain text, navigation links, semantic styles, and interactive regions. Implement that interface against your engine's text renderer (TextMeshPro, RichTextLabel, raw HTML, plain console) and you have a working interactive story.
 
-**Status:** Targets `netstandard2.0`, which Unity 2018.1+, Godot 3 & 4, .NET Framework 4.6.1+, .NET 5+, Mono, and Xamarin can all load. It's tested on .NET 8, .NET Framework 4.8 and a Windows Unity IL2CPP player, and [`TODO.md`](https://github.com/RaheelYawar/twinelike/blob/main/TODO.md) has what each engine still needs. Tracks Harlowe 3.3.9 semantics, audited against the 4.0 development branch; when 4.0 ships, a story keeps the semantics of the major version it declares (see `COMPATIBILITY.md`).
+**Status:** Targets `netstandard2.0`, which Unity 2018.1+, Godot 3 & 4, .NET Framework 4.6.1+, .NET 5+, Mono, and Xamarin can all load. It's tested on .NET 10, .NET Framework 4.8 and a Windows Unity IL2CPP player, and [`TODO.md`](https://github.com/RaheelYawar/twinelike/blob/main/TODO.md) has what each engine still needs. Tracks Harlowe 3.3.9 semantics, audited against the 4.0 development branch; when 4.0 ships, a story keeps the semantics of the major version it declares (see `COMPATIBILITY.md`).
 
 ---
 
@@ -375,7 +375,7 @@ dotnet build Twinelike.sln
 dotnet test  Twinelike.sln
 ```
 
-Library targets `netstandard2.0`. Test project multi-targets `net48` + `net8.0` (xUnit). Both TFMs exercise the same code; CI runs `net8.0` on Linux. `node tools/bench/verify.mjs` compares the runtime with real Harlowe 3.3.9 over the recorded cases (see [`tools/README.md`](https://github.com/RaheelYawar/twinelike/blob/main/tools/README.md)).
+Library targets `netstandard2.0`. Test project multi-targets `net48` + `net10.0` (xUnit). Both TFMs exercise the same code; CI runs `net10.0` on Linux, and the bench below. `node tools/bench/verify.mjs` compares the runtime with real Harlowe 3.3.9 over the recorded cases (see [`tools/README.md`](https://github.com/RaheelYawar/twinelike/blob/main/tools/README.md)).
 
 To produce the distributable DLL:
 

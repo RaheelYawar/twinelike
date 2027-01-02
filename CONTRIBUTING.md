@@ -11,7 +11,7 @@ dotnet build Twinelike.sln
 dotnet test  Twinelike.sln
 ```
 
-The library targets `netstandard2.0` (Unity 2018.1+, Godot 3/4, .NET Framework 4.6.1+, .NET 5+, Mono, Xamarin). The test project targets `net48` and `net8.0` and uses xUnit, so you need the .NET 8 SDK; the `net48` half also needs Windows. CI runs `net8.0` only. The build has no warnings, so keep it that way, broken doc-comment references included.
+The library targets `netstandard2.0` (Unity 2018.1+, Godot 3/4, .NET Framework 4.6.1+, .NET 5+, Mono, Xamarin). The test project targets `net48` and `net10.0` and uses xUnit, so you need the .NET 10 SDK; the `net48` half also needs Windows. CI runs `net10.0` only, and the bench (below). The build has no warnings, so keep it that way, broken doc-comment references included.
 
 ## Orientation
 

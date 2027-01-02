@@ -10,7 +10,7 @@ A C# library (netstandard2.0) for parsing and running Twine/Harlowe interactive 
 - Active plans sit at the root; delete one once it ships, since git history keeps it.
 
 ## Build & Run
-- **Framework:** Library targets `netstandard2.0` for maximum consumer reach (Unity 2018.1+, Godot 3/4, .NET Framework 4.6.1+, .NET 5+, Mono, Xamarin). Test project multi-targets `net48` + `net8.0`. Both SDK-style csprojs.
+- **Framework:** Library targets `netstandard2.0` for maximum consumer reach (Unity 2018.1+, Godot 3/4, .NET Framework 4.6.1+, .NET 5+, Mono, Xamarin). Test project multi-targets `net48` + `net10.0`. Both SDK-style csprojs.
 - **Build:** `dotnet build Twinelike.sln` (no warnings: broken doc-comment references count). **Test:** `dotnet test Twinelike.sln`.
 - **Against real Harlowe:** `node tools/bench/verify.mjs` after any runtime change. It needs no browser or network, and fails when a suite matches fewer cases than `tools/cases/expected.json` records.
 - **Output:** Library DLL (`twinelike.dll`) plus `twinelike.xml` — `AssemblyName` is lower-case `twinelike` (avoids case-sensitive-filesystem breakage on Linux CI / IL2CPP). The NuGet `PackageId` stays PascalCase `Twinelike`; the in-code namespace stays `Harlowe.*`.
@@ -56,4 +56,4 @@ Parse errors follow the same contract at load time: they never abort a load, the
 
 ## Status
 
-**8676 tests passing (net48 + net8.0); no high- or medium-severity divergences open.** 51 active divergences, all low, are listed in `MACRO-DIVERGENCES.md`, and feature gaps, in the order to fill them, in `TODO.md`. Against real Harlowe 3.3.9, the bench's current match counts are in `tools/cases/expected.json`. Per-slice history lives in `git log`.
+**8676 tests passing (net48 + net10.0); no high- or medium-severity divergences open.** 51 active divergences, all low, are listed in `MACRO-DIVERGENCES.md`, and feature gaps, in the order to fill them, in `TODO.md`. Against real Harlowe 3.3.9, the bench's current match counts are in `tools/cases/expected.json`. Per-slice history lives in `git log`.

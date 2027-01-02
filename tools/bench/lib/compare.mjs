@@ -17,6 +17,19 @@ export function unwrapLinks(s) {
   return out;
 }
 
+const longDecimal = /\d+\.\d{10,}/g;
+/**
+ * Whether two texts are the same but for the last digits of long decimals,
+ * which come from the maths library: .NET's on Windows, on Linux and in an
+ * engine's player don't all agree, and a browser's is another one.
+ */
+export function sameText(a, b) {
+  if (a === b) return true;
+  if (a.replace(longDecimal, '#') !== b.replace(longDecimal, '#')) return false;
+  const before = a.match(longDecimal) ?? [], after = b.match(longDecimal) ?? [];
+  return before.length === after.length && before.every((n, i) => Math.abs(n - after[i]) <= Math.abs(n) * 1e-13);
+}
+
 const reduceErrors = s => s.replace(/⟦error: [^⟧]*⟧/g, '⟦error⟧');
 
 /**
@@ -38,13 +51,13 @@ export function compareSet(cases, real, ours, options = {}) {
     return t;
   };
   const same = (r, o) => {
-    if (options.lastOnly) return norm(r) === norm(Array.isArray(o) ? o[o.length - 1] : o);
+    if (options.lastOnly) return sameText(norm(r), norm(Array.isArray(o) ? o[o.length - 1] : o));
     if (Array.isArray(r) || Array.isArray(o)) {
       if (!Array.isArray(r) || !Array.isArray(o) || r.length !== o.length) return false;
-      for (let i = 0; i < r.length; i++) if (norm(r[i]) !== norm(o[i])) return false;
+      for (let i = 0; i < r.length; i++) if (!sameText(norm(r[i]), norm(o[i]))) return false;
       return true;
     }
-    return norm(r) === norm(o);
+    return sameText(norm(r), norm(o));
   };
   const result = { compared: 0, matched: 0, skipped: 0, differ: [] };
   if (cases.length !== real.length || cases.length !== ours.length)
@@ -62,7 +75,7 @@ export function compareSet(cases, real, ours, options = {}) {
 export function changedBetween(before, after) {
   if (!before || before.length !== after.length) return null;
   let n = 0;
-  for (let i = 0; i < after.length; i++) if (JSON.stringify(before[i]) !== JSON.stringify(after[i])) n++;
+  for (let i = 0; i < after.length; i++) if (!sameText(JSON.stringify(before[i]), JSON.stringify(after[i]))) n++;
   return n;
 }
 

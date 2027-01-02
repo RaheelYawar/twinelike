@@ -11,8 +11,7 @@
 // on a probe with unused code stripped, or compiled ahead of time as well, as
 // game engines ship, and fails if one result differs from the last normal run.
 // --player does the same on a program you built, such as a game engine's player,
-// which is given its own arguments and then the probe's. Long decimals only have
-// to agree to 14 digits there, since its maths library may not be .NET's.
+// which is given its own arguments and then the probe's.
 import { spawn, spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -48,8 +47,8 @@ function probe(...probeArgs) {
 }
 
 /** Runs the probe without waiting for others, and gives how it ended and what it wrote to standard error. */
-const start = (probeArgs, timeout) => new Promise(done => {
-  const child = spawn(host, [...hostArgs, ...probeArgs], { stdio: ['ignore', 'ignore', 'pipe'] });
+const start = (probeArgs, timeout, env = {}) => new Promise(done => {
+  const child = spawn(host, [...hostArgs, ...probeArgs], { env: { ...process.env, ...env }, stdio: ['ignore', 'ignore', 'pipe'] });
   let errors = '', hung = false;
   const timer = timeout && setTimeout(() => { hung = true; child.kill('SIGKILL'); }, timeout);
   const finish = end => { clearTimeout(timer); done({ end, errors }); };
@@ -69,6 +68,8 @@ async function atOnce(items, task) {
 
 if (!player && !args.includes('--no-build')) {
   section('build');
+  // A second publish into the same folders keeps the first one's list of assemblies, so start empty.
+  if (published) for (const dir of [publishDir, join(CACHE, 'artifacts', published)]) rmSync(dir, { recursive: true, force: true });
   const how = !published ? ['build', PROBE_PROJECT, '-c', 'Release']
     // Its own folder for intermediate files, or the next normal build would start from these.
     : ['publish', PROBE_PROJECT, '-c', 'Release', '--use-current-runtime', '--self-contained', '-o', publishDir, '--artifacts-path', join(CACHE, 'artifacts', published), `-p:PublishProbe=${published}`];
@@ -101,9 +102,6 @@ await atOnce(suites.flatMap(suite => suite.sets.map(set => ({ suite, set }))), a
   const { end, errors } = await start([suite.probe, cases, ours, ...(suite.style ? [suite.style] : [])]);
   if (end !== 'exit 0') throw new Error(`${suite.suite} ${set} failed (${end}): ${errors}`);
 });
-const inDigits = result => JSON.stringify(result).replace(/\d+\.\d{10,}/g, n => Number(n).toPrecision(14));
-/** A player's results, with the normal run's in place of those that agree with it in all but the last digits. */
-const settled = (ours, last) => ours.map((result, i) => inDigits(result) === inDigits(last[i] ?? null) ? last[i] : result);
 for (const suite of suites) {
   let compared = 0, matched = 0, skipped = 0, changed = 0;
   const lines = [];
@@ -113,7 +111,7 @@ for (const suite of suites) {
     const realFile = join(CASES, suite.suite, `${set}.real${lastOnly ? '-last' : ''}.json`);
     const lastDir = join(CACHE, 'last', suite.suite), lastFile = join(lastDir, `${set}.json`);
     mkdirSync(lastDir, { recursive: true });
-    const cases = readJson(casesFile), real = readJson(realFile), ours = player && existsSync(lastFile) ? settled(readJson(outFile), readJson(lastFile)) : readJson(outFile);
+    const cases = readJson(casesFile), real = readJson(realFile), ours = readJson(outFile);
     const r = compareSet(cases, real, ours, { ...suite, lastOnly });
     compared += r.compared; matched += r.matched; skipped += r.skipped;
     const delta = existsSync(lastFile) ? changedBetween(readJson(lastFile), ours) : null;
@@ -164,14 +162,16 @@ if (flag('--stack')) {
   const shapes = readFileSync(list, 'utf8').replace(/^\uFEFF/, '').split(/\r?\n/).filter(Boolean);
   // The limits are set for 512 KB, and the smaller sizes show how much is spare.
   // A trimmed build has unoptimised framework code, and an IL2CPP player bigger
-  // frames, where the deepest shape needs between 256 and 288 KB.
+  // frames, where the deepest shape needs between 256 and 288 KB. At 160 KB the
+  // runtime mustn't swap a method for an optimised one while it runs, since that
+  // keeps both frames, at a moment that differs between runs.
   for (const kb of player ? [512, 320] : published ? [512, 256] : [512, 256, 160]) {
     const bad = [];
     // Each shape has a process of its own, since an overflow ends it.
     await atOnce(shapes, async shape => {
       const file = join(stackDir, `${shape}-${kb}.txt`);
       rmSync(file, { force: true });
-      const { end } = await start(['stack', shape, String(kb), file], 30000);
+      const { end } = await start(['stack', shape, String(kb), file], 30000, kb === 160 ? { DOTNET_TC_OnStackReplacement: '0' } : {});
       const out = existsSync(file) ? readFileSync(file, 'utf8') : '';
       if (end !== 'exit 0' || !out.startsWith('ok')) bad.push(`${shape}: ${end} ${out.slice(0, 80)}`);
     });

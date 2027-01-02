@@ -67,7 +67,6 @@ The timings and stack sizes are from 2026-11-26 unless dated.
 
 ## Upkeep
 
-- **Run the bench in CI, on .NET 10**, trimmed and Native AOT runs included: step 1 of `TEST-BENCH-PLAN.md`. .NET 8 left support on 2026-11-10.
 - **Release.** `CHANGELOG.md` has everything since 0.3.0 (2026-11-26) waiting under Unreleased.
 - **Pin a 3.3.9 source snapshot** beside the 4.0 one, since a Harlowe 3 bug report needs its own ground truth.
 - **Mark broken links in every recorder.** `record.mjs`'s `clicks` and `live` don't add the error that `markup` gives a broken link, so a case with one can't match. None is committed yet.

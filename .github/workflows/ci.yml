@@ -22,10 +22,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Set up .NET 8 SDK
+      - name: Set up .NET 10 SDK
         uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: 8.0.x
+          dotnet-version: 10.0.x
 
       - name: Restore
         run: dotnet restore Twinelike.sln
@@ -33,14 +33,47 @@ jobs:
       - name: Build (Release)
         run: dotnet build Twinelike.sln -c Release --no-restore
 
-      # The test project multi-targets net48 + net8.0. CI runs the net8.0
+      # The test project multi-targets net48 + net10.0. CI runs the net10.0
       # slice only — net48 requires the .NET Framework runtime, which is
       # impractical on Linux runners. Humans on Windows still run net48
       # locally through Rider / Visual Studio.
-      - name: Test (net8.0)
-        run: dotnet test Twinelike.sln -c Release --no-build --framework net8.0 --verbosity normal
+      - name: Test (net10.0)
+        run: dotnet test Twinelike.sln -c Release --no-build --framework net10.0 --verbosity normal
 
       # Smoke test the NuGet packaging — catches a broken PackageReadmeFile
       # path, missing license expression, etc. before they hit a real release.
       - name: Pack (smoke test)
         run: dotnet pack Twinelike.csproj -c Release --no-build -o ./nupkg
+
+  # Compares the library with real Harlowe's recorded output, and fails when a
+  # suite matches fewer cases than tools/cases/expected.json has. The trimmed and
+  # Native AOT builds stand in for engines that strip and compile ahead of time;
+  # each has to give what the normal run before it gave.
+  bench:
+    name: Bench
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up .NET 10 SDK
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Bench
+        run: node tools/bench/verify.mjs --stack
+
+      - name: Bench, trimmed
+        run: node tools/bench/verify.mjs --stack --publish trimmed
+
+      # The ahead-of-time compiler links with the system's zlib.
+      - name: Install zlib
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends zlib1g-dev
+
+      - name: Bench, Native AOT
+        run: node tools/bench/verify.mjs --stack --publish aot

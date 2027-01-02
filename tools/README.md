@@ -12,7 +12,7 @@ bench/                Node: verify, fetch, record, specs
 .cache/               gitignored: fetched inputs, recordings, and each run's output
 ```
 
-You need the .NET 8 SDK and Node 20 or newer.
+You need the .NET 10 SDK and Node 20 or newer.
 
 ## Check a change
 
@@ -20,7 +20,7 @@ You need the .NET 8 SDK and Node 20 or newer.
 node tools/bench/verify.mjs
 ```
 
-This builds the probe, runs every case set in `cases/suites.json` and prints how many cases match real Harlowe, with the first few that don't. It needs no browser and no network. A suite that matches or compares fewer cases than `cases/expected.json` records fails the run. When a change earns more matches, or a deliberate one costs some, record the new counts with `--update`, and record a deliberate loss in `MACRO-DIVERGENCES.md`. Each run's output is kept in `.cache/last`, so the next run also says how many results changed, matching or not.
+This builds the probe, runs every case set in `cases/suites.json` and prints how many cases match real Harlowe, with the first few that don't. It needs no browser and no network. A suite that matches or compares fewer cases than `cases/expected.json` records fails the run. When a change earns more matches, or a deliberate one costs some, record the new counts with `--update`, and record a deliberate loss in `MACRO-DIVERGENCES.md`. Each run's output is kept in `.cache/last`, so the next run also says how many results changed, matching or not. The last digits of long decimals don't count, because they come from each platform's maths library.
 
 | Flag | Adds |
 |---|---|
@@ -30,7 +30,7 @@ This builds the probe, runs every case set in `cases/suites.json` and prints how
 | `--specs` | Reference Harlowe's own specs, under both profiles, beside real 3.3.9's results |
 | `--all` | All of the above |
 | `--publish trimmed` or `aot` | Nothing: it plays the suites on a probe with unused code stripped, or compiled ahead of time as well, as Unity's IL2CPP and Godot's iOS export do. Run it after a normal run, which it must match result for result. `aot` needs a C++ toolchain |
-| `--player <program> -- <its arguments>` | Nothing: the same on a program you built, such as a game engine's player. It gets its own arguments, then the probe's, and can use `Twinelike.Cases` to answer them. Decimals have to agree to 14 digits |
+| `--player <program> -- <its arguments>` | Nothing: the same on a program you built, such as a game engine's player. It gets its own arguments, then the probe's, and can use `Twinelike.Cases` to answer them |
 
 `--only snippets,lists` runs some suites, and `--show N` prints more differences.
 

@@ -38,10 +38,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Set up .NET 8 SDK
+      - name: Set up .NET 10 SDK
         uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: 8.0.x
+          dotnet-version: 10.0.x
 
       # Derive the version from the tag (push) or the input (manual dispatch).
       # Tags follow `vX.Y.Z`; the bare version (no `v`) is what NuGet wants.
@@ -75,9 +75,9 @@ jobs:
         run: dotnet build Twinelike.sln -c Release --no-restore -p:Version=${{ steps.ver.outputs.version }}
 
       # Tests run as a release gate — a release is only drafted if the merged
-      # DLL passes the full suite on net8.0.
-      - name: Test (net8.0)
-        run: dotnet test Twinelike.sln -c Release --no-build --framework net8.0
+      # DLL passes the full suite on net10.0.
+      - name: Test (net10.0)
+        run: dotnet test Twinelike.sln -c Release --no-build --framework net10.0
 
       - name: Pack
         run: dotnet pack Twinelike.csproj -c Release --no-build -p:Version=${{ steps.ver.outputs.version }} -o ./dist
@@ -159,10 +159,10 @@ jobs:
       TAG: ${{ github.event_name == 'release' && github.event.release.tag_name || format('v{0}', inputs.version) }}
 
     steps:
-      - name: Set up .NET 8 SDK
+      - name: Set up .NET 10 SDK
         uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: 8.0.x
+          dotnet-version: 10.0.x
 
       # Pull the package that this release attached. The draft check keeps a
       # dispatch from pushing a release nobody has published.
