@@ -11,7 +11,8 @@
 // on a probe with unused code stripped, or compiled ahead of time as well, as
 // game engines ship, and fails if one result differs from the last normal run.
 // --player does the same on a program you built, such as a game engine's player,
-// which is given its own arguments and then the probe's.
+// which is given its own arguments and then the probe's. Long decimals only have
+// to agree to 14 digits there, since its maths library may not be .NET's.
 import { spawn, spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -100,6 +101,9 @@ await atOnce(suites.flatMap(suite => suite.sets.map(set => ({ suite, set }))), a
   const { end, errors } = await start([suite.probe, cases, ours, ...(suite.style ? [suite.style] : [])]);
   if (end !== 'exit 0') throw new Error(`${suite.suite} ${set} failed (${end}): ${errors}`);
 });
+const inDigits = result => JSON.stringify(result).replace(/\d+\.\d{10,}/g, n => Number(n).toPrecision(14));
+/** A player's results, with the normal run's in place of those that agree with it in all but the last digits. */
+const settled = (ours, last) => ours.map((result, i) => inDigits(result) === inDigits(last[i] ?? null) ? last[i] : result);
 for (const suite of suites) {
   let compared = 0, matched = 0, skipped = 0, changed = 0;
   const lines = [];
@@ -109,7 +113,7 @@ for (const suite of suites) {
     const realFile = join(CASES, suite.suite, `${set}.real${lastOnly ? '-last' : ''}.json`);
     const lastDir = join(CACHE, 'last', suite.suite), lastFile = join(lastDir, `${set}.json`);
     mkdirSync(lastDir, { recursive: true });
-    const cases = readJson(casesFile), real = readJson(realFile), ours = readJson(outFile);
+    const cases = readJson(casesFile), real = readJson(realFile), ours = player && existsSync(lastFile) ? settled(readJson(outFile), readJson(lastFile)) : readJson(outFile);
     const r = compareSet(cases, real, ours, { ...suite, lastOnly });
     compared += r.compared; matched += r.matched; skipped += r.skipped;
     const delta = existsSync(lastFile) ? changedBetween(readJson(lastFile), ours) : null;
