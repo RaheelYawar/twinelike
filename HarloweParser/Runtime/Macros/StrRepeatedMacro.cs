@@ -56,9 +56,10 @@ namespace Harlowe.Runtime.Macros
       return HarloweValue.OfString(sb.ToString());
     }
 
-    // Result-length ceiling: JS engines cap strings near 2^29 code units (V8's
-    // 2^29 - 24), the limit reference Harlowe's str.repeat inherits — and it
-    // keeps the capacity arithmetic above safely inside int range.
-    private const long MaxResultLength = (1L << 29) - 24;
+    /// <summary>
+    /// The longest string <c>+</c> and this macro make: 32 MB of it. A browser
+    /// allows 2^29 characters, far more than a game can spare.
+    /// </summary>
+    internal const long MaxResultLength = 1L << 24;
   }
 }

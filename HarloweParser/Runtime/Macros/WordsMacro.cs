@@ -13,6 +13,8 @@ namespace Harlowe.Runtime.Macros
   /// <c>realWhitespace</c> class exactly, shared with the <c>whitespace</c>
   /// datatype. Notably <em>not</em> .NET <c>char.IsWhiteSpace</c>, which would
   /// additionally split on U+0085 (NEL) and U+1680 (Ogham space mark).</para>
+  ///
+  /// <para>Like <c>(split:)</c>, it stops at <see cref="ArrayMacroSupport.MaxLength"/> values.</para>
   /// </summary>
   public class WordsMacro : IMacro
   {
@@ -34,12 +36,20 @@ namespace Harlowe.Runtime.Macros
       {
         if (CodePoints.IsRealWhitespace(s[i]))
         {
-          if (start >= 0) { items.Add(HarloweValue.OfString(s.Substring(start, i - start))); start = -1; }
+          if (start < 0) continue;
+          if (items.Count >= ArrayMacroSupport.MaxLength) return TooManyWords();
+          items.Add(HarloweValue.OfString(s.Substring(start, i - start)));
+          start = -1;
         }
         else if (start < 0) start = i;
       }
-      if (start >= 0) items.Add(HarloweValue.OfString(s.Substring(start)));
+      if (start < 0) return HarloweValue.OfArray(items);
+      if (items.Count >= ArrayMacroSupport.MaxLength) return TooManyWords();
+      items.Add(HarloweValue.OfString(s.Substring(start)));
       return HarloweValue.OfArray(items);
     }
+
+    private static HarloweValue TooManyWords()
+      => HarloweValue.OfError($"(words:) can't make an array of more than {ArrayMacroSupport.MaxLength} values.");
   }
 }

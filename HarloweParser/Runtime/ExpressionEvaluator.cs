@@ -2174,12 +2174,15 @@ namespace Harlowe.Runtime
       switch (value.Kind)
       {
         case HarloweValueKind.Array:
+          if (into.Count + value.AsArray.Count > MaxTogether) return TooManyValues();
           into.AddRange(value.AsArray);
           return null;
         case HarloweValueKind.Dataset:
+          if (into.Count + value.AsDataset.Count > MaxTogether) return TooManyValues();
           into.AddRange(Datasets.SpreadOrder(value.AsDataset));
           return null;
         case HarloweValueKind.String:
+          if (into.Count + CodePoints.Count(value.AsString) > MaxTogether) return TooManyValues();
           var characters = CodePoints.Split(value.AsString);
           for (int i = 0; i < characters.Count; i++) into.Add(HarloweValue.OfString(characters[i]));
           return null;
@@ -3299,6 +3302,9 @@ namespace Harlowe.Runtime
         case HarloweValueKind.Number:
           return HarloweValue.OfNumber(left.AsNumber + right.AsNumber);
         case HarloweValueKind.String:
+          // A string added to itself doubles, and thirty doublings are more than memory holds.
+          if ((long)left.AsString.Length + right.AsString.Length > Macros.StrRepeatedMacro.MaxResultLength)
+            return HarloweValue.OfError($"I can't make a string longer than {Macros.StrRepeatedMacro.MaxResultLength} characters.");
           return HarloweValue.OfString(left.AsString + right.AsString);
         case HarloweValueKind.Bool:
           // Reference uses JS `||`; for booleans this is logical OR.
@@ -3309,6 +3315,7 @@ namespace Harlowe.Runtime
           return HarloweValue.OfColour(left.AsColour.Mix(right.AsColour));
         case HarloweValueKind.Array:
         {
+          if (left.AsArray.Count + right.AsArray.Count > MaxTogether) return TooManyValues();
           var combined = new List<HarloweValue>(left.AsArray.Count + right.AsArray.Count);
           combined.AddRange(left.AsArray);
           combined.AddRange(right.AsArray);
@@ -3333,6 +3340,11 @@ namespace Harlowe.Runtime
           return HarloweValue.OfError($"+ does not apply to {left.Kind} and {right.Kind}");
       }
     }
+
+    /// <summary>The most values <c>+</c> or a spread puts together.</summary>
+    private const int MaxTogether = 1 << 22;
+
+    private static HarloweValue TooManyValues() => HarloweValue.OfError($"I can't put more than {MaxTogether} values together.");
 
     /// <summary>
     /// Type-dispatched <c>-</c>. Reference Harlowe (the <c>"-"</c> entry in
@@ -3996,6 +4008,9 @@ namespace Harlowe.Runtime
           // `[...str]`), so an astral character (surrogate pair) is one
           // character, not two.
           if (name == "length") return HarloweValue.OfNumber(CodePointCount(container.AsString));
+          // All but start and end are compared character by character.
+          if (container.AsString.Length > MaxTogether && name != "start" && name != "end" && IsDeterminerName(name, ordered: true)
+              && CodePointCount(container.AsString) > MaxTogether) return TooManyValues();
           if (IsDeterminerName(name, ordered: true)) return HarloweValue.OfDeterminer(new DeterminerValue(name, container));
           if (name == "random")
           {

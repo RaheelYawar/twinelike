@@ -61,7 +61,6 @@ None is known to break a real story. Of the divergences, #48 and #67 are the one
 
 The timings and stack sizes are from 2026-11-26 unless dated.
 
-- Values that keep doubling aren't capped. Thirty doublings of a string throw `OutOfMemoryException` out of `Render`, the one way a story can still make it throw that we know of. Thirty of an array take eight seconds.
 - About 110 nested hooks with a changer each overflow a 160 KB stack. The margin under the 512 KB target is thin too: 120 nested `(for:)` hooks around a printed string need about 390 KB in Release and 450 KB in Debug.
 - A `(live:)` hook that runs `(change:)` or `(enchant:)` adds a style layer each time, as in 3.3.9. After about 500 the macros stop with an error, where 3.3.9 only slows down.
 - Live hooks that print the passage's own source multiply. The fuzzer's `(range: 1, 200000)(live: 100ms)|a>[x(s(print: (passage:)'s source)top:)](show: ?a)` takes 15 seconds over its ticks (2026-12-01).

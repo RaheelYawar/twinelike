@@ -83,6 +83,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- A string or array added to itself in a loop is an error once it passes 16 million characters or 4 million values. It took all the memory there was and threw out of `Render`.
 - **Links, clicks, revisions and loops can be added together**, as in 3.3.9. `(link: "p")+(link: "q")[x]` shows one link after the other, `(link: "p")+(append: ?a)[x]` adds to `?a` once the link is used, and `(for: each _a, 1, 2)+(for: each _b, 3, 4)[_a _b]` runs its loops side by side. The later one replaced the earlier, or it was an error.
 - **`(change:)` reaches what's written after it** in the same passage or hook, as in 3.3.9, so a `(change: ?name, …)` in a header passage styles the page's hooks. What's inside a later hook, or printed later, still isn't reached.
 - **`?link` picks what a `(click:)` is on**, as in 3.3.9: `(enchant: ?link, (text-colour: red))` and `(link-style:)` colour those words too.
