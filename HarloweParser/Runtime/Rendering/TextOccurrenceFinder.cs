@@ -133,7 +133,7 @@ namespace Harlowe.Runtime.Rendering
 
         int offset = hit - slotStart;
         var pieces = PiecesOf(slot);
-        if (offset > used) pieces.Add(new RenderTextNode { Content = contents[slot].Substring(used, offset - used) });
+        if (offset > used) pieces.Add(slots[slot].Node.Part(contents[slot].Substring(used, offset - used)));
         var wrap = new RenderHookNode { IsMatch = true };
         pieces.Add(wrap);
         wraps.Add(wrap);
@@ -141,14 +141,14 @@ namespace Harlowe.Runtime.Rendering
         int end = hit + needle.Length;
         if (end <= slotStart + contents[slot].Length)
         {
-          wrap.Children.Add(new RenderTextNode { Content = needle });
+          wrap.Children.Add(slots[slot].Node.Part(needle));
           used = end - slotStart;
           continue;
         }
 
         // The match bestrides nodes. The first fragment's matched side moves
         // into the wrap, which sits at that fragment's position (wrapAll).
-        wrap.Children.Add(new RenderTextNode { Content = contents[slot].Substring(offset) });
+        wrap.Children.Add(slots[slot].Node.Part(contents[slot].Substring(offset)));
         slotStart += contents[slot].Length;
         slot++;
 
@@ -163,7 +163,7 @@ namespace Harlowe.Runtime.Rendering
 
         // The last fragment's matched head moves. Any tail stays in place.
         used = end - slotStart;
-        wrap.Children.Add(new RenderTextNode { Content = contents[slot].Substring(0, used) });
+        wrap.Children.Add(slots[slot].Node.Part(contents[slot].Substring(0, used)));
         PiecesOf(slot);
       }
 
@@ -210,7 +210,7 @@ namespace Harlowe.Runtime.Rendering
           int end = content.IndexOf('\n', start);
           if (end == start) end++;
           else if (end < 0) end = content.Length;
-          var node = new RenderTextNode { Content = content.Substring(start, end - start) };
+          var node = slots[i].Node.Part(content.Substring(start, end - start));
           list.Add(node);
           if (node.Content != "\n") split.Add(new Slot { Parent = slots[i].Parent, Node = node });
           start = end;
@@ -243,7 +243,7 @@ namespace Harlowe.Runtime.Rendering
     private static void KeepTail(Dictionary<RenderNode, List<RenderNode>> replacements, RenderTextNode node, string content, int used)
     {
       if (used < content.Length && replacements.TryGetValue(node, out var pieces))
-        pieces.Add(new RenderTextNode { Content = content.Substring(used) });
+        pieces.Add(node.Part(content.Substring(used)));
     }
 
     /// <summary>Collects every text node under <paramref name="node"/> with its parent, depth-first document order.</summary>

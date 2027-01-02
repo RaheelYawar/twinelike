@@ -45,6 +45,9 @@ namespace Harlowe.Runtime
       // A p opened and not closed since, which only an include's end looks at.
       public bool OpenP;
 
+      // What LaterChanges.Before was when this piece began.
+      public int ChangesBefore;
+
       // An include that ended inside a script, style or textarea, whose
       // elements are the last of this piece's: the next include carries on in it.
       public Piece Unended;
@@ -52,8 +55,13 @@ namespace Harlowe.Runtime
 
     private readonly List<Piece> _pieces = new List<Piece>();
 
-    /// <summary>Starts a piece inside the current one.</summary>
-    public void Begin() => _pieces.Add(new Piece());
+    /// <summary>Starts a piece inside the current one, which the <c>(change:)</c>s run so far don't reach.</summary>
+    public void Begin(MacroContext context)
+    {
+      var changes = context.LaterChanges;
+      _pieces.Add(new Piece { ChangesBefore = changes?.Before ?? 0 });
+      if (changes != null) changes.Before = changes.Count;
+    }
 
     /// <summary>
     /// Starts a startup passage inside the current piece. Reference renders
@@ -95,7 +103,7 @@ namespace Harlowe.Runtime
     }
 
     /// <summary>Ends the current piece, writing end tags to <paramref name="output"/> for what it left open, innermost first.</summary>
-    public void End(IRenderOutput output)
+    public void End(IRenderOutput output, MacroContext context)
     {
       if (_pieces.Count == 0) return;
       var piece = _pieces[_pieces.Count - 1];
@@ -105,6 +113,7 @@ namespace Harlowe.Runtime
         EndInclude(piece, _pieces[_pieces.Count - 1], output);
         return;
       }
+      if (context.LaterChanges != null) context.LaterChanges.Before = piece.ChangesBefore;
       for (int i = piece.Open.Count - 1; i >= 0; i--) output.Html("</" + piece.Open[i] + ">");
     }
 

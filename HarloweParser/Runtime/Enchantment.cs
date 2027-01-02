@@ -44,6 +44,9 @@ namespace Harlowe.Runtime
     /// <summary>When its macro ran, among the page's enchantments and interactions: a later one's wraps go inside an earlier one's.</summary>
     internal long Order;
 
+    /// <summary>How many matches it has styled, for a <c>(change:)</c>, which styles what's written after it later on.</summary>
+    internal int Changed;
+
     /// <summary>The node an <c>(enchant-in:)</c> is attached to, or its kin. It styles what's strictly inside this, and this itself where a match holds it. Null for one that reaches the whole page.</summary>
     internal RenderNode In;
 
@@ -218,13 +221,18 @@ namespace Harlowe.Runtime
     /// enchantment's, as <see cref="TargetWraps"/> describes.
     /// </summary>
     public static void Apply(RenderRoot root, Enchantment enchantment, MacroContext ctx, Enchantment source)
-      => Apply(root, enchantment, ctx, source, null, null);
+      => Apply(root, enchantment, ctx, source, null);
 
-    private static void Apply(RenderRoot root, Enchantment enchantment, MacroContext ctx, Enchantment source, NodeParents parents, MatchesBefore before)
+    /// <summary>As above, for a <c>(change:)</c>, but only the matches <paramref name="reaches"/> picks, unless that's null, and <c>pos</c> carries on from the last time.</summary>
+    internal static void Apply(RenderRoot root, Enchantment enchantment, MacroContext ctx, Enchantment source, Func<RenderNode, bool> reaches)
+      => Apply(root, enchantment, ctx, source, null, null, reaches);
+
+    private static void Apply(RenderRoot root, Enchantment enchantment, MacroContext ctx, Enchantment source, NodeParents parents, MatchesBefore before, Func<RenderNode, bool> reaches = null)
     {
       if (root == null || enchantment == null) return;
       if (enchantment.Changer == null && enchantment.Lambda == null) return;
-      long order = source != null ? enchantment.Order : TargetWraps.ChangeOrder(ctx?.NextWrapOrder() ?? 0);
+      if (source == null && enchantment.Order == 0) enchantment.Order = ctx?.NextWrapOrder() ?? 0;
+      long order = source != null ? enchantment.Order : TargetWraps.ChangeOrder(enchantment.Order);
 
       // Tag persistent wraps so the next pass's disenchant unwinds them back
       // to plain prose before re-matching; (change:)'s (source null) stay,
@@ -263,7 +271,7 @@ namespace Harlowe.Runtime
         return;
       }
 
-      int pos = 0, matched = -1;
+      int pos = source == null ? enchantment.Changed : 0, matched = -1;
       bool lambdaFailed = false;
       Changer changer = null;
       Dictionary<RenderNode, int> matchesIn = null;
@@ -274,9 +282,12 @@ namespace Harlowe.Runtime
         // Reference skips completely empty hooks — `|A>[]` is hidden by CSS
         // there and must not be enchanted nor advance pos (the `:empty` filter,
         // which also covers a link whose label a revision emptied). The page's
-        // element always holds the passage's, so it's never empty.
+        // element always holds the passage's, so it's never empty, and nor is
+        // a hook with the (change:) itself in it.
+        if (reaches != null && !reaches(target)) continue;
         bool page = ReferenceEquals(target, root);
-        if (!page && target is IRenderContainer c && !IsMatchedText(target) && RenderNodes.IsEmpty(c)) continue;
+        bool holdsThis = source == null && (target as IHideable)?.Writer != null;
+        if (!page && !holdsThis && target is IRenderContainer c && !IsMatchedText(target) && RenderNodes.IsEmpty(c)) continue;
 
         if (match != matched)
         {
@@ -302,6 +313,7 @@ namespace Harlowe.Runtime
       }
       // A (change:) is over now, and its styles stay without the wraps.
       if (source != null) return;
+      enchantment.Changed = pos;
       HookWraps.TakeOff(root, targets);
       if (hooks != null) HookWraps.TakeOff(root, hooks);
     }

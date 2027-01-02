@@ -685,6 +685,17 @@ namespace Harlowe.Runtime
     /// <summary>How many times a line or matched text has gathered several nodes, or an enchantment's error has taken one's place. Either can take a hook into or out of a <c>{…}</c> span, and change which characters come before one.</summary>
     internal int LinesMoved;
 
+    /// <summary>What the <c>(change:)</c>s run in this render still have to style, or null when none has run.</summary>
+    internal LaterChanges LaterChanges;
+
+    /// <summary>Styles what was written after the <c>(change:)</c>s that reach it, as the render ends.</summary>
+    internal void FinishChanges()
+    {
+      var changes = LaterChanges;
+      LaterChanges = null;
+      changes?.Apply(this);
+    }
+
     private Rendering.RenderErrorNode _targetWalkRefusal;
 
     /// <summary>

@@ -7,9 +7,9 @@ namespace Harlowe.Runtime.Macros
   /// command: resolves the target — a hook name, or a string matched against
   /// rendered prose — in the render tree built so far and applies the changer
   /// (or the changer a <c>via</c> lambda produces per match) to every match,
-  /// right now. It does not persist — a hook declared after this macro is not
-  /// affected (use <c>(enchant:)</c> for that). Produces no visible output of
-  /// its own.
+  /// right now. It doesn't persist, but it does reach the hooks and text written
+  /// after it in the same piece of source, or in one around it, which
+  /// <see cref="LaterChanges"/> sees to. Produces no visible output of its own.
   /// </summary>
   public class ChangeMacro : IMacro, ICommandCheck, ITakesHookNames
   {
@@ -37,6 +37,8 @@ namespace Harlowe.Runtime.Macros
         var inner = EnchantmentMacroSupport.InnerOf(enchantment, context);
         for (int i = 0; i < inner.Count; i++) EnchantmentPass.Apply(liveRoot, inner[i], context, source: null);
         EnchantmentPass.Apply(liveRoot, enchantment, context, source: null);
+        if (context.LaterChanges == null) context.LaterChanges = new LaterChanges(liveRoot);
+        context.LaterChanges.Add(enchantment);
       }
 
       return null;

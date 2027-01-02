@@ -264,7 +264,10 @@ namespace Harlowe.Runtime.Rendering
       return false;
     }
 
-    public void Text(string content)
+    public void Text(string content) => Text(content, null);
+
+    /// <summary>Writes text that the <c>(change:)</c>s in <paramref name="later"/> still have to style.</summary>
+    internal void Text(string content, LaterChanges.Reach later)
     {
       // Coalesce consecutive prose into a single text node. The tokenizer
       // splits a logical run at every ( [ ] < | $ _ and newline, so a line
@@ -273,10 +276,10 @@ namespace Harlowe.Runtime.Rendering
       // span those boundaries — including across newlines — and trims node
       // count on the render hot path.
       var children = Current.Children;
-      if (children.Count > 0 && children[children.Count - 1] is RenderTextNode last)
+      if (children.Count > 0 && children[children.Count - 1] is RenderTextNode last && ReferenceEquals(last.Later, later))
         last.Append(content);
       else
-        children.Add(new RenderTextNode { Content = content });
+        children.Add(new RenderTextNode { Content = content, Later = later });
     }
 
     public void Html(string rawHtml) => Current.Children.Add(new RenderHtmlNode { RawHtml = rawHtml });
@@ -370,6 +373,7 @@ namespace Harlowe.Runtime.Rendering
     internal void BeginHook(string name, HookAnchor anchor, HiddenHookContent hidden)
     {
       var node = new RenderHookNode { Name = name, Anchor = anchor, Hidden = hidden };
+      if (name != null) node.Later = _root.LaterChanges?.OfHook(name);
       if (FirstHook == null) FirstHook = node;
       _root.TransitionIds?.MarkRendered(node);
       Current.Children.Add(node);

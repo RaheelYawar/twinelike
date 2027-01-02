@@ -101,12 +101,12 @@ namespace Harlowe.Runtime
     private void RenderPiece(PassageBody body, bool isLabel)
     {
       if (body == null || body.Children == null) return;
-      _pieces.Begin();
+      _pieces.Begin(_context);
       bool priorDecodes = _decodes;
       _decodes = isLabel || !IsPlainPiece(body.Children);
       RenderChildren(body.Children);
       _decodes = priorDecodes;
-      _pieces.End(_output);
+      _pieces.End(_output, _context);
     }
 
     /// <summary>
@@ -119,13 +119,13 @@ namespace Harlowe.Runtime
     internal void RenderPage(PageParts parts)
     {
       if (parts.Count == 0) return;
-      _pieces.Begin();
+      _pieces.Begin(_context);
       bool priorDecodes = _decodes;
       _decodes = parts.HasIncluded || !IsPlainPiece(parts[0].Nodes);
       parts.IsReplay = _context.IsReplay;
       RenderParts(parts, 0, 0);
       _decodes = priorDecodes;
-      _pieces.End(_output);
+      _pieces.End(_output, _context);
     }
 
     // One passage held by another can sit in a column, an alignment and a list
@@ -161,7 +161,7 @@ namespace Harlowe.Runtime
         _context.IsReplay = part.IsStartup ? replay || parts.StartupsReplay : replay && (parts.IsReplay || !parts.StartupsReplay);
         if (part.IsIncluded) _pieces.BeginInclude();
         RenderChildren(nodes);
-        if (part.IsIncluded) _pieces.End(_output);
+        if (part.IsIncluded) _pieces.End(_output, _context);
         if (holdsRest) break;
       }
       _context.IsReplay = replay;
@@ -1030,9 +1030,17 @@ namespace Harlowe.Runtime
     }
 
     public void Visit(TextNode node)
-      => _output.Text(_decodes && !node.Verbatim ? CharacterReferences.DecodeText(node.Content) : node.Content);
+      => Write(_decodes && !node.Verbatim ? CharacterReferences.DecodeText(node.Content) : node.Content);
 
-    public void Visit(NewlineNode node) => _output.Text("\n");
+    public void Visit(NewlineNode node) => Write("\n");
+
+    /// <summary>Writes text that's in the source itself, which an earlier <c>(change:)</c> can reach.</summary>
+    private void Write(string text)
+    {
+      var reach = _context.LaterChanges?.OfText();
+      if (reach != null && _output is Rendering.RenderTreeBuilder builder) builder.Text(text, reach);
+      else _output.Text(text);
+    }
 
     public void Visit(VariableNode node)
     {
@@ -1353,7 +1361,7 @@ namespace Harlowe.Runtime
       bool priorBlocked = _frameBlocked;
       _context.LastConditional = null;
       _frameBlocked = false;
-      _pieces.Begin();
+      _pieces.Begin(_context);
       bool priorDecodes = _decodes;
       _decodes = !IsPlainPiece(node.Children);
       using (node.SharesScope ? null : _context.Store.PushTempScope())
@@ -1363,7 +1371,7 @@ namespace Harlowe.Runtime
         _sentinelUnit = null;
       }
       _decodes = priorDecodes;
-      _pieces.End(_output);
+      _pieces.End(_output, _context);
       _frameBlocked = priorBlocked;
       _context.LastConditional = priorConditional;
       builder?.EndHook();
@@ -1464,7 +1472,7 @@ namespace Harlowe.Runtime
     public void Visit(VerbatimNode node)
     {
       var preserved = BeginPrintedOutput();
-      _output.Text(node.Text);
+      Write(node.Text);
       preserved?.EndWhitespace();
     }
 

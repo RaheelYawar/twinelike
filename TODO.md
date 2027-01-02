@@ -52,9 +52,8 @@ None is known to break a real story. Of the divergences, #48 and #67 are the one
 
 | Written | 3.3.9 | Here |
 |---|---|---|
-| `(change: ?a, (bg: red))\|a>[x]` | Red: while the passage renders, `(change:)` reaches later text and hooks too | Plain: it reaches what's before it, as `(replace:)` does |
-| `x(click: "x")[hi](enchant: ?link, (text-colour: red))` | Red: `?link` matches `(click:)`'s text | Plain. 12 cases of `link-t8n/labels` |
-| `\|a>[x](enchant: ?a, (click: ?a))`, or with `(link: "q")` | Accepted, with no effect | Error |
+| `(change: "x", (bg: red))x(replace: "x")[y]` | `y` is red: the change reaches later text at once | Plain: it reaches that text when the page is done, and by then the `x` is gone |
+| `\|a>[x](click: ?a)[hi](replace: ?link)[z]` | `z`: `?link` picks what a `(click:)` is on at once | `x`: it does so once the page is done, for `(enchant:)` and for macros a click runs |
 | `(print: 3 matches ...num)`, `(set: $s to ...num)` | `true`; stores it | Error: a spread datatype only works inside an array |
 | `{[a ](print: "b")}` | `ab` | `a b`: a hook's last space survives before a printed value |
 | `a<br/>b` | Two line breaks | One |

@@ -4,11 +4,11 @@
     "compared": 103470
   },
   "macros": {
-    "matched": 3382,
+    "matched": 3381,
     "compared": 3523
   },
   "custom": {
-    "matched": 749,
+    "matched": 759,
     "compared": 868
   },
   "datamap-names": {
@@ -24,8 +24,8 @@
     "compared": 138
   },
   "clicks": {
-    "matched": 609,
-    "compared": 613
+    "matched": 685,
+    "compared": 689
   },
   "nav": {
     "matched": 779,
@@ -64,11 +64,11 @@
     "compared": 6
   },
   "specs:3.3.9": {
-    "matched": 6013,
+    "matched": 6018,
     "compared": 7001
   },
   "specs:4.0.0": {
-    "matched": 6027,
+    "matched": 6032,
     "compared": 7001
   },
   "walks:early-in-the-morning": {
@@ -84,7 +84,7 @@
     "compared": 7281
   },
   "link-t8n": {
-    "matched": 1188,
+    "matched": 1191,
     "compared": 1200
   },
   "labels": {
@@ -124,7 +124,7 @@
     "compared": 335
   },
   "spans": {
-    "matched": 5855,
-    "compared": 6043
+    "matched": 6009,
+    "compared": 6218
   }
 }

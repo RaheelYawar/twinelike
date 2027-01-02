@@ -45,6 +45,12 @@ namespace Harlowe.Runtime.Rendering
     private string _content;
     private System.Text.StringBuilder _appended;
 
+    /// <summary>The <c>(change:)</c>s written before this that style it once the render ends, or null.</summary>
+    internal LaterChanges.Reach Later;
+
+    /// <summary>A node for part of this one's text, in its place.</summary>
+    internal RenderTextNode Part(string content) => new RenderTextNode { Content = content, Later = Later };
+
     /// <summary>The node's text. Appends are buffered until the next read.</summary>
     public string Content
     {
@@ -256,6 +262,9 @@ namespace Harlowe.Runtime.Rendering
     /// <summary>The hook's name without delimiters; <c>null</c> for anonymous hooks.</summary>
     public string Name;
 
+    /// <summary>The <c>(change:)</c>s written before this that style it once the render ends, or null.</summary>
+    internal LaterChanges.Reach Later;
+
     /// <summary>Where the name was anchored in source.</summary>
     public HookAnchor Anchor;
 
@@ -437,6 +446,9 @@ namespace Harlowe.Runtime.Rendering
 
     /// <summary>Where the builders writing into this tree get each hook transition's <see cref="StyleSpec.TransitionId"/>. The session sets it on the page's tree. Null on a tree built aside, whose layers get their ids when they're written into the page's.</summary>
     internal TransitionIdSource TransitionIds;
+
+    /// <summary>What the <c>(change:)</c>s run in the render under way still have to style, or null.</summary>
+    internal LaterChanges LaterChanges;
 
     /// <summary>The render that made the passage or last wrote into it, as <see cref="RenderHookNode.RenderedIn"/>.</summary>
     internal long RenderedIn;

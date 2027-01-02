@@ -2,7 +2,7 @@
 
 What an author or player can see differ between Twinelike and real Harlowe 3.3.9, in macros and syntax that work in both. Missing macros and bugs worth fixing are in `TODO.md`. Differences between Harlowe's own majors are in `COMPATIBILITY.md`, so ask which major a behaviour belongs to before adding it here.
 
-**47 active, all low severity: 27 deliberate, one partly (#55).** Numbers are permanent, because code, tests and other docs cite them. A fixed entry moves to the [table at the end](#fixed), and #27 was never used.
+**48 active, all low severity: 28 deliberate, one partly (#55).** Numbers are permanent, because code, tests and other docs cite them. A fixed entry moves to the [table at the end](#fixed), and #27 was never used.
 
 ## What a host will notice
 
@@ -294,6 +294,10 @@ Changers added together behave as in 3.3.9 except where its hook ends up out of 
 
 - **Timed.** A link in an `(after:)` or `(live:)` hook, as in `(after: 2s)+(link: "p")[x]`, never shows its hook there. And `(after: 2s)+(click: ?a)[x]` shows `x` when the time comes, clicked or not, and again on a click. Here the hook waits for both.
 - **After a `(link-rerun:)`.** In `(link-rerun: "p")+(link: "q")[x]`, a second click on `p` acts on `q` there, as both labels sit in one hook. Here it shows `q` again.
+
+### 79. A styled hook keeps its own changer (deliberate)
+
+With `(change: ?a, (bg: red))` or `(enchant: ?a, (bg: red))` before it, `(if: $x)|a>[text]` is an error in 3.3.9 and shows its text whatever `$x` is, since the style's element comes between the changer and its hook. Here the changer works and the hook is red. In 3.3.9 that also keeps a `(change:)` off a later hook that `(hook:)` names, and here it doesn't.
 
 ## Fixed
 

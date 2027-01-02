@@ -277,19 +277,48 @@ namespace Harlowe.Tests.Runtime.Macros
     }
 
     [Fact]
-    public void Enchant_InteractionChangerSecondArg_EmitsError()
+    public void Enchant_RevisionChangerSecondArg_EmitsError()
     {
-      var buf = Render("|a>[x](enchant: ?a, (click: ?b))", out _);
+      var buf = Render("|a>[x](enchant: ?a, (append: ?b))", out _);
       var error = Assert.Single(buf.Entries, e => e.Kind == BufferedRenderOutput.Kind.Error);
       Assert.Contains("can't include a revision, enchantment, or interaction changer", error.Content);
     }
 
     [Fact]
-    public void Enchant_ComposedInteractionChanger_EmitsError()
+    public void Enchant_ComposedRevisionChanger_EmitsError()
     {
-      var buf = Render("|a>[x](enchant: ?a, (text-style: \"bold\") + (click: ?b))", out _);
+      var buf = Render("|a>[x](enchant: ?a, (text-style: \"bold\") + (replace: ?b))", out _);
       Assert.Single(buf.Entries, e => e.Kind == BufferedRenderOutput.Kind.Error);
       Assert.Empty(PushedStyles(buf));
+    }
+
+    /// <summary>Despite its article, 3.3.9 takes a link or click here and ignores it.</summary>
+    [Theory]
+    [InlineData("(click: ?b)")]
+    [InlineData("(click-append: ?b)")]
+    [InlineData("(link: \"q\")")]
+    public void Enchant_IgnoresALinkOrClick(string changer)
+    {
+      var buf = Render("|a>[x](enchant: ?a, (text-style: \"bold\") + " + changer + ")", out _);
+      Assert.DoesNotContain(buf.Entries, e => e.Kind == BufferedRenderOutput.Kind.Error || e.Kind == BufferedRenderOutput.Kind.BeginInteractive);
+      Assert.Single(PushedStyles(buf));
+    }
+
+    /// <summary><c>?link</c> also picks the hooks and text that a <c>(click:)</c> is on, once the passage has rendered.</summary>
+    [Theory]
+    [InlineData("|a>[x](click: ?a)[y](enchant: ?link, (text-style: \"bold\"))", 1)]
+    [InlineData("(enchant: ?link, (text-style: \"bold\"))x(click: \"x\")[y]x", 2)]
+    [InlineData("(link-style: (text-style: \"bold\"))[|a>[x]](click: ?a)[y]", 1)]
+    [InlineData("(click: ?link)[y](enchant: ?link, (text-style: \"bold\"))(link: \"x\")[z]", 1)]
+    [InlineData("|a>[x](mouseover: ?a)[y](enchant: ?link, (text-style: \"bold\"))", 0)]
+    [InlineData("x(click: ?page)[y](enchant: ?link, (text-style: \"bold\"))", 0)]
+    public void Enchant_LinkPicksClickAreas(string source, int styled)
+    {
+      var story = new HarloweStory { FormatVersion = "3.3.9" };
+      story.AddPassage(new HarlowePassage { Name = "test", RawBody = source });
+      story.StartNode = story.GetPassage("test").Pid;
+      var entries = new StorySession(story).Render().Entries;
+      Assert.Equal(styled, entries.FindAll(e => e.Kind == BufferedRenderOutput.Kind.PushStyle && e.Style.Bold == true).Count);
     }
 
     [Fact]

@@ -1498,6 +1498,7 @@ namespace Harlowe.Runtime
         // before it runs updateEnchantments, so string targets see collapsed text.
         if (ctx.UsesCollapsedWhitespace) Rendering.WhitespaceCollapser.Apply(builder.Root);
         ctx.CollapseEachRender = true;
+        ctx.FinishChanges();
         InteractionPass.Update(builder.Root, ctx.Interactions, ctx.ClickHandlers, ctx);
         EnchantmentPass.Update(builder.Root, ctx.Enchantments, ctx);
         _nextRegionIndex = ctx.NextRegionIndex;
@@ -1867,6 +1868,7 @@ namespace Harlowe.Runtime
       // guards that. The revealed content has already collapsed, each render on
       // its own as it finished, as in reference, so the rest of the page keeps
       // its spacing.
+      _liveContext.FinishChanges();
       InteractionPass.Update(_liveRoot, _liveContext.Interactions, _liveContext.ClickHandlers, _liveContext);
       EnchantmentPass.Update(_liveRoot, _liveContext.Enchantments, _liveContext);
       // The deferred hook may have armed nested interactions; keep their ids

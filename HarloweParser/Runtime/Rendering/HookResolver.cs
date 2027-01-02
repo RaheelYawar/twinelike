@@ -123,8 +123,17 @@ namespace Harlowe.Runtime.Rendering
     private static bool IsLink(RenderNode node)
       // Passage links and live (link:)-family labels: reference's ?Link
       // matches created <tw-link> elements too. A consumed single-use label
-      // has its tag cleared by the dispatch, so it stops matching here.
-      => node is RenderLinkNode || (node is RenderHookNode hook && hook.LabelRegionId != null);
+      // has its tag cleared by the dispatch, so it stops matching here. And its
+      // .enchantment-link, what a (click:) is on, unless that's the page or is
+      // a link already.
+      => IsOwnLink(node) || node is RenderInteractiveNode area && area.WrapTarget != null && !IsOwnLink(area.WrapTarget)
+         && !area.Region.IsLink && !area.Region.WholePage && area.Region.Kind == InteractionKind.Click;
+
+    private static bool IsOwnLink(RenderNode node)
+      => node is RenderLinkNode || node is RenderHookNode hook && hook.LabelRegionId != null;
+
+    /// <summary>What <c>?link</c> styles or fills for <paramref name="node"/>: for a click area, the hook or text it's on.</summary>
+    private static RenderNode Linked(RenderNode node) => node is RenderInteractiveNode area ? area.WrapTarget : node;
 
     /// <summary>One hook reference's search of the page as it is now.</summary>
     private sealed class Query
@@ -184,7 +193,7 @@ namespace Harlowe.Runtime.Rendering
       private static void Collect(RenderNode node, Func<RenderNode, bool> wanted, List<HookMatch> into)
       {
         for (var walk = new PageWalk(HookPiece.Whole(null, node)); walk.Next(out var piece);)
-          if (wanted(piece.Node)) into.Add(HookMatch.Of(piece.Node));
+          if (wanted(piece.Node)) into.Add(HookMatch.Of(Linked(piece.Node)));
       }
 
       private List<HookMatch> Narrow(List<HookMatch> matches, HookStep step)
@@ -859,7 +868,7 @@ namespace Harlowe.Runtime.Rendering
         for (int i = 0; i < Starts.Count; i++)
         {
           int end = i + 1 < Starts.Count ? Starts[i + 1] : _text.Length;
-          Parts.Add(new RenderTextNode { Content = _text.Substring(Starts[i], end - Starts[i]) });
+          Parts.Add(_node.Part(_text.Substring(Starts[i], end - Starts[i])));
         }
       }
 
