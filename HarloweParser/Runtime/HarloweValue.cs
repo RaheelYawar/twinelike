@@ -458,7 +458,7 @@ namespace Harlowe.Runtime
         case HarloweValueKind.Colour:
           return ((ColourValue)Raw).ToSource();
         case HarloweValueKind.Datatype:
-          return ((DatatypeValue)Raw).ToSource();
+          return ((DatatypeValue)Raw).ToSource(depth);
         case HarloweValueKind.CodeHook:
           return ((CodeHookValue)Raw).Source;
         case HarloweValueKind.TypedVar:
@@ -631,7 +631,7 @@ namespace Harlowe.Runtime
           case HarloweValueKind.Lambda: return "a lambda";
           case HarloweValueKind.HookName: return "the hook name " + ((HookNameValue)Raw).ToSource();
           case HarloweValueKind.Colour: return "a colour";
-          case HarloweValueKind.Datatype: return "the " + ((DatatypeValue)Raw).Name + " datatype";
+          case HarloweValueKind.Datatype: return ((DatatypeValue)Raw).ObjectName;
           case HarloweValueKind.CodeHook: return "a code hook";
           case HarloweValueKind.TypedVar: return ((TypedVarValue)Raw).ObjectName;
           case HarloweValueKind.CustomMacro: return ((CustomMacroValue)Raw).ObjectName;

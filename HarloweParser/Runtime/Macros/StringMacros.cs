@@ -4,36 +4,9 @@ using System.Text;
 
 namespace Harlowe.Runtime.Macros
 {
-  /// <summary>
-  /// What <c>(split:)</c>, <c>(trimmed:)</c> and <c>(str-replaced:)</c> match.
-  /// Reference builds a pattern from a string or a datatype (the pattern
-  /// constructor in the 3.3.9 build's <c>macrolib/patterns</c>, and reference's
-  /// <c>ts/macrolib/patterns.ts</c>): a string becomes a literal with every
-  /// regular-expression character escaped, so the match is exact and
-  /// case-sensitive, which is what ordinal comparison does here. A datatype
-  /// becomes a character class, which needs the Pattern value type this
-  /// library doesn't have yet, so it's an in-prose error for now.
-  /// </summary>
-  internal static class StringPatterns
+  /// <summary>Helpers the string macros share.</summary>
+  internal static class StringMacroSupport
   {
-    /// <summary>
-    /// The pattern a pattern argument makes. Returns null and sets
-    /// <paramref name="pattern"/>, or returns the error: for a datatype, that it
-    /// isn't supported yet, and for anything else, the type error.
-    /// </summary>
-    internal static HarloweValue Make(string macro, int index, HarloweValue argument, out StringPattern pattern)
-    {
-      pattern = null;
-      if (argument.Kind == HarloweValueKind.String)
-      {
-        pattern = new StringPattern(argument.AsString);
-        return null;
-      }
-      if (argument.Kind == HarloweValueKind.Datatype)
-        return HarloweValue.OfError($"({macro}:) can't use datatype patterns yet; give it a string.");
-      return ArrayMacroSupport.WrongValue(macro, index, "a string or datatype", argument);
-    }
-
     /// <summary>
     /// The whitespace JavaScript's <c>String.prototype.trim</c> removes, spelled
     /// out rather than read from .NET's Unicode tables, which some runtimes date
@@ -68,43 +41,148 @@ namespace Harlowe.Runtime.Macros
   }
 
   /// <summary>
-  /// A pattern for <c>(split:)</c>, <c>(trimmed:)</c> and <c>(str-replaced:)</c>,
-  /// holding the operations they perform, so the Pattern type can join it
-  /// without changing them. For now it's a string, matched exactly in UTF-16
-  /// code units, as reference's escaped regular expression is.
+  /// What <c>(split:)</c>, <c>(trimmed:)</c>, <c>(str-replaced:)</c> and
+  /// <c>(str-find:)</c> look for: a string, matched exactly in UTF-16 code units,
+  /// or a datatype, as in a string pattern. Reference makes a pattern named after
+  /// the macro out of either.
   /// </summary>
   internal sealed class StringPattern
   {
     private readonly string _literal;
+    private readonly DatatypeValue _datatype;
 
-    internal StringPattern(string literal) { _literal = literal; }
+    /// <summary>The typed variables in the pattern.</summary>
+    internal readonly List<TypedVarValue> TypedVars;
 
-    /// <summary>True when the pattern matches nothing, which these macros treat as no pattern at all.</summary>
-    internal bool IsEmpty => _literal.Length == 0;
-
-    /// <summary>The first match in <paramref name="text"/> at or after <paramref name="start"/>, or -1, with its length.</summary>
-    internal int Find(string text, int start, out int length)
+    private StringPattern(string literal, DatatypeValue datatype, List<TypedVarValue> typedVars)
     {
-      length = _literal.Length;
-      return text.IndexOf(_literal, start, StringComparison.Ordinal);
+      _literal = literal;
+      _datatype = datatype;
+      TypedVars = typedVars;
     }
+
+    /// <summary>
+    /// The pattern an argument makes, or the error. Only some macros take typed
+    /// variables in it, and then only temporary ones.
+    /// </summary>
+    internal static HarloweValue Make(string macro, int index, HarloweValue argument, bool takesTypedVars, out StringPattern pattern)
+    {
+      pattern = null;
+      if (argument.Kind == HarloweValueKind.String)
+      {
+        pattern = new StringPattern(argument.AsString, null, new List<TypedVarValue>());
+        return null;
+      }
+      if (argument.Kind != HarloweValueKind.Datatype)
+        return ArrayMacroSupport.WrongValue(macro, index, "a string or datatype", argument);
+      var error = PatternDefinition.Make(macro, new List<HarloweValue> { argument }, takesTypedVars, false, out var definition);
+      if (error == null) pattern = new StringPattern(null, DatatypeValue.OfPattern(definition), definition.TypedVars());
+      return error;
+    }
+
+    /// <summary>True for an empty string, which these macros treat as no pattern at all.</summary>
+    internal bool IsEmpty => _literal != null && _literal.Length == 0;
+
+    /// <summary>A search for the pattern in <paramref name="text"/>.</summary>
+    internal StringSearch Over(string text, MacroContext context) => new StringSearch(_literal, _datatype, text, context);
 
     /// <summary>
     /// <paramref name="text"/> without repeats of the pattern at either end,
     /// the leading ones first, reference's global replace of
-    /// <c>^(p)*|(p)*$</c>.
+    /// <c>^(p)*|(p)*$</c>. Null, with the error, when that takes too long.
     /// </summary>
-    internal string Trim(string text)
+    internal string Trim(string macro, string text, MacroContext context, out HarloweValue error)
     {
-      int length = _literal.Length;
-      if (length == 0) return text;
+      error = null;
       int start = 0;
-      while (start + length <= text.Length && string.CompareOrdinal(text, start, _literal, 0, length) == 0)
-        start += length;
       int end = text.Length;
-      while (end - length >= start && string.CompareOrdinal(text, end - length, _literal, 0, length) == 0)
-        end -= length;
-      return text.Substring(start, end - start);
+      if (_literal != null)
+      {
+        int length = _literal.Length;
+        if (length == 0) return text;
+        while (start + length <= text.Length && string.CompareOrdinal(text, start, _literal, 0, length) == 0)
+          start += length;
+        while (end - length >= start && string.CompareOrdinal(text, end - length, _literal, 0, length) == 0)
+          end -= length;
+        return text.Substring(start, end - start);
+      }
+      var characters = _datatype.Pattern.Node();
+      if (characters.Kind == PatternNodeKind.Set)
+      {
+        while (start < end && characters.Set.Contains(text[start])) start++;
+        while (end > start && characters.Set.Contains(text[end - 1])) end--;
+        return text.Substring(start, end - start);
+      }
+      var search = new StringSearch(null, _datatype.AsSpread(), text, context);
+      start = search.LengthAt(0);
+      // After an empty match, a global replace moves on by one character.
+      for (end = start > 0 ? start : 1; end < text.Length && !search.ReachesEnd(end); end++) { }
+      error = search.Stopped(macro);
+      return error != null ? null : text.Substring(start, Math.Max(start, Math.Min(end, text.Length)) - start);
+    }
+  }
+
+  /// <summary>One search of a string for a <see cref="StringPattern"/>, and the match it last found.</summary>
+  internal sealed class StringSearch
+  {
+    private readonly string _literal;
+    private readonly string _text;
+    private readonly MacroContext _context;
+    private readonly ExpressionEvaluator.MatchWork _work;
+    private readonly PatternMatcher _matcher;
+
+    internal StringSearch(string literal, DatatypeValue datatype, string text, MacroContext context)
+    {
+      _literal = literal;
+      _text = text;
+      _context = context;
+      if (datatype == null) return;
+      _work = new ExpressionEvaluator.MatchWork(context);
+      _matcher = datatype.Matcher(text, _work);
+    }
+
+    /// <summary>Where the last match starts.</summary>
+    internal int Start { get; private set; }
+
+    /// <summary>Where it ends.</summary>
+    internal int End { get; private set; }
+
+    /// <summary>The text it matched.</summary>
+    internal string Match => _text.Substring(Start, End - Start);
+
+    /// <summary>What a typed variable of the pattern took.</summary>
+    internal string Capture(int index) => _matcher.Capture(index);
+
+    /// <summary>
+    /// Finds the first match at or after <paramref name="from"/>, where the
+    /// string counts as starting at <paramref name="origin"/>.
+    /// </summary>
+    internal bool Find(int origin, int from)
+    {
+      if (_matcher == null)
+      {
+        Start = _text.IndexOf(_literal, from, StringComparison.Ordinal);
+        End = Start + _literal.Length;
+        return Start >= 0;
+      }
+      if (!_matcher.Find(origin, from)) return false;
+      Start = _matcher.Start;
+      End = _matcher.End;
+      return true;
+    }
+
+    /// <summary>How much matches exactly at <paramref name="position"/>.</summary>
+    internal int LengthAt(int position) => _matcher.MatchAt(0, position) ? _matcher.End - position : 0;
+
+    /// <summary>Whether everything from <paramref name="position"/> on matches, or the search has taken too long.</summary>
+    internal bool ReachesEnd(int position) => _matcher.MatchesToEnd(position) || _work.TooDeep;
+
+    /// <summary>Spends the search's work from the render's budget. Returns the error when it took too long, or null.</summary>
+    internal HarloweValue Stopped(string macro)
+    {
+      if (_work == null) return null;
+      _work.Charge(_context);
+      return _work.TooDeep ? HarloweValue.OfError($"({macro}:) took too long to match that pattern.") : null;
     }
   }
 
@@ -180,8 +258,8 @@ namespace Harlowe.Runtime.Macros
   /// an empty string gives <c>(a: "")</c>, an empty separator splits it into
   /// characters by code point, and otherwise the pieces are what's before each
   /// match and, if anything is left, the rest, so a trailing separator leaves
-  /// no empty last piece but a leading one leaves an empty first. A datatype
-  /// separator isn't supported yet (see <see cref="StringPatterns"/>). The scan
+  /// no empty last piece but a leading one leaves an empty first. An empty match
+  /// at the start of what's left ends the array there, without the rest. The scan
   /// is spent from the render's work budget, and like the array macros it stops
   /// at <see cref="ArrayMacroSupport.MaxLength"/> pieces.
   /// </summary>
@@ -200,7 +278,7 @@ namespace Harlowe.Runtime.Macros
       if (args[0].Kind != HarloweValueKind.String && args[0].Kind != HarloweValueKind.Datatype)
         return ArrayMacroSupport.WrongValue(_name, 0, "a string or datatype", args[0]);
       if (args[1].Kind != HarloweValueKind.String) return ArrayMacroSupport.WrongValue(_name, 1, "a string", args[1]);
-      var notPattern = StringPatterns.Make(_name, 0, args[0], out var separator);
+      var notPattern = StringPattern.Make(_name, 0, args[0], false, out var separator);
       if (notPattern != null) return notPattern;
 
       string text = args[1].AsString;
@@ -220,14 +298,22 @@ namespace Harlowe.Runtime.Macros
         return HarloweValue.OfArray(pieces);
       }
       int position = 0;
-      while (position < text.Length)
+      var search = separator.Over(text, context);
+      // Each piece is cut off before the next search, so a (p-start:) is at the
+      // start of what's left.
+      while (position < text.Length && search.Find(position, position))
       {
-        int match = separator.Find(text, position, out int length);
-        if (match < 0) break;
+        if (search.End == position)
+        {
+          position = text.Length;
+          break;
+        }
         if (pieces.Count >= ArrayMacroSupport.MaxLength) return TooManyPieces();
-        pieces.Add(HarloweValue.OfString(text.Substring(position, match - position)));
-        position = match + length;
+        pieces.Add(HarloweValue.OfString(text.Substring(position, search.Start - position)));
+        position = search.End;
       }
+      var stopped = search.Stopped(_name);
+      if (stopped != null) return stopped;
       if (position < text.Length)
       {
         if (pieces.Count >= ArrayMacroSupport.MaxLength) return TooManyPieces();
@@ -246,11 +332,11 @@ namespace Harlowe.Runtime.Macros
   /// counts it; with a pattern first, the string without the repeats of the
   /// pattern at either end, the leading ones taken first. An empty pattern
   /// leaves the string as it is. Follows the 3.3.9 build's
-  /// <c>macrolib/patterns</c>. A datatype pattern isn't supported yet (see
-  /// <see cref="StringPatterns"/>). Given only a datatype, 3.3.9 throws a
-  /// JavaScript error, calling <c>trim()</c> on the datatype; 4.0 reports that
-  /// only a trimming pattern was given, and that fix applies here under both
-  /// profiles. The scan is spent from the render's work budget.
+  /// <c>macrolib/patterns</c>, except where that throws a JavaScript error,
+  /// calling <c>trim()</c> on a datatype: given only a datatype, 4.0 reports that
+  /// only a trimming pattern was given, and with <c>whitespace</c> as the
+  /// pattern it trims the string as if there were none. Those fixes apply here
+  /// under both profiles. The scan is spent from the render's work budget.
   /// </summary>
   public class TrimmedMacro : IMacro
   {
@@ -268,16 +354,21 @@ namespace Harlowe.Runtime.Macros
           return HarloweValue.OfError($"Only a trimming pattern, {args[0].ToSource()}, was given to (trimmed:).");
         var spentAlone = ArrayMacroSupport.OverBudget(Name, context, Math.Max(1, args[0].AsString.Length));
         if (spentAlone != null) return spentAlone;
-        return HarloweValue.OfString(StringPatterns.JavaScriptTrim(args[0].AsString));
+        return HarloweValue.OfString(StringMacroSupport.JavaScriptTrim(args[0].AsString));
       }
 
       if (args[1].Kind != HarloweValueKind.String) return ArrayMacroSupport.WrongValue(Name, 1, "a string", args[1]);
-      var notPattern = StringPatterns.Make(Name, 0, args[0], out var pattern);
+      bool isWhitespace = args[0].Kind == HarloweValueKind.Datatype && args[0].AsDatatype.BaseName == "whitespace";
+      StringPattern pattern = null;
+      var notPattern = isWhitespace ? null : StringPattern.Make(Name, 0, args[0], false, out pattern);
       if (notPattern != null) return notPattern;
       string text = args[1].AsString;
       var spent = ArrayMacroSupport.OverBudget(Name, context, Math.Max(1, text.Length));
       if (spent != null) return spent;
-      return pattern.IsEmpty ? args[1] : HarloweValue.OfString(pattern.Trim(text));
+      if (isWhitespace) return HarloweValue.OfString(StringMacroSupport.JavaScriptTrim(text));
+      if (pattern.IsEmpty) return args[1];
+      string trimmed = pattern.Trim(Name, text, context, out var error);
+      return error ?? HarloweValue.OfString(trimmed);
     }
   }
 
@@ -288,7 +379,9 @@ namespace Harlowe.Runtime.Macros
   /// the count when one's given first. The replacement is the string as given,
   /// with no <c>$&amp;</c>-style substitutions, or a <c>via</c> lambda's result
   /// for each match, the match as its value and <c>pos</c> counting from 1,
-  /// which must be a string. An empty search leaves the string as it is.
+  /// which must be a string. Typed temp variables in the search hold what they
+  /// matched while the lambda runs. An empty search leaves the string as it is,
+  /// and a match that ends where the one before did ends the search.
   ///
   /// <para>Follows the 3.3.9 build's <c>macrolib/patterns</c>, in its order.
   /// The type signature is checked per position first: a non-negative whole
@@ -299,9 +392,8 @@ namespace Harlowe.Runtime.Macros
   /// and a count with three too few. Then a datatype replacement, and a lambda
   /// as the search or the last string, are errors. 4.0-unstable inverts which
   /// of those two lambda messages it gives, a regression, so 3.3.9's wording
-  /// is kept. A datatype search isn't supported yet (see
-  /// <see cref="StringPatterns"/>). The scan, and each replacement appended,
-  /// are spent from the render's work budget.</para>
+  /// is kept. The scan, and each replacement appended, are spent from the
+  /// render's work budget.</para>
   /// </summary>
   public class StrReplacedMacro : IMacro
   {
@@ -349,7 +441,7 @@ namespace Harlowe.Runtime.Macros
         return HarloweValue.OfError($"The replacement value for ({_name}:) must be a string or lambda, not {replacement.ObjectName}.");
       if (text.Kind == HarloweValueKind.Lambda || search.Kind == HarloweValueKind.Lambda)
         return HarloweValue.OfError($"The {(text.Kind == HarloweValueKind.Lambda ? "final string" : "search pattern")} given to ({_name}:) can't be a lambda.");
-      var notPattern = StringPatterns.Make(_name, first == HarloweValueKind.Number ? 1 : 0, search, out var pattern);
+      var notPattern = StringPattern.Make(_name, first == HarloweValueKind.Number ? 1 : 0, search, true, out var pattern);
       if (notPattern != null) return notPattern;
 
       string source = text.AsString;
@@ -360,18 +452,17 @@ namespace Harlowe.Runtime.Macros
       var result = new StringBuilder(source.Length);
       int position = 0;
       int pos = 1;
-      while (count > 0)
+      var matches = pattern.Over(source, context);
+      while (count > 0 && source.Length > 0 && matches.Find(0, position) && matches.End != position)
       {
-        int match = pattern.Find(source, position, out int length);
-        if (match < 0) break;
-        string found = source.Substring(match, length);
+        string found = matches.Match;
         string with;
         if (replacement.Kind == HarloweValueKind.Lambda)
         {
           // Each run of the lambda costs what a (for:) pass does.
           var running = ArrayMacroSupport.OverBudget(_name, context, MacroContext.LoopIterationCost);
           if (running != null) return running;
-          var produced = LambdaInvoker.EvalTransform(replacement.AsLambda, HarloweValue.OfString(found), pos, context);
+          var produced = Replacement(replacement.AsLambda, found, pos, pattern, matches, context);
           if (produced.IsError) return produced;
           if (produced.Kind != HarloweValueKind.String)
             return HarloweValue.OfError($"({_name}:)'s lambda must produce a string, but it produced {produced.ObjectName} when given \"{found}\".");
@@ -383,13 +474,27 @@ namespace Harlowe.Runtime.Macros
         }
         var appended = ArrayMacroSupport.OverBudget(_name, context, Math.Max(1, with.Length));
         if (appended != null) return appended;
-        result.Append(source, position, match - position).Append(with);
-        position = match + length;
+        result.Append(source, position, matches.Start - position).Append(with);
+        position = matches.End;
         pos++;
         count--;
       }
+      var stopped = matches.Stopped(_name);
+      if (stopped != null) return stopped;
       result.Append(source, position, source.Length - position);
       return HarloweValue.OfString(result.ToString());
+    }
+
+    /// <summary>Runs the lambda on a match, with the search's typed variables set for it.</summary>
+    private static HarloweValue Replacement(LambdaValue lambda, string found, int pos, StringPattern pattern, StringSearch matches, MacroContext context)
+    {
+      var variables = pattern.TypedVars;
+      var bindings = new List<IDisposable>(variables.Count);
+      for (int i = 0; i < variables.Count; i++)
+        bindings.Add(context.Store.PushBinding(variables[i].Name, true, HarloweValue.OfString(matches.Capture(i))));
+      var produced = LambdaInvoker.EvalTransform(lambda, HarloweValue.OfString(found), pos, context);
+      for (int i = bindings.Count - 1; i >= 0; i--) bindings[i].Dispose();
+      return produced;
     }
 
     /// <summary>Reference's <c>TypeSignature("via")</c>: a lambda with a <c>via</c> clause and nothing else.</summary>

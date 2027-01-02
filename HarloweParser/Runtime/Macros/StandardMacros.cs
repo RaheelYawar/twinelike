@@ -79,6 +79,9 @@ namespace Harlowe.Runtime.Macros
       registry.Register(new StrReplacedMacro("str-replaced"));
       registry.Register(new StrReplacedMacro("string-replaced"));
       registry.Register(new StrReplacedMacro("replaced"));
+      registry.Register(new StrFindMacro("str-find"));
+      registry.Register(new StrFindMacro("string-find"));
+      foreach (var pattern in PatternMacro.Names) registry.Register(new PatternMacro(pattern.Key, pattern.Value));
       registry.Register(new SourceMacro());
       registry.Register(new VerbatimMacro("verbatim"));
       registry.Register(new VerbatimMacro("v6m"));
@@ -164,6 +167,7 @@ namespace Harlowe.Runtime.Macros
       registry.Register(new StrRepeatedMacro("string-repeated"));
       registry.Register(new StrNthMacro("str-nth"));
       registry.Register(new StrNthMacro("string-nth"));
+      registry.Register(new DigitFormatMacro());
       registry.Register(new HistoryMacro());
       registry.Register(new TextStyleMacro());
       registry.Register(new TextColorMacro("text-color"));

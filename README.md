@@ -259,7 +259,7 @@ A story keeps the semantics of the Harlowe major it declares. `format-version` s
 | Macro family | Status |
 |---|---|
 | `(set:)`, `(put:)`, `(move:)`, `(print:)`, `(display:)` — incl. property assignment (`(set: $arr's 1st to 5)`, `'s`/`of` chains, computed accessors, the `random` data name) | ✓ |
-| `(unpack:)` — array/datamap destructuring, nested patterns, datatype and typed-variable positions, typed and untyped rest (`...num-type _r`, `..._r`), `(move:)` pattern destinations (`(p:)` patterns pending) | ⚠ |
+| `(unpack:)` — array/datamap destructuring, nested patterns, datatype and typed-variable positions, typed and untyped rest (`...num-type _r`, `..._r`), `(move:)` pattern destinations, string patterns with typed variables | ✓ |
 | `(if:)`, `(unless:)`, `(else-if:)`, `(else:)` | ✓ |
 | `(random:)`, `(either:)`, `(history:)` | ✓ |
 | `(save-game:)`, `(load-game:)`, `(saved-games:)` | ✓ |
@@ -274,7 +274,8 @@ A story keeps the semantics of the Harlowe major it declares. `format-version` s
 | `(round:)`, `(min:)`, `(max:)`, `(floor:)`, `(ceil:)`, `(trunc:)`, `(abs:)`, `(sign:)` | ✓ |
 | `(uppercase:)`, `(lowercase:)`, `(upperfirst:)`, `(lowerfirst:)`, `(substring:)`, `(words:)`, `(str-reversed:)`, `(str-repeated:)`, `(str-nth:)` | ✓ |
 | `(joined:)`, `(plural:)` | ✓ |
-| `(split:)`, `(trimmed:)`, `(str-replaced:)` with string patterns (datatype and `(p:)` patterns pending) | ⚠ |
+| `(split:)`, `(trimmed:)`, `(str-replaced:)`, `(str-find:)`, `(digit-format:)` | ✓ |
+| String patterns: `(p:)`, `(p-either:)`, `(p-opt:)`, `(p-many:)`, `(p-not:)`, `(p-before:)`, `(p-not-before:)`, `(p-start:)`, `(p-end:)`, `(p-ins:)` | ✓ |
 | `(source:)`, `(verbatim:)`, `(verbatim-print:)`, `(verbatim-source:)` (with `v6m` aliases) | ✓ |
 | `(find:)`, `(all-pass:)` / `(pass:)`, `(some-pass:)`, `(none-pass:)`, `(altered:)` | ✓ |
 | `(for:)` / `(loop:)`, `(folded:)`, `(rotated-to:)`, `(sorted:)` | ✓ |

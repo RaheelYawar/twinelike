@@ -9,6 +9,8 @@
   { "suite": "custom", "probe": "markup",
     "sets": ["cm1", "cm2", "cm3", "cm4", "cm5", "cm6", "cm7", "cm8", "cm9", "cm10", "cm11", "cm12", "cm13", "cm14", "cm15", "cm16", "cm17", "cm18", "cm19", "cm20", "partial-commands", "output-moves"],
     "about": "Custom macros, code hooks, typed variables, a changer in front of a custom command (cm20), commands made by (partial:) (partial-commands), and (output:) on a command that changes passage (output-moves)." },
+  { "suite": "patterns", "probe": "markup", "sets": ["patterns", "random", "digit-format"],
+    "about": "String patterns, (p:) and its family, in `matches`, (unpack:), (split:), (trimmed:), (str-find:) and (str-replaced:), with random ones, and (digit-format:)." },
   { "suite": "datamap-names", "probe": "markup", "style": "plain", "reduceErrors": true, "sets": ["dm-names"],
     "about": "(dm-names:), (dm-values:), (dm-entries:) and their order." },
   { "suite": "unset", "probe": "markup", "sets": ["unset", "move"],

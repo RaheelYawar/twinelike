@@ -164,7 +164,8 @@ namespace Harlowe.Runtime
 
     private static bool AcceptsTypedVars(string normalizedName)
       => normalizedName == "macro" || normalizedName == "partial" || normalizedName == "a"
-        || normalizedName == "array" || normalizedName == "dm" || normalizedName == "datamap";
+        || normalizedName == "array" || normalizedName == "dm" || normalizedName == "datamap"
+        || Macros.PatternMacro.IsPatternMacro(normalizedName);
 
     internal static string OrdinalSuffix(int n) => Ordinals.SuffixOf(n);
   }

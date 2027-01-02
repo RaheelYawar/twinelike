@@ -23,23 +23,40 @@ namespace Harlowe.Runtime
   /// consumers run under IL2CPP. Interning also makes reference equality agree
   /// with <see cref="EqualsDatatype"/>.</para>
   ///
-  /// <para><em>Not yet implemented:</em> spread datatypes (<c>...num</c>) outside
-  /// a typed variable, and the <c>(p:)</c> string-pattern family, which subclasses
-  /// this in reference (<c>ts/datatypes/pattern.ts</c>). Datatype names for value
-  /// types this library doesn't have yet — <c>ds</c>, <c>gradient</c>,
-  /// <c>image</c>, <c>measure</c> — still lex and compare; they simply match
-  /// nothing, which is what an author sees for a value they can't construct
-  /// either.</para>
+  /// <para>The string patterns that <c>(p:)</c> and its family make are datatypes
+  /// too, as in reference. They aren't interned: each holds what its macro was
+  /// given.</para>
+  ///
+  /// <para>Datatype names for value types this library doesn't have yet —
+  /// <c>gradient</c>, <c>image</c>, <c>measure</c> — still lex and compare; they
+  /// simply match nothing, which is what an author sees for a value they can't
+  /// construct either.</para>
   /// </summary>
   public class DatatypeValue
   {
-    /// <summary>The canonical (abbreviated) type name, e.g. <c>num</c>, never <c>number</c>.</summary>
+    /// <summary>
+    /// The canonical (abbreviated) type name, e.g. <c>num</c>, never
+    /// <c>number</c>. A string pattern has its macro's, like <c>p-many</c>.
+    /// </summary>
     public readonly string Name;
 
-    private DatatypeValue(string name)
+    /// <summary>What a string pattern was made from, or null for a plain datatype.</summary>
+    internal readonly PatternDefinition Pattern;
+
+    private DatatypeValue(string name, PatternDefinition pattern = null)
     {
       Name = name;
+      Pattern = pattern;
     }
+
+    /// <summary>The datatype a <c>(p:)</c> macro makes.</summary>
+    internal static DatatypeValue OfPattern(PatternDefinition pattern) => new DatatypeValue(pattern.Macro, pattern);
+
+    /// <summary>Whether this is a string pattern, made by <c>(p:)</c> or one of its family.</summary>
+    public bool IsPattern => Pattern != null;
+
+    /// <summary><see cref="Name"/> without a spread form's dots.</summary>
+    internal string BaseName => IsSpread ? Name.Substring(3) : Name;
 
     /// <summary>
     /// Every spelling the lexer accepts, mapped to its canonical name. Mirrors
@@ -150,10 +167,10 @@ namespace Harlowe.Runtime
         { "uppercase", v => IsSingleCasedCodePoint(v, requireUpper: true) },
         { "lowercase", v => IsSingleCasedCodePoint(v, requireUpper: false) },
 
-        { "anycase", v => IsSingleCodeUnitWhere(v, IsCasedUnit) },
+        { "anycase", v => IsSingleCodeUnitWhere(v, CodePoints.IsCased) },
         { "whitespace", v => IsSingleCodeUnitWhere(v, CodePoints.IsRealWhitespace) },
         { "digit", v => IsSingleCodeUnitWhere(v, c => c >= '0' && c <= '9') },
-        { "alnum", v => IsSingleCodeUnitWhere(v, IsRealLetter) },
+        { "alnum", v => IsSingleCodeUnitWhere(v, CodePoints.IsRealLetter) },
 
         // The one type that can match two characters: reference's `anyNewline`
         // alternates \n, \r, and \r\n, so a CRLF pair is a single line break.
@@ -207,24 +224,34 @@ namespace Harlowe.Runtime
 
     /// <summary>
     /// Does <paramref name="value"/> belong to this type? Dispatches through
-    /// <see cref="TypeIndex"/>; an unlisted name matches nothing.
+    /// <see cref="TypeIndex"/>; an unlisted name matches nothing. A string
+    /// pattern has to match the whole string, and one that would take too long
+    /// to doesn't.
     /// </summary>
-    public bool IsTypeOf(HarloweValue value)
+    public bool IsTypeOf(HarloweValue value) => IsTypeOf(value, null);
+
+    /// <summary>The same, counting a string pattern's work in <paramref name="work"/>, which says when it took too much.</summary>
+    internal bool IsTypeOf(HarloweValue value, ExpressionEvaluator.MatchWork work)
     {
       if (value == null) return false;
-      string name = IsSpread ? Name.Substring(3) : Name;
-      return TypeIndex.TryGetValue(name, out var predicate) && predicate(value);
+      if (Pattern == null) return TypeIndex.TryGetValue(BaseName, out var predicate) && predicate(value);
+      return value.Kind == HarloweValueKind.String
+        && Matcher(value.AsString, work ?? new ExpressionEvaluator.MatchWork(null)).MatchesToEnd(0);
     }
+
+    /// <summary>Something to match this string pattern against <paramref name="text"/> with.</summary>
+    internal PatternMatcher Matcher(string text, ExpressionEvaluator.MatchWork work) => new PatternMatcher(Pattern.Program(IsSpread), text, work);
 
     /// <summary>True for the spread form, <c>...num</c>, which is what a spread typed variable reports as its datatype.</summary>
     public bool IsSpread => Name.StartsWith("...", StringComparison.Ordinal);
 
     private static readonly Dictionary<string, DatatypeValue> Spreads = new Dictionary<string, DatatypeValue>(StringComparer.Ordinal);
 
-    /// <summary>This type's spread form, one shared instance per name.</summary>
+    /// <summary>This type's spread form, one shared instance per plain datatype.</summary>
     internal DatatypeValue AsSpread()
     {
       if (IsSpread) return this;
+      if (Pattern != null) return new DatatypeValue("..." + Name, Pattern);
       lock (Spreads)
       {
         if (!Spreads.TryGetValue(Name, out var spread))
@@ -298,48 +325,34 @@ namespace Harlowe.Runtime
         && predicate(value.AsString[0]);
 
     /// <summary>
-    /// Reference's <c>anyCasedLetter</c> class in <c>ts/utils.ts</c>: the code
-    /// units whose lower and upper forms differ from each other. Reference
-    /// materialises the class by scanning the BMP ("any character in the Basic
-    /// Multilingual Plane which doesn't round-trip"), which is the same test
-    /// applied per unit.
-    /// </summary>
-    private static bool IsCasedUnit(char c) => char.ToLowerInvariant(c) != char.ToUpperInvariant(c);
-
-    /// <summary>
-    /// Reference's <c>anyRealLetter</c> class in <c>ts/utils.ts</c> — ASCII
-    /// alphanumerics, the Latin-1/Latin-Extended-A ranges it names (U+00C0
-    /// through U+00FF, and the four Hungarian double-acute letters U+0150,
-    /// U+0151, U+0170, U+0171), and the surrogate range U+D800 through U+DFFF.
-    ///
-    /// <para>That last range is why this takes a single code <em>unit</em>: it
-    /// lets a lone (unpaired) surrogate match, but it does <em>not</em> make an
-    /// astral character alphanumeric, because the anchors in reference's
-    /// unflagged <c>^[…]$</c> reject the two-unit sequence a paired surrogate
-    /// forms. Kept faithful in both directions.</para>
-    /// </summary>
-    private static bool IsRealLetter(char c)
-      => (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')
-        || (c >= 0x00c0 && c <= 0x00ff)
-        || c == 0x0150 || c == 0x0151 || c == 0x0170 || c == 0x0171
-        || (c >= 0xd800 && c <= 0xdfff);
-
-    /// <summary>
     /// Equality by canonical name, so <c>num is num</c> holds and the long and
     /// short spellings of one type are the same value (reference's <c>is()</c>,
-    /// which compares <c>name</c> alone).
+    /// which compares <c>name</c> alone). So a spread form equals the plain one,
+    /// and two string patterns from one macro are equal whatever they match:
+    /// <c>(p: "a") is (p: "b")</c> is true in 3.3.9 too.
     /// </summary>
-    public bool EqualsDatatype(DatatypeValue other) => other != null && other.Name == Name;
+    public bool EqualsDatatype(DatatypeValue other) => other != null && other.BaseName == BaseName;
 
     public override bool Equals(object obj) => obj is DatatypeValue d && EqualsDatatype(d);
 
-    public override int GetHashCode() => Name.GetHashCode();
+    public override int GetHashCode() => BaseName.GetHashCode();
 
     /// <summary>
     /// Save/load source form: the canonical name, which re-lexes to an equal
-    /// value (reference's <c>toSource()</c>).
+    /// value (reference's <c>toSource()</c>). A string pattern's is the call that
+    /// makes it, like <c>(p:"a",digit)</c>, or null when something in it has none.
     /// </summary>
-    public string ToSource() => Name;
+    public string ToSource() => ToSource(0);
+
+    internal string ToSource(int depth)
+    {
+      if (Pattern == null) return Name;
+      string source = Pattern.ToSource(depth);
+      return source != null && IsSpread ? "..." + source : source;
+    }
+
+    /// <summary>What messages call this, like "the num datatype" or "a (p:) datatype".</summary>
+    internal string ObjectName => Pattern != null ? "a (" + BaseName + ":) datatype" : "the " + Name + " datatype";
 
     /// <summary>
     /// Renderer-facing form, reference's <c>print()</c>/<c>objectName</c>:
@@ -352,7 +365,7 @@ namespace Harlowe.Runtime
     /// leaking into a log line or debugger view. Same split
     /// <see cref="ColourValue"/> keeps with its <c>ToCssString</c>.</para>
     /// </summary>
-    public string ToPrintedString() => "[the " + Name + " datatype]";
+    public string ToPrintedString() => "[" + ObjectName + "]";
 
     /// <summary>Diagnostic form. For player-facing prose use <see cref="ToPrintedString"/>.</summary>
     public override string ToString() => "Datatype(" + Name + ")";

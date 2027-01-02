@@ -1924,7 +1924,7 @@ namespace Harlowe.Tests.Runtime
       // Reference's XOR dest-shape gate: (unpack:) requires a pattern.
       var err = ValidateArgs("unpack", "(unpack: $a into $x)");
       Assert.NotNull(err);
-      Assert.Equal("Please use the (unpack:) macro with arrays or datamaps containing variables to the right of 'into'.", err.ErrorMessage);
+      Assert.Equal("Please use the (unpack:) macro with arrays, datamaps or string patterns containing variables to the right of 'into'.", err.ErrorMessage);
     }
 
     [Fact]

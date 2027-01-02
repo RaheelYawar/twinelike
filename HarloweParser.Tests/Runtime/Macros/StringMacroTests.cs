@@ -7,7 +7,7 @@ namespace Harlowe.Tests.Runtime.Macros
   /// <summary>
   /// <c>(joined:)</c>, <c>(plural:)</c>, <c>(split:)</c>, <c>(trimmed:)</c> and
   /// <c>(str-replaced:)</c>, against what the Harlowe 3.3.9 build does, with
-  /// literal-string patterns.
+  /// strings to look for. <see cref="PatternMacroTests"/> has the patterns.
   /// </summary>
   public class StringMacroTests
   {
@@ -127,9 +127,9 @@ namespace Harlowe.Tests.Runtime.Macros
     [Theory]
     [InlineData("(print: (split: 5, \"a\"))", "1st value")]
     [InlineData("(print: (split: \",\"))", "at least 2")]
-    [InlineData("(print: (split: digit, \"a1b\"))", "datatype patterns")]
+    [InlineData("(print: (split: num, \"a1b\"))", "string datatypes like 'digit'")]
     // The pattern is made before an empty string is split.
-    [InlineData("(print: (split: digit, \"\"))", "datatype patterns")]
+    [InlineData("(print: (split: num, \"\"))", "string datatypes like 'digit'")]
     [InlineData("(print: (split: \"\", (str-repeated: 200001, \"a\")))", "more than 200000")]
     [InlineData("(print: (split: \"a\", (str-repeated: 200001, \"a\")))", "more than 200000")]
     public void Split_Errors(string source, string message)
@@ -168,7 +168,7 @@ namespace Harlowe.Tests.Runtime.Macros
     [Theory]
     [InlineData("(print: (trimmed: 5))", "1st value")]
     [InlineData("(print: (trimmed: \"a\", 5))", "2nd value")]
-    [InlineData("(print: (trimmed: whitespace, \" a \"))", "datatype patterns")]
+    [InlineData("(print: (trimmed: array, \" a \"))", "string-related datatypes")]
     [InlineData("(print: (trimmed: digit))", "Only a trimming pattern, digit,")]
     public void Trimmed_Errors(string source, string message)
     {
@@ -227,7 +227,7 @@ namespace Harlowe.Tests.Runtime.Macros
     [InlineData("(print: (str-replaced: 2, _x via _x, \"b\", \"abc\"))", "search pattern")]
     [InlineData("(print: (str-replaced: \"a\", _x where _x is \"a\", \"abc\"))", "2nd value")]
     [InlineData("(print: (str-replaced: \"a\", \"b\"))", "at least 3")]
-    [InlineData("(print: (str-replaced: digit, \"b\", \"a1\"))", "datatype patterns")]
+    [InlineData("(print: (str-replaced: even, \"b\", \"a1\"))", "string datatypes like 'digit'")]
     [InlineData("(print: (str-replaced: (num:\"Infinity\") - (num:\"Infinity\"), \"a\", \"o\", \"a\"))", "1st value")]
     // A lambda that isn't via-only is refused before any matching.
     [InlineData("(print: (str-replaced: \"z\", _x where _x is \"a\", \"abc\"))", "2nd value")]

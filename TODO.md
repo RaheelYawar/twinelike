@@ -32,12 +32,11 @@ Much of a host isn't engine code: which style wins, CSS colours, animation keyfr
 
 ## Macros still missing
 
-These are the 37 names 3.3.9 has and Twinelike lacks, aliases included. Each is an in-prose error today.
+These are the 10 names 3.3.9 has and Twinelike lacks, aliases included. Each is an in-prose error today.
 
 | Family | Macros | What it takes |
 |---|---|---|
 | Colour | `(gradient:)`, `(stripes:)` | Gradients need a value of their own and a background that isn't a URL, which would also let `(bg:)` take a CSS gradient string |
-| String patterns | The `(p:)` family, `(str-find:)`, `(digit-format:)` | A `Pattern` value, which `(unpack:)` patterns and datatypes in `(split:)`, `(trimmed:)` and `(str-replaced:)` also wait for |
 | The window | `(link-fullscreen:)`, `(checkbox-fullscreen:)`, `(scroll:)` | Requests to the host. `(scroll:)` also needs the place of a hook in the output |
 | Sidebar | `(icon-undo:)`, `(icon-redo:)`, `(icon-restart:)`, `(icon-counter:)`, `(icon-fullscreen:)` | Low priority: a host draws its own buttons from `CanUndo` and `CanRedo`. `?sidebar` picks nothing |
 

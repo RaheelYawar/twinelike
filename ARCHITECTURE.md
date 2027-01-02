@@ -419,6 +419,8 @@ A dispatch or a tick renders only what changed, into the live tree, then runs th
 
 **Datatype comparisons** are reference's pair in `ts/utils/operationutils.ts`: `is a`/`is not a` demand a datatype on the right, while `matches`/`does not match` are structural equality in which a datatype on *either* side is satisfied by the other side being of that type. That's what makes a collection with datatypes in it a pattern, and it's the same walk `(unpack:)` uses.
 
+**String patterns** are datatypes that hold what their macro was given (`PatternDefinition`). Harlowe turns one into a regular expression; here it becomes a small program (`PatternProgram`) that follows ECMAScript's matching rules. .NET's `Regex` differs on several of them, such as what `$` and `\d` match and how a repeat that matches nothing ends, and a story's pattern could keep it busy for hours with only a timeout exception to stop it. `PatternMatcher` keeps its open choices in a list, so a long string can't overflow the stack, and counts its steps against the render's work budget.
+
 **Lambdas.** `LambdaNode` covers every clause shape (`where`/`via`/`making`/`each`/`when`, implicit `it`) through nullable clause fields, and `LambdaValue` wraps it as an opaque value. The parser takes only temp variables, optionally typed, as 3.3.9's does. Each consuming macro first checks the lambda's clauses against its shapes with `LambdaArgs.CheckClauses`, reference's lambda type signatures, in which `each` counts as `where`. `LambdaInvoker` is the one path every lambda-consuming macro then uses: it checks a typed variable's type, binds the parameter and the 1-based `pos` through `IDisposable` scope helpers, sets `it` to the item without restoring it afterwards, as reference's `apply()` does (a `making` lambda sets it to an error instead), and evaluates the clause with a fresh evaluator. An `each` lambda with no `where` accepts every item. `(for:)` filters through the same `EvalPredicate` in `Changer.FilterLoop`, each time the changer is applied. A typed variable's type is read once, when the lambda is made, into `LambdaValue`. Lambdas see the caller's store when they run; there's no closure capture.
 
 **Datamap names** (`DataName`) are a string or a number, as in reference's JavaScript Maps; a string converts implicitly. `CheckDataName` is reference's `isValidDatamapName`: it refuses a string beside the number JavaScript reads it as, and the other way round. A number name can be read but not written or deleted through.
@@ -568,7 +570,7 @@ Serialisation is **source-based**, as in reference's `varscope.ts`: `HarloweValu
 | `Lambda` | `LambdaValue` | The AST, compared by reference. |
 | `HookName` | `HookNameValue` | A `?name` query resolved lazily against the tree. |
 | `Colour` | `ColourValue` | Immutable sRGB plus alpha, reference's `ts/datatypes/colour.ts`. |
-| `Datatype` | `DatatypeValue` | One interned instance per type name, reference's `ts/datatypes/datatype.ts`. |
+| `Datatype` | `DatatypeValue` | One interned instance per type name, reference's `ts/datatypes/datatype.ts`. A string pattern is one too, with its own `PatternDefinition`, reference's `ts/datatypes/pattern.ts`. |
 | `CodeHook` | `CodeHookValue` | A `[markup]` value; prints as its markup and compares by source. |
 | `TypedVar` | `TypedVarValue` | A `-type` binding, for `(macro:)` parameters and restricted assignment. |
 | `VarBind` | `VarBindValue` | `bind $v` or `2bind $v`, for input macros. |

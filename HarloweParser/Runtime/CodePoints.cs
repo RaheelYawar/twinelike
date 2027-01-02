@@ -76,6 +76,33 @@ namespace Harlowe.Runtime
     }
 
     /// <summary>
+    /// Reference's <c>anyCasedLetter</c> class in <c>ts/utils.ts</c>: the code
+    /// units whose lower and upper forms differ from each other. Reference
+    /// materialises the class by scanning the BMP ("any character in the Basic
+    /// Multilingual Plane which doesn't round-trip"), which is the same test
+    /// applied per unit.
+    /// </summary>
+    internal static bool IsCased(char c) => char.ToLowerInvariant(c) != char.ToUpperInvariant(c);
+
+    /// <summary>
+    /// Reference's <c>anyRealLetter</c> class in <c>ts/utils.ts</c> — ASCII
+    /// alphanumerics, the Latin-1/Latin-Extended-A ranges it names (U+00C0
+    /// through U+00FF, and the four Hungarian double-acute letters U+0150,
+    /// U+0151, U+0170, U+0171), and the surrogate range U+D800 through U+DFFF.
+    ///
+    /// <para>That last range is why this takes a single code <em>unit</em>: it
+    /// lets a lone (unpaired) surrogate match, but it does <em>not</em> make an
+    /// astral character alphanumeric, because the anchors in reference's
+    /// unflagged <c>^[…]$</c> reject the two-unit sequence a paired surrogate
+    /// forms. Kept faithful in both directions.</para>
+    /// </summary>
+    internal static bool IsRealLetter(char c)
+      => (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')
+        || (c >= 0x00c0 && c <= 0x00ff)
+        || c == 0x0150 || c == 0x0151 || c == 0x0170 || c == 0x0171
+        || (c >= 0xd800 && c <= 0xdfff);
+
+    /// <summary>
     /// Returns <paramref name="s"/> with the code point at 1-based
     /// <paramref name="index"/> replaced by <paramref name="replacement"/>
     /// (which may be any length — the caller enforces Harlowe's

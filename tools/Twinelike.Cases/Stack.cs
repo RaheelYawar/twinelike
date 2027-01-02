@@ -48,6 +48,9 @@ namespace Twinelike.Cases
         + Nest("(if: true)[", "]", 40, "(output-data: 1 + ($r: _n - 1))") + "]))($r: 100000)");
       Add("lambda-self", "(set: $f to _x via (altered: $f, _x))(print: (altered: $f, 1))");
       Add("lambda-replace", "(set: $f to _x via (str-replaced: \"a\", $f, _x))(print: (str-replaced: \"a\", $f, \"a\"))");
+      Add("lambda-pattern", "(set: $f to _x via (str-replaced: (p: alnum-type _q), $f, _x))(print: (str-replaced: (p: alnum), $f, \"a\"))");
+      Add("pattern-nest", "(set: $p to (p: alnum-type _a))(set: $q to (p: \"a\"))(for: each _i, ...(range: 1, 98))[(set: $p to (p: $p, str))(set: $q to (p-before: $q))]"
+        + "(set: $r to (macro: num-type _n, [(if: _n <= 0)[(output-data: 0)](unpack: \"ab\" into (p: $p))(output-data: (cond: \"a\" matches (p-not-before: $q, \"a\"), 1, 1 + ($r: _n - 1)))]))($r: 100000)(print: (source: $p))");
       Add("lambda-where", "(set: $p to _x where (find: $p, _x)'s length > 0)(print: (find: $p, 1))");
       Add("lambda-fold", "(set: $f to _x making _t via (folded: $f, _x, _t))(print: (folded: $f, 1, 2))");
       Add("show-self", "(set: $x to \"|a)[$x(show: ?a)]\")$x(show: ?a)");

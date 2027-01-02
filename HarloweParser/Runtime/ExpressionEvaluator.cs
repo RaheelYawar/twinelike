@@ -1917,7 +1917,7 @@ namespace Harlowe.Runtime
             if (op == "to") return HarloweValue.OfError("Please say 'into' when using the (put:) or (unpack:) macro.");
             if (op == null) return HarloweValue.OfError("(unpack:) requires an 'into' assignment for each of its arguments.");
             if (!IsPatternShapedDest(dest))
-              return HarloweValue.OfError("Please use the (unpack:) macro with arrays or datamaps containing variables to the right of 'into'.");
+              return HarloweValue.OfError("Please use the (unpack:) macro with arrays, datamaps or string patterns containing variables to the right of 'into'.");
             break;
           default:
             if (op == "to") return HarloweValue.OfError("Please say 'into' when using the (move:) macro.");
@@ -2069,17 +2069,18 @@ namespace Harlowe.Runtime
     }
 
     /// <summary>
-    /// A destructuring pattern in the AST: a literal <c>(a:)</c>/<c>(dm:)</c>
-    /// call in destination position. Reference's shared set/put/unpack
+    /// A destructuring pattern in the AST: a literal <c>(a:)</c>, <c>(dm:)</c>
+    /// or string pattern call, or a spread one, in destination position. Reference's shared set/put/unpack
     /// registration keys its XOR dest-shape gate off this — (set:)/(put:)
     /// reject it, (unpack:) requires it; every other destination shape keeps
     /// its own downstream error.
     /// </summary>
     private static bool IsPatternShapedDest(IExpressionNode node)
     {
-      if (!(node is MacroCallNode call)) return false;
+      bool isSpread = node is UnaryOpNode spread && spread.Operator == "...";
+      if (!((isSpread ? ((UnaryOpNode)node).Operand : node) is MacroCallNode call)) return false;
       string n = MacroNames.Normalize(call.Name);
-      return n == "a" || n == "array" || n == "dm" || n == "datamap";
+      return Macros.PatternMacro.IsPatternMacro(n) || !isSpread && (n == "a" || n == "array" || n == "dm" || n == "datamap");
     }
 
     /// <summary>
@@ -2357,7 +2358,7 @@ namespace Harlowe.Runtime
       if (err != null) { _result = err; return; }
       if (bindings.Count == 0)
       {
-        string noun = source.Kind == HarloweValueKind.Datamap ? "datamap" : "array";
+        string noun = source.Kind == HarloweValueKind.Datamap ? "datamap" : source.Kind == HarloweValueKind.String ? "string" : "array";
         _result = HarloweValue.OfError($"I can't store a new value inside the {noun} that isn't in a variable.");
         return;
       }
@@ -2401,7 +2402,8 @@ namespace Harlowe.Runtime
     /// source value — so a bare datatype there is a check that binds nothing
     /// (<c>(a: num, $x)</c>), as in reference. A typed variable binds after its
     /// type is checked, and a spread one (<c>...num-type _x</c>) gathers a run of
-    /// matching values. Still unimplemented: <c>(p:)</c> string patterns.
+    /// matching values. A string pattern's typed variables each take the text
+    /// they matched, which (move:) leaves in the source.
     /// Extra source values beyond the pattern are ignored, as in reference.
     /// <paramref name="srcSteps"/> is the frozen accessor path from the
     /// source root to <paramref name="source"/> — null when the source isn't
@@ -2441,7 +2443,8 @@ namespace Harlowe.Runtime
           bindings.Add(new PatternBinding { DestNode = spread.Operand, Value = source, SrcSteps = srcSteps });
           return null;
         }
-        return HarloweValue.OfError("spread values in (unpack:) patterns need a datatype or a variable, like ...num, ...num-type _a or ..._a");
+        if (!IsPatternShapedDest(spread))
+          return HarloweValue.OfError("spread values in (unpack:) patterns need a datatype or a variable, like ...num, ...num-type _a or ..._a");
       }
 
       if (pattern is MacroCallNode call)
@@ -2529,6 +2532,11 @@ namespace Harlowe.Runtime
 
       var expected = Evaluate(pattern);
       if (expected.IsError) return expected;
+      if (expected.Kind == HarloweValueKind.Datatype && expected.AsDatatype.IsPattern)
+      {
+        var variables = expected.AsDatatype.Pattern.TypedVars();
+        if (variables.Count > 0) return DestructureString(expected, variables, source, bindings);
+      }
       var context = _registry?.Context;
       var work = new MatchWork(context);
       bool matched = MatchesRecur(expected, source, 0, work);
@@ -2536,6 +2544,24 @@ namespace Harlowe.Runtime
       if (work.TooDeep) return HarloweValue.OfError(TooDeepMessage);
       if (!matched)
         return HarloweValue.OfError($"I tried to unpack, but {expected.ToSource()} in the pattern didn't match {source.ToSource()}.");
+      return null;
+    }
+
+    /// <summary>Gives a string pattern's typed variables the text they matched, when the whole string matches.</summary>
+    private HarloweValue DestructureString(HarloweValue pattern, List<TypedVarValue> variables, HarloweValue source, List<PatternBinding> bindings)
+    {
+      if (source.Kind != HarloweValueKind.String)
+        return HarloweValue.OfError($"I can't put {source.ObjectName} into {pattern.ToSource()} because it isn't a string.");
+      var context = _registry?.Context;
+      var work = new MatchWork(context);
+      var matcher = pattern.AsDatatype.Matcher(source.AsString, work);
+      bool matches = matcher.MatchesToEnd(0);
+      work.Charge(context);
+      if (work.TooDeep) return HarloweValue.OfError(TooDeepMessage);
+      if (!matches)
+        return HarloweValue.OfError($"I can't put {source.ObjectName} because it doesn't match the pattern {pattern.ToSource()}.");
+      for (int i = 0; i < variables.Count; i++)
+        bindings.Add(new PatternBinding { Value = HarloweValue.OfString(matcher.Capture(i)), Typed = variables[i] });
       return null;
     }
 
@@ -3461,11 +3487,15 @@ namespace Harlowe.Runtime
     /// verdict on the left. Deliberately narrower than <c>matches</c>, which
     /// takes a whole pattern on either side.
     /// </summary>
-    private static HarloweValue OpIsA(HarloweValue left, HarloweValue right)
+    private HarloweValue OpIsA(HarloweValue left, HarloweValue right)
     {
       if (right.Kind != HarloweValueKind.Datatype)
         return HarloweValue.OfError($"'is a' should only be used to compare type names, not a {right.Kind}");
-      return HarloweValue.OfBool(right.AsDatatype.IsTypeOf(left));
+      var context = _registry?.Context;
+      var work = new MatchWork(context);
+      bool isOfType = right.AsDatatype.IsTypeOf(left, work);
+      work.Charge(context);
+      return work.TooDeep ? HarloweValue.OfError(TooDeepMessage) : HarloweValue.OfBool(isOfType);
     }
 
     /// <summary>
@@ -3502,7 +3532,7 @@ namespace Harlowe.Runtime
     private const long MinMatchSteps = 4096;
 
     /// <summary>The running count of one <c>matches</c>, limited by what the render can still afford.</summary>
-    private sealed class MatchWork
+    internal sealed class MatchWork
     {
       private readonly long _limit;
 
@@ -3566,10 +3596,8 @@ namespace Harlowe.Runtime
     /// <c>datatype matches num</c> is true (the <c>datatype</c> type accepts
     /// <c>num</c>) — reference's <c>||=</c> over both directions.</para>
     ///
-    /// <para>Unlike reference this returns a plain bool: its error case comes
-    /// only from the <c>(p-opt:)</c> string-pattern family, which isn't
-    /// implemented here. A typed variable in a pattern matches by its type, and
-    /// a spread datatype (<c>...num</c>) spans a run of array positions.</para>
+    /// <para>A typed variable in a pattern matches by its type, and a spread
+    /// datatype (<c>...num</c>) spans a run of array positions.</para>
     /// </summary>
     private static bool MatchesRecur(HarloweValue left, HarloweValue right, int depth, MatchWork work)
     {
@@ -3579,8 +3607,8 @@ namespace Harlowe.Runtime
       if (left.Kind == HarloweValueKind.TypedVar) return MatchesRecur(left.AsTypedVar.Datatype, right, depth + 1, work);
       if (right.Kind == HarloweValueKind.TypedVar) return MatchesRecur(left, right.AsTypedVar.Datatype, depth + 1, work);
 
-      if (left.Kind == HarloweValueKind.Datatype && left.AsDatatype.IsTypeOf(right)) return true;
-      if (right.Kind == HarloweValueKind.Datatype && right.AsDatatype.IsTypeOf(left)) return true;
+      if (left.Kind == HarloweValueKind.Datatype && left.AsDatatype.IsTypeOf(right, work)) return true;
+      if (right.Kind == HarloweValueKind.Datatype && right.AsDatatype.IsTypeOf(left, work)) return true;
 
       if (left.Kind == HarloweValueKind.Array && right.Kind == HarloweValueKind.Array)
       {

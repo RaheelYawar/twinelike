@@ -7,9 +7,8 @@ namespace Harlowe.Runtime.Macros
   /// destination is a literal <c>(a:)</c>/<c>(dm:)</c> pattern whose variable
   /// (and property-chain) positions receive the matching source values, whose
   /// nested patterns recurse, and whose plain-value positions must equal the
-  /// source position exactly. String <c>(p:)</c> patterns and datatype/rest
-  /// positions need the unimplemented Datatype/Pattern value types and error
-  /// pointedly. As with the rest of the assignment family, the work happens
+  /// source position exactly. A string pattern like <c>(p: "a", digit-type _d)</c>
+  /// gives its typed variables the text they match. As with the rest of the assignment family, the work happens
   /// during argument evaluation (<see cref="ExpressionEvaluator.EvaluateMacroArgument"/>
   /// routes an (unpack:) <c>into</c> argument through the pattern walk), so
   /// <see cref="Invoke"/> just confirms there were no errors and produces no

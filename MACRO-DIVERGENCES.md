@@ -2,7 +2,7 @@
 
 What an author or player can see differ between Twinelike and real Harlowe 3.3.9, in macros and syntax that work in both. Missing macros and bugs worth fixing are in `TODO.md`. Differences between Harlowe's own majors are in `COMPATIBILITY.md`, so ask which major a behaviour belongs to before adding it here.
 
-**50 active, all low severity: 30 deliberate, one partly (#55).** Numbers are permanent, because code, tests and other docs cite them. A fixed entry moves to the [table at the end](#fixed), and #27 was never used.
+**51 active, all low severity: 31 deliberate, one partly (#55).** Numbers are permanent, because code, tests and other docs cite them. A fixed entry moves to the [table at the end](#fixed), and #27 was never used.
 
 ## What a host will notice
 
@@ -82,10 +82,11 @@ Spread datasets, `(sorted:)`, `(passages:)`, `startup` passages and the `(dm-nam
 |---|---|
 | `(for:)` passes in one render | 250,000 |
 | Values made by `(range:)`, `(repeated:)`, `(interlaced:)` or `(split:)`, or lists by `(permutations:)`, so eight values to permute | 200,000 |
+| Parts and characters in a string pattern, and patterns inside one another | 20,000 and 100 |
 | Parts in a changer, which is ten doublings of one added to itself | 1,024 |
 | `(live:)` hooks running in a passage | 500 |
 | Levels a value can print | 256 |
-| `(count:)`, `(joined:)`, `(split:)`, `(trimmed:)`, `(str-replaced:)`, those array macros, and comparisons with a determiner | The render's work budget |
+| `(count:)`, `(joined:)`, `(split:)`, `(trimmed:)`, `(str-replaced:)`, matching a string pattern, those array macros, and comparisons with a determiner | The render's work budget |
 
 ### 36. A run of spaces in a hand-edited `tags` attribute adds no empty tags
 
@@ -309,6 +310,17 @@ With `(change: ?a, (bg: red))` or `(enchant: ?a, (bg: red))` before it, `(if: $x
 ### 81. Storylets that are commented out (deliberate)
 
 In 3.3.9 a `(storylet:)` or other metadata macro inside an HTML comment or verbatim text still counts, so `<!-- (storylet: when true) -->` makes its passage a storylet. Here it does nothing, as the author meant; 4.0 began ignoring commented ones too. Also, a macro holding one of these, as `(metadata: "a", (urgency: 1))` does, is an error that adds nothing to the passage, where 3.3.9 reports it and adds the value all the same.
+
+### 82. String patterns that 3.3.9 breaks (deliberate)
+
+These work here, as the manual says they should:
+
+- **`(trimmed: whitespace, " a ")`** is a JavaScript error in 3.3.9. 4.0 fixed it.
+- **A pattern as the type of a custom macro's parameter**, like `(macro: (p: "a", digit)-type _v, […])`. 3.3.9 refuses every value given for it.
+- **Typed variables in `(str-replaced:)`.** A spread one, like `...digit-type _d`, is an error in the lambda in 3.3.9, and so is one in a pattern inside `(p-ins:)` that matched the other case. A temp variable with the same name as one also keeps its value here, where 3.3.9 leaves the last match in it.
+- **A typed variable whose part of the pattern wasn't used** is `""` in `(str-find:)`'s datamaps, where 3.3.9 gives an undefined value.
+
+A pattern that tries too many ways to split a string, as `(p: ...(p-many: "a"), "b")` does with a long run of `a`, stops with an error instead of freezing the page.
 
 ## Fixed
 
